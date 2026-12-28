@@ -69,7 +69,8 @@ const App = {
 			Dom.show( Dom.get( "error-banner" ) , true );
 		}
 
-		Dom.all( "input[type=password]" ).forEach( ( input ) => Dom.revealable( input ) );
+		Dom.all( "input[data-secret]" ).forEach( ( input ) => Dom.secret( input ) );
+		Dom.all( "input[type=password], input.app-secret" ).forEach( ( input ) => Dom.revealable( input ) );
 		// Not a plain #main link: a fragment would put a step in Back.
 		Dom.get( "skip-link" ).addEventListener( "click" , ( event ) => {
 			event.preventDefault();

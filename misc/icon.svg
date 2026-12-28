@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <!-- Source of static/icon.png: rsvg-convert -w 1024 -h 1024 misc/icon.svg -o static/icon.png -->
+  <rect width="1000" height="1000" rx="230" fill="#7ccf9e"/>
+  <path fill="#263031" d="M160 285a65 65 0 0 1 65-65h170a65 65 0 0 1 46 19l61 61h273a65 65 0 0 1 65 65v355a65 65 0 0 1-65 65H225a65 65 0 0 1-65-65z"/>
+  <g fill="none" stroke="#ffffff" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M370.8 457.5A155 155 0 1 1 352.4 561.9"/>
+    <path d="M360.8 381.5V461.5H436.8"/>
+    <path d="M513 468v78l50 32"/>
+  </g>
+</svg>

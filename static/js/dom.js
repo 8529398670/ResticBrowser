@@ -478,6 +478,7 @@ const Dom = {
 	// placeholder, maxLength, min and max. type is any text-like input type
 	// ("text" by default, "url", ...), or one of:
 	//   "number"   -- answers a number, or null when left blank
+	//   "password" -- drawn as dots, and not offered to a password manager
 	//   "checkbox" -- answers true or false
 	//   "select"   -- options: [ { value , label } ]
 	//   "checks"   -- a group of boxes: options as above, answers the values ticked
@@ -578,6 +579,7 @@ const Dom = {
 			? this.el( "select" , { class: "form-select" , children: field.options.map(
 				( option ) => this.el( "option" , { text: option.label , attrs: { value: option.value } } ) ) } )
 			: this.el( "input" , { class: "form-control" , attrs: { type: type } } );
+		if ( type === "password" ) this.secret( input );
 		input.id = id;
 		input.required = Boolean( field.required );
 		if ( help ) input.setAttribute( "aria-describedby" , help.id );
@@ -614,13 +616,34 @@ const Dom = {
 		return ( message && I18n.get( "errors." + message ) ) || message || I18n.get( "errors.generic" );
 	},
 
-	// Adds a show/hide button to a password field. A key set to "" leaves it out.
+	// Makes a field for a secret that is not a sign-in to this site (a PIN, a
+	// backup's password). A browser offers to save whatever is typed in a
+	// type="password" field, whatever its autocomplete says, so this one is a text
+	// field drawn as dots, marked for the password managers that read a mark. A
+	// browser that cannot draw the dots keeps type="password": hidden comes first.
+	secret( input ) {
+		const dots = window.CSS && CSS.supports( "-webkit-text-security" , "disc" );
+		input.type = dots ? "text" : "password";
+		input.classList.toggle( "app-secret" , Boolean( dots ) );
+		const marks = {
+			"autocomplete": "off" , "autocapitalize": "none" , "autocorrect": "off" , "spellcheck": "false",
+			"data-1p-ignore": "true" , "data-bwignore": "true" , "data-lpignore": "true" , "data-form-type": "other",
+		};
+		Object.keys( marks ).forEach( ( name ) => input.setAttribute( name , marks[ name ] ) );
+		return input;
+	},
+
+	// Adds a show/hide button to a password or secret field. A key set to ""
+	// leaves it out.
 	revealable( input ) {
 		const label = I18n.get( "ui.show_password" );
 		if ( label === "" ) return;
 		const icon = this.el( "i" , { class: "bi bi-eye" , attrs: { "aria-hidden": "true" } } );
+		const drawn = input.classList.contains( "app-secret" );
+		const hidden = () => drawn ? input.classList.contains( "app-secret" ) : input.type === "password";
 		const set = ( shown ) => {
-			input.type = shown ? "text" : "password";
+			if ( drawn ) input.classList.toggle( "app-secret" , !shown );
+			else input.type = shown ? "text" : "password";
 			icon.className = "bi " + ( shown ? "bi-eye-slash" : "bi-eye" );
 			button.setAttribute( "aria-pressed" , String( shown ) );
 		};
@@ -628,7 +651,7 @@ const Dom = {
 			class: "btn btn-outline-secondary",
 			attrs: { type: "button" , "aria-label": label , title: label , "aria-pressed": "false" },
 			children: [ icon ],
-			on: { click: () => set( input.type === "password" ) },
+			on: { click: () => set( hidden() ) },
 		});
 		const group = this.el( "div" , { class: "input-group" } );
 		input.replaceWith( group );

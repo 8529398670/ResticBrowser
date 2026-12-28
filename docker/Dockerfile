@@ -19,12 +19,15 @@ WORKDIR /build
 # Cargo.lock changes: an edit to the Rust source re-runs only the build below.
 # `macros` is a workspace member (the proc-macro crate), so it needs its own
 # manifest here too.
+#
+# --jobs 4, here and below, leaves the rest of the server's 8 cores to what runs
+# on it. rustc's own threads count towards it, so it holds for one crate too.
 COPY Cargo.toml Cargo.lock ./
 COPY macros/Cargo.toml macros/Cargo.toml
 RUN mkdir -p src macros/src \
  && echo 'fn main() {}' > src/main.rs \
  && : > macros/src/lib.rs \
- && cargo build --release --features container \
+ && cargo build --release --features container --jobs 4 \
  && rm -rf src macros/src
 
 # The real sources, and what is compiled into the binary: static/ (the
@@ -46,7 +49,7 @@ RUN touch src/main.rs macros/src/lib.rs
 # control socket on the tmpfs at /tmp, listening on 0.0.0.0. That is what
 # replaces setting them through ENV, and why `docker exec <name> /app/server
 # manage ...` needs nothing extra. The program itself reads no environment.
-RUN cargo build --release --features container \
+RUN cargo build --release --features container --jobs 4 \
  && install -D target/release/server /out/server
 
 # --- restic ----------------------------------------------------------------

@@ -236,7 +236,7 @@
 						<form id="join-pin-form" autocomplete="off">
 							<div class="mb-3">
 								<label for="join-pin" class="form-label" data-i18n="join.pin_label"></label>
-								<input id="join-pin" class="form-control" name="pin" type="password" inputmode="numeric" maxlength="8" required />
+								<input id="join-pin" class="form-control" name="pin" type="password" data-secret inputmode="numeric" maxlength="8" required />
 							</div>
 							<div class="row-actions">
 								<button type="submit" class="btn btn-primary" data-i18n="join.pin_button"></button>
@@ -345,7 +345,7 @@
 							<form id="pin-form" autocomplete="off">
 								<div class="mb-3">
 									<label for="pin-value" class="form-label" data-i18n="pin.label"></label>
-									<input id="pin-value" class="form-control" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="8"
+									<input id="pin-value" class="form-control" name="pin" type="password" data-secret inputmode="numeric" minlength="4" maxlength="8"
 									       pattern="[0-9]{4,8}" required data-i18n-attr="placeholder:pin.placeholder" />
 								</div>
 								<div class="row-actions">

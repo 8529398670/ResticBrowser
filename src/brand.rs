@@ -534,6 +534,19 @@ impl Picture {
 		self.pixels[ at + 3 ] = ( alpha * 255.0 ).round().clamp( 0.0 , 255.0 ) as u8;
 	}
 
+	/// Fills whatever is see-through with `paint`: a phone shows a home-screen
+	/// icon's clear corners as black.
+	fn flatten_onto( &mut self , paint: [ u8; 3 ] ) {
+		for pixel in self.pixels.chunks_exact_mut( 4 ) {
+			let alpha = f32::from( pixel[ 3 ] ) / 255.0;
+			for channel in 0..3 {
+				let mixed = f32::from( pixel[ channel ] ) * alpha + f32::from( paint[ channel ] ) * ( 1.0 - alpha );
+				pixel[ channel ] = mixed.round() as u8;
+			}
+			pixel[ 3 ] = 255;
+		}
+	}
+
 	fn png( &self ) -> Vec<u8> {
 		let mut out = Vec::new();
 		let mut encoder = png::Encoder::new( &mut out , self.size as u32 , self.size as u32 );
@@ -701,7 +714,13 @@ impl Icons {
 	pub fn build( brand: Brand , own: Option<&[ u8 ]> ) -> Icons {
 		let source = own.and_then( decode );
 		let picture = |size: usize , rounded: bool| match &source {
-			Some( ( width , height , pixels ) ) => scaled( *width , *height , pixels , size ),
+			Some( ( width , height , pixels ) ) => {
+				let mut picture = scaled( *width , *height , pixels , size );
+				if !rounded {
+					picture.flatten_onto( paint_of( &brand.accent ) );
+				}
+				picture
+			}
 			None => brand.picture( size , rounded ),
 		};
 		let svg = match &source {
