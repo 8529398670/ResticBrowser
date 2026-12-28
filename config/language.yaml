@@ -744,6 +744,14 @@ about:
 backups:
   # The button on a phone that shows the choices above the tree.
   options: "View options"
+  style_label: "Show as"
+  style_tree: "Tree"
+  style_list: "List"
+  style_icons: "Icons"
+  # The bar above the list and the icons, which show one folder at a time.
+  path_label: "Folder"
+  path_up: "Up one folder"
+  path_versions: "Versions of this folder"
   repos_label: "Repos"
   all_repos: "All repos"
   layout_label: "Show repos"
@@ -763,6 +771,7 @@ backups:
   search_label: "Search names"
   time_label: "Date"
   column_name: "Name"
+  column_where: "Where"
   column_snapshots: "Snapshots"
   column_versions: "Versions"
   column_size: "Size"

@@ -3808,6 +3808,17 @@
             "maxItems": 200,
             "type": "array"
           },
+          "style": {
+            "default": "",
+            "description": "How the files are laid out: tree opens folders in place, list and icons show one folder at a time.",
+            "enum": [
+              "",
+              "tree",
+              "list",
+              "icons"
+            ],
+            "type": "string"
+          },
           "view": {
             "enum": [
               "",

@@ -697,12 +697,24 @@
 					</section>
 				</section>
 
-				<!-- Browse: one tree of everything in any snapshot (restic_browse.js),
+				<!-- Browse: one tree of everything in any snapshot (restic_browse.js,
+				     and restic_icons.js for its icons),
 				     with the picked file's versions beside it (restic_panel.js). -->
 				<section class="view view-full" data-view="browse" data-path="/browse" id="browse-panel" hidden>
 					<div id="browse-status" class="alert alert-info mb-0" role="status" hidden></div>
 					<div class="app-controls">
 						<button id="browse-options" type="button" class="btn btn-outline-secondary d-md-none" aria-expanded="false"><i class="bi bi-sliders" aria-hidden="true"></i> <span data-i18n="backups.options"></span></button>
+						<div class="app-control app-control-style">
+							<span class="form-label" id="browse-style-label" data-i18n="backups.style_label"></span>
+							<div id="browse-style" class="btn-group" role="radiogroup" aria-labelledby="browse-style-label">
+								<input type="radio" class="btn-check" name="browse-style" id="browse-style-tree" value="tree" />
+								<label class="btn btn-outline-secondary" for="browse-style-tree"><i class="bi bi-list-nested" aria-hidden="true"></i> <span data-i18n="backups.style_tree"></span></label>
+								<input type="radio" class="btn-check" name="browse-style" id="browse-style-list" value="list" />
+								<label class="btn btn-outline-secondary" for="browse-style-list"><i class="bi bi-list-ul" aria-hidden="true"></i> <span data-i18n="backups.style_list"></span></label>
+								<input type="radio" class="btn-check" name="browse-style" id="browse-style-icons" value="icons" />
+								<label class="btn btn-outline-secondary" for="browse-style-icons"><i class="bi bi-grid" aria-hidden="true"></i> <span data-i18n="backups.style_icons"></span></label>
+							</div>
+						</div>
 						<div class="app-control" id="browse-repos-field" hidden>
 							<span class="form-label" id="browse-repos-label" data-i18n="backups.repos_label"></span>
 							<div class="dropdown">
@@ -752,6 +764,7 @@
 						<output id="browse-time-text" for="browse-time"></output>
 					</div>
 					<p id="browse-found" class="mb-0" role="status" hidden></p>
+					<nav id="browse-path" class="app-path" data-i18n-attr="aria-label:backups.path_label" hidden></nav>
 					<div class="app-browse">
 						<div id="browse-tree" class="app-tree-holder"></div>
 						<aside id="browse-side" class="offcanvas-xl offcanvas-end app-side" tabindex="-1" aria-labelledby="browse-side-title">
@@ -1644,6 +1657,7 @@
 	<script src="/vendor/wunderbaum/wunderbaum.umd.min.js"></script>
 	<script src="/js/restic_common.js"></script>
 	<script src="/js/restic_panel.js"></script>
+	<script src="/js/restic_icons.js"></script>
 	<script src="/js/restic_browse.js"></script>
 	<script src="/js/restic_compare.js"></script>
 	<script src="/js/restic_duplicates.js"></script>

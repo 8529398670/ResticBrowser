@@ -8,7 +8,7 @@ const Repos = {
 	list: [],
 	// Every snapshot, oldest first.
 	snapshots: [],
-	settings: { repos: [] , layout: "" , view: "" , paths: "" , missing: "" },
+	settings: { repos: [] , layout: "" , view: "" , paths: "" , missing: "" , style: "" },
 	viewOnly: false,
 	colors: 8,
 
@@ -87,6 +87,10 @@ const Repos = {
 
 	missing( repo ) {
 		return this.settings.missing || ( repo || this.chosen()[ 0 ] || {} ).missing_files || "grey";
+	},
+
+	style() {
+		return this.settings.style || "tree";
 	},
 
 	paths() {

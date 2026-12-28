@@ -1,5 +1,9 @@
 // The Browse screen: one tree of everything that is in any snapshot.
 //
+// It shows as a tree whose folders open in place, or, like a file browser, as
+// one folder at a time: a list (the same Wunderbaum tree, one level deep) or
+// icons (restic_icons.js).
+//
 // A folder is read when it is opened. Clicking a row opens a strip of dots
 // under it, one for each snapshot, and the side panel (restic_panel.js). The
 // strip is a row of its own in the tree, so all rows keep one height and the
@@ -12,6 +16,11 @@ const Browse = {
 	picked: null,
 	query: "",
 	at: null,
+	// The folder that the list and the icons show. No repo is the list of repos,
+	// or all repos as one tree.
+	place: { repo: null , path: "/" },
+	// What to put the keyboard on once a folder is shown: { key }.
+	landing: null,
 	// Goes up with each load, so an answer that comes late is dropped.
 	turn: 0,
 	mostOpened: 60,
@@ -22,6 +31,7 @@ const Browse = {
 		Dom.get( "browse-paths" ).addEventListener( "change" , ( event ) => this.set( { paths: event.target.value } ) );
 		Dom.get( "browse-missing" ).addEventListener( "change" , ( event ) => this.set( { missing: event.target.value } ) );
 		Dom.get( "browse-layout" ).addEventListener( "change" , ( event ) => this.set( { layout: event.target.value } ) );
+		Dom.get( "browse-style" ).addEventListener( "change" , ( event ) => this.set( { style: event.target.value } ) );
 		Dom.get( "browse-options" ).addEventListener( "click" , ( event ) => {
 			const button = event.currentTarget;
 			button.setAttribute( "aria-expanded" , String( button.getAttribute( "aria-expanded" ) !== "true" ) );
@@ -46,7 +56,7 @@ const Browse = {
 		window.addEventListener( "nav" , ( event ) => {
 			if ( event.detail.screen !== "browse" ) return;
 			if ( this.tree ) this.tree.update( "resize" );
-			else this.reload();
+			else if ( !Icons.box ) this.reload();
 		});
 	},
 
@@ -58,6 +68,7 @@ const Browse = {
 		select( "browse-paths" , Repos.paths() );
 		select( "browse-missing" , Repos.missing() );
 		select( "browse-layout" , Repos.layout() );
+		Dom.get( "browse-style-" + Repos.style() ).checked = true;
 		this.fillRepos();
 		this.fillTimes();
 		this.showStatus();
@@ -120,6 +131,8 @@ const Browse = {
 	async set( changes ) {
 		// Not waited for: the tree need not wait until a choice is saved.
 		Repos.choose( changes );
+		// The same folder has another path now, or is not there.
+		if ( changes.repos || changes.layout || changes.paths ) this.place = { repo: null , path: "/" };
 		this.fillRepos();
 		this.fillTimes();
 		await this.reload();
@@ -146,6 +159,117 @@ const Browse = {
 		if ( query === this.query ) return;
 		this.query = query;
 		return this.reload();
+	},
+
+	// ---- one folder at a time ----
+
+	byFolder() {
+		return Repos.style() !== "tree";
+	},
+
+	separate() {
+		return Repos.layout() === "separate" && Repos.list.length > 1;
+	},
+
+	// The folder shown, or null for the list of repos.
+	here() {
+		if ( !this.separate() ) return { repo: null , path: this.place.path };
+		const chosen = Repos.chosen();
+		const repo = chosen.length === 1 ? chosen[ 0 ] : chosen.find( ( each ) => each.name === this.place.repo );
+		return repo ? { repo: repo , path: this.place.path } : null;
+	},
+
+	goTo( repo , path , landing ) {
+		this.place = { repo: repo ? repo.name : null , path: path };
+		this.landing = landing || null;
+		this.query = "";
+		Dom.get( "browse-search" ).value = "";
+		this.close();
+		return this.reload( true );
+	},
+
+	// Into a folder or a repo.
+	enter( node , byKey ) {
+		const { repo , row } = node.data;
+		return this.goTo( repo , row ? row.path : "/" , byKey ? { key: null } : null );
+	},
+
+	// The way from the top to the folder shown: [ { text , repo , path } ].
+	steps() {
+		const here = this.here();
+		const several = this.separate() && Repos.chosen().length > 1;
+		const steps = [];
+		if ( several || ( !this.separate() && Repos.chosen().length > 1 ) ) steps.push( { text: I18n.get( "backups.all_repos" ) , repo: null , path: "/" } );
+		if ( !here ) return steps;
+		if ( steps.length === 0 || several ) {
+			const repo = here.repo || Repos.chosen()[ 0 ];
+			steps.push( { text: repo ? repo.name : "/" , repo: here.repo , path: "/" } );
+		}
+		let path = "";
+		here.path.split( "/" ).filter( Boolean ).forEach( ( name ) => {
+			path += "/" + name;
+			steps.push( { text: name , repo: here.repo , path: path } );
+		});
+		return steps;
+	},
+
+	// Up to one of steps(), landing on the folder that was left.
+	goUp( steps , at ) {
+		const left = steps[ at + 1 ];
+		if ( at < 0 || !left ) return undefined;
+		const key = left.path === "/" ? this.key( left.repo , "" ) : this.key( left.repo , left.path ) + "/";
+		return this.goTo( steps[ at ].repo , steps[ at ].path , { key: key } );
+	},
+
+	up() {
+		const steps = this.steps();
+		return this.goUp( steps , steps.length - 2 );
+	},
+
+	showPath() {
+		const bar = Dom.get( "browse-path" );
+		const shown = this.byFolder() && this.query === "" && Repos.list.length > 0;
+		Dom.show( bar , shown );
+		if ( !shown ) return;
+		const steps = this.steps();
+		const last = steps.length - 1;
+		const text = I18n.get( "backups.path_up" );
+		const up = Dom.el( "button" , {
+			class: "btn btn-sm btn-outline-secondary",
+			attrs: { type: "button" , title: text , "aria-label": text },
+			children: [ Repos.icon( "arrow-up" ) ],
+			on: { click: () => { this.up(); } },
+		});
+		up.disabled = last < 1;
+		const parts = [ up , Dom.el( "ol" , { class: "app-path-steps" , children: steps.map( ( step , at ) => Dom.el( "li" , { children: [
+			at === last
+				? Dom.el( "span" , { class: "app-path-step" , text: step.text , attrs: { "aria-current": "location" } } )
+				: Dom.el( "button" , { class: "app-path-step" , text: step.text , attrs: { type: "button" } , on: { click: () => { this.goUp( steps , at ); } } } ),
+		]}))})];
+		const here = this.here();
+		if ( here && here.path !== "/" ) {
+			parts.push( Dom.el( "button" , {
+				class: "btn btn-sm btn-outline-secondary",
+				attrs: { type: "button" , title: I18n.get( "backups.path_versions" ) , "aria-label": I18n.get( "backups.path_versions" ) },
+				children: [ Repos.icon( "clock-history" ) , Dom.el( "span" , { text: I18n.get( "backups.versions" ) } ) ],
+				on: { click: () => { this.showHere( true ); } },
+			}));
+		}
+		bar.replaceChildren( ...parts );
+	},
+
+	// The versions of the folder shown. It has no row to pick.
+	async showHere( open ) {
+		const { repo , path } = this.here();
+		const row = { path: path , name: path.split( "/" ).pop() , kind: "folder" };
+		this.dropDots();
+		this.picked = { key: this.key( repo , path ) + "/" , here: true };
+		Icons.mark( null );
+		try {
+			await Panel.show( this.look( repo ) , row , open );
+		} catch ( error ) {
+			App.showError( error.message );
+		}
 	},
 
 	// ---- what the tree holds ----
@@ -178,7 +302,7 @@ const Browse = {
 			key: this.key( repo , row.path ) + ( isFolder ? "/" : "" ),
 			type: isFolder ? "folder" : "file",
 			icon: "bi bi-" + Repos.fileIcon( row.name , row.kind ),
-			lazy: isFolder,
+			lazy: isFolder && !this.byFolder(),
 			classes: row.missing ? "app-row-missing" : "",
 			repo: repo,
 			row: row,
@@ -228,9 +352,17 @@ const Browse = {
 		}
 	},
 
+	async search( repo ) {
+		const answer = await Repos.all( "/api/search" , { ...this.look( repo ) , q: this.query } , "rows" );
+		this.foundCount += answer.rows.length;
+		this.foundMore = this.foundMore || answer.rows.length >= 2000;
+		// By path, so a folder that matched comes before what is in it.
+		return answer.rows.sort( ( a , b ) => a.path.localeCompare( b.path ) );
+	},
+
 	// Search answers rows. Their folders are put back around them.
 	async found( repo ) {
-		const answer = await Repos.all( "/api/search" , { ...this.look( repo ) , q: this.query } , "rows" );
+		const rows = await this.search( repo );
 		const top = [];
 		const folders = new Map( [ [ "/" , top ] ] );
 		const inside = ( path ) => {
@@ -249,38 +381,54 @@ const Browse = {
 			inside( Repos.parent( path ) ).push( node );
 			return node.children;
 		};
-		// By path, so a folder that matched comes before what is in it.
-		answer.rows.sort( ( a , b ) => a.path.localeCompare( b.path ) );
-		for ( const row of answer.rows ) {
+		for ( const row of rows ) {
 			if ( row.kind === "folder" && folders.has( row.path ) ) continue;
 			const node = this.node( repo , row );
 			inside( Repos.parent( row.path ) ).push( node );
 		}
-		this.foundCount += answer.rows.length;
-		this.foundMore = this.foundMore || answer.rows.length >= 2000;
 		return top;
+	},
+
+	repoNode( repo ) {
+		return {
+			title: repo.name,
+			key: this.key( repo , "" ),
+			type: "repo",
+			icon: "bi bi-hdd",
+			repo: repo,
+			path: "/",
+		};
+	},
+
+	// What the list and the icons show: a folder, the repos, or what was found.
+	async folderSource() {
+		if ( this.query !== "" ) {
+			const found = await Promise.all( ( this.separate() ? Repos.chosen() : [ null ] ).map( async ( repo ) => {
+				const rows = await this.search( repo );
+				return rows.map( ( row ) => ( { ...this.node( repo , row ) , where: ( repo && Repos.chosen().length > 1 ? repo.name + ": " : "" ) + Repos.parent( row.path ) } ) );
+			}));
+			return found.flat();
+		}
+		const here = this.here();
+		return here ? this.children( here.repo , here.path ) : Repos.chosen().map( ( repo ) => this.repoNode( repo ) );
 	},
 
 	async source() {
 		const budget = { left: this.mostOpened };
 		this.foundCount = 0;
 		this.foundMore = false;
+		if ( this.byFolder() ) return this.folderSource();
 		const fill = ( repo ) => this.query === "" ? this.children( repo , "/" , 0 , budget ) : this.found( repo );
 		const chosen = Repos.chosen();
-		if ( Repos.layout() === "merged" || Repos.list.length < 2 ) return fill( null );
+		if ( !this.separate() ) return fill( null );
 		return Promise.all( chosen.map( async ( repo ) => {
 			const opened = this.query !== "" || chosen.length === 1 || this.isOpen( repo , "/" );
 			const children = opened ? await fill( repo ) : null;
 			return {
-				title: repo.name,
-				key: this.key( repo , "" ),
-				type: "repo",
-				icon: "bi bi-hdd",
+				...this.repoNode( repo ),
 				lazy: !opened,
 				expanded: opened && children.length > 0,
 				children: children || undefined,
-				repo: repo,
-				path: "/",
 			};
 		}));
 	},
@@ -290,15 +438,17 @@ const Browse = {
 	columns() {
 		const column = ( id , width , end ) => ( { id: id , title: I18n.get( "backups.column_" + id ) , width: width , classes: end ? "app-column-end" : "" } );
 		const name = { id: "*" , title: I18n.get( "backups.column_name" ) , width: "*" , minWidth: "150px" };
-		const fit = ( columns ) => Repos.fitting( Dom.get( "browse-tree" ) , columns , [ "size" , "last_seen" , "versions" , "snapshots" , "modified" , "repos" , "first_seen" ] );
+		const fit = ( columns ) => Repos.fitting( Dom.get( "browse-tree" ) , columns , [ "where" , "size" , "last_seen" , "versions" , "snapshots" , "modified" , "repos" , "first_seen" ] );
 		const several = Repos.layout() === "merged" && Repos.chosen().length > 1 ? [ column( "repos" , "120px" ) ] : [];
+		const where = this.byFolder() && this.query !== "" ? [ column( "where" , "200px" ) ] : [];
 		// These two views show one copy of each file, so its own date matters more
 		// than how often it was backed up.
 		if ( [ "newest" , "point" ].includes( Repos.view() ) ) {
-			return fit( [ name , column( "size" , "90px" , true ) , column( "modified" , "120px" ) , column( "last_seen" , "120px" ) , ...several ] );
+			return fit( [ name , ...where , column( "size" , "90px" , true ) , column( "modified" , "120px" ) , column( "last_seen" , "120px" ) , ...several ] );
 		}
 		return fit( [
 			name,
+			...where,
 			column( "snapshots" , "92px" , true ),
 			column( "versions" , "84px" , true ),
 			column( "size" , "90px" , true ),
@@ -309,10 +459,11 @@ const Browse = {
 	},
 
 	shapeOf( columns ) {
-		return columns.map( ( column ) => column.id ).join();
+		return Repos.style() + ":" + columns.map( ( column ) => column.id ).join();
 	},
 
-	async reload() {
+	// afresh starts at the top, where the same rows filled again stay in place.
+	async reload( afresh ) {
 		const turn = this.turn += 1;
 		const holder = Dom.get( "browse-tree" );
 		holder.setAttribute( "aria-busy" , "true" );
@@ -329,15 +480,42 @@ const Browse = {
 		if ( turn !== this.turn ) return;
 		holder.removeAttribute( "aria-busy" );
 		this.showFound( nodes );
+		this.showPath();
+		if ( Repos.style() === "icons" ) {
+			if ( this.tree ) this.tree.destroy();
+			this.tree = null;
+			this.shape = null;
+			Icons.fill( holder , nodes , afresh );
+			this.land();
+			this.pickAgain();
+			return;
+		}
+		Icons.box = null;
 		const columns = this.columns();
 		const shape = this.shapeOf( columns );
-		const scrolled = this.tree ? this.tree.element.scrollTop : 0;
+		const scrolled = this.tree && !afresh ? this.tree.element.scrollTop : 0;
 		if ( !this.tree || shape !== this.shape ) this.make( holder , columns , nodes );
 		else await this.tree.load( nodes );
 		this.shape = shape;
 		await this.tree.ready;
+		if ( turn !== this.turn ) return;
 		this.tree.element.scrollTop = scrolled;
+		this.land();
 		this.pickAgain();
+	},
+
+	// Puts the keyboard where it was left, or on the first row.
+	land() {
+		const landing = this.landing;
+		this.landing = null;
+		if ( !landing ) return;
+		if ( !this.tree ) {
+			Icons.focus( landing.key );
+			return;
+		}
+		const node = ( landing.key && this.tree.findKey( landing.key ) ) || this.tree.getFirstChild();
+		this.tree.setFocus();
+		if ( node ) node.setActive( true , { noEvents: true } );
 	},
 
 	showFound( nodes ) {
@@ -359,6 +537,8 @@ const Browse = {
 			id: "browse",
 			columns: columns,
 			source: nodes,
+			// One level has nothing to open in place, so no room for arrows.
+			minExpandLevel: this.byFolder() ? 1 : 0,
 			types: { folder: {} , file: {} , repo: {} , dots: { icon: false } },
 			lazyLoad: ( event ) => {
 				const { repo , row } = event.node.data;
@@ -380,9 +560,12 @@ const Browse = {
 			click: ( event ) => this.onClick( event ),
 			clickPaging: ( event ) => this.onMore( event.node ),
 			keydown: ( event ) => {
-				if ( ( event.event.key === "Enter" || event.event.key === " " ) && event.node && event.node.data.row ) {
+				// The tree has no focused row right after it was filled.
+				const node = event.node || event.tree.getActiveNode();
+				if ( this.byFolder() && this.onKey( event.event , node ) ) return false;
+				if ( ( event.event.key === "Enter" || event.event.key === " " ) && node && node.data.row ) {
 					event.event.preventDefault();
-					this.pick( event.node );
+					this.pick( node );
 					return false;
 				}
 				return undefined;
@@ -390,6 +573,15 @@ const Browse = {
 			render: ( event ) => this.render( event ),
 		});
 		this.tree.element.setAttribute( "aria-label" , I18n.get( "nav.browse" ) );
+	},
+
+	// The keys of a file browser. Answers whether the key was one of them.
+	onKey( event , node ) {
+		if ( event.key === "Backspace" ) this.up();
+		else if ( event.key === "Enter" && node && [ "folder" , "repo" ].includes( node.type ) ) this.enter( node , true );
+		else return false;
+		event.preventDefault();
+		return true;
 	},
 
 	render( event ) {
@@ -417,6 +609,7 @@ const Browse = {
 			first_seen: Repos.date( row.first_seen ),
 			last_seen: Repos.date( row.last_seen ),
 			repos: row.repos.join( ", " ),
+			where: event.node.data.where,
 		});
 	},
 
@@ -426,6 +619,14 @@ const Browse = {
 		const target = event.event.target;
 		if ( target.closest( ".app-dots" ) ) return false;
 		if ( !event.node || target.closest( ".wb-expander" ) ) return undefined;
+		if ( this.byFolder() ) {
+			// The second click of a double click would land in the folder just opened.
+			if ( event.event.detail > 1 ) return false;
+			if ( [ "folder" , "repo" ].includes( event.node.type ) ) {
+				this.enter( event.node );
+				return false;
+			}
+		}
 		// The arrow alone is a small thing to hit with a finger.
 		if ( event.node.type === "repo" || ( event.node.type === "folder" && target.closest( ".wb-icon" ) ) ) {
 			event.node.setExpanded( !event.node.isExpanded() );
@@ -436,6 +637,7 @@ const Browse = {
 	},
 
 	dropDots() {
+		Icons.showDots( null );
 		if ( this.dots && this.dots.tree ) this.dots.remove();
 		this.dots = null;
 	},
@@ -453,13 +655,15 @@ const Browse = {
 	close() {
 		this.picked = null;
 		this.dropDots();
+		Icons.mark( null );
 		Panel.close();
 	},
 
 	async show( node , repo , row , open ) {
 		this.picked = { key: node.key };
 		this.dropDots();
-		node.setActive( true , { noEvents: true } );
+		if ( this.tree ) node.setActive( true , { noEvents: true } );
+		else Icons.mark( node.key );
 		let found;
 		try {
 			found = await Panel.show( this.look( repo ) , row , open );
@@ -467,7 +671,12 @@ const Browse = {
 			App.showError( error.message );
 			return;
 		}
-		if ( !this.picked || this.picked.key !== node.key || !node.parent ) return;
+		if ( !this.picked || this.picked.key !== node.key ) return;
+		if ( !this.tree ) {
+			Icons.showDots( found );
+			return;
+		}
+		if ( !node.parent ) return;
 		this.dropDots();
 		this.dots = node.addNode( {
 			title: I18n.get( "backups.dots" ),
@@ -484,8 +693,9 @@ const Browse = {
 	pickAgain() {
 		this.dots = null;
 		if ( !this.picked ) return;
-		const node = this.tree.findKey( this.picked.key );
+		const node = this.tree ? this.tree.findKey( this.picked.key ) : Icons.find( this.picked.key );
 		if ( node && node.data.row ) this.show( node , node.data.repo , node.data.row , false );
+		else if ( this.picked.here && this.byFolder() && this.query === "" && this.here() ) this.showHere( false );
 		else this.close();
 	},
 };

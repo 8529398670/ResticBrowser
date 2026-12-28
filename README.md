@@ -4,6 +4,7 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
+- **Show as**: a tree that opens in place, or a list or icons that show one folder at a time like a file browser. Click a folder to go into it, and use the path above to go back.
 - **Compare**: what differs between two snapshots, also of two repos.
 - **Duplicates**: files that are in the latest snapshots more than once.
 - **Repos**: how each repo's scan went, and every snapshot. The owner adds repos here.

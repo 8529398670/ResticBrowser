@@ -30,6 +30,10 @@ pub struct ViewSettings {
 	/// What to do with files that are not in the latest snapshot.
 	#[field( one_of = [ "" , "grey" , "hidden" ] )]
 	pub missing: String,
+	/// How the files are laid out: tree opens folders in place, list and icons
+	/// show one folder at a time.
+	#[field( default = "" , one_of = [ "" , "tree" , "list" , "icons" ] )]
+	pub style: String,
 }
 
 fn check( settings: &ViewSettings ) -> Result<()> {
@@ -43,6 +47,7 @@ fn check( settings: &ViewSettings ) -> Result<()> {
 	known( "view" , &settings.view , VIEWS )?;
 	known( "paths" , &settings.paths , &[ "backup" , "full" ] )?;
 	known( "missing" , &settings.missing , MISSING )?;
+	known( "style" , &settings.style , &[ "tree" , "list" , "icons" ] )?;
 	if settings.repos.len() > MOST_REPOS || settings.repos.iter().any( |name| name.len() > LONGEST_NAME ) {
 		return Err( invalid_field( "repos" , "too many repos, or a name is too long" ).into() );
 	}
@@ -112,3 +117,18 @@ fn import( tx: &Tx , ctx: &mut Context , input: &mut PartReader ) -> Result<Part
 	give( tx , ctx , settings )
 }
 
+#[cfg( test )]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn settings_saved_before_there_were_styles_still_load() {
+		let old = json!( { "repos": [] , "layout": "merged" , "view": "" , "paths": "" , "missing": "" } );
+		let mut settings: ViewSettings = serde_json::from_value( old ).unwrap();
+		assert_eq!( settings.style , "" );
+		for ( style , fine ) in [ ( "" , true ) , ( "tree" , true ) , ( "list" , true ) , ( "icons" , true ) , ( "tiles" , false ) ] {
+			settings.style = style.to_string();
+			assert_eq!( check( &settings ).is_ok() , fine , "{style:?}" );
+		}
+	}
+}

@@ -692,6 +692,7 @@ How your account looks at the repos. An empty value was never chosen.
 | `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
 | `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
 | `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
+| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
 | `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
 
 ### POST /api/view-settings
@@ -715,6 +716,7 @@ Keep how your account looks at the repos. Replaces the whole set.
 | `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
 | `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
 | `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
+| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
 | `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
 
 **Reply 200**: Success
