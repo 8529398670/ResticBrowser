@@ -235,6 +235,47 @@ resolve_repos() {
 	done <<< "$docker_repos"
 }
 
+# find_slots_dir sets SLOTS_DIR from docker.slots_dir, or to nothing when
+# slots are off.
+find_slots_dir() {
+	case "${docker_slots_dir:-}" in
+		"~/"*) SLOTS_DIR="${HOME}/${docker_slots_dir#"~/"}" ;;
+		*)     SLOTS_DIR="${docker_slots_dir:-}" ;;
+	esac
+	SLOTS_DIR="${SLOTS_DIR%/}"
+}
+
+# resolve_slots makes the slots folder, with 1 to 10 in it, and sets
+# SLOTS_MOUNT, the -v argument for it.
+#
+# rslave is what lets a drive that is mounted in a slot later appear in the
+# running container. It takes a Linux host whose mounts are shared, as systemd
+# sets them up. Docker in a VM (Docker Desktop, colima) cannot do it; there the
+# folder is mounted as it is at the start.
+resolve_slots() {
+	SLOTS_MOUNT=()
+	find_slots_dir
+	[ -n "$SLOTS_DIR" ] || return 0
+	local number how
+	for number in 1 2 3 4 5 6 7 8 9 10; do
+		if ! mkdir -p "${SLOTS_DIR}/${number}"; then
+			echo "ERROR: cannot make the slots folder ${SLOTS_DIR} (docker.slots_dir)." >&2
+			echo "       Nothing was started or replaced." >&2
+			exit 1
+		fi
+	done
+	for how in "ro,rslave" "ro"; do
+		if docker run --rm --network none -v "${SLOTS_DIR}:/slots:${how}" --entrypoint sh "$IMAGE_ID" \
+			-c 'test -d /slots/10' >/dev/null 2>&1; then
+			SLOTS_MOUNT=( -v "${SLOTS_DIR}:/slots:${how}" )
+			echo "  slots   ${SLOTS_DIR} (read-only)"
+			[ "$how" = "ro" ] && echo "          Docker cannot show new drives to a running container here: run docker/restart.sh after a change."
+			return 0
+		fi
+	done
+	echo "  slots   off: Docker cannot see ${SLOTS_DIR}"
+}
+
 # resolve_data_dir sets DATA_DIR. docker.data_dir is relative to the project
 # directory, like every docker: path.
 resolve_data_dir() {

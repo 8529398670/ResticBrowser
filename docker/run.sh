@@ -126,6 +126,7 @@ fi
 # changed config.yaml cannot have another folder of this host mounted unseen.
 resolve_user
 resolve_repos
+resolve_slots
 
 # Make sure Docker can see this project at all.
 #
@@ -283,6 +284,7 @@ docker run -d \
 	-v "${CONFIG_FILE}:${CONTAINER_CONFIG}" \
 	-v "${SECRET_FILE}:${CONTAINER_SECRET}:ro" \
 	${REPO_MOUNTS[@]+"${REPO_MOUNTS[@]}"} \
+	${SLOTS_MOUNT[@]+"${SLOTS_MOUNT[@]}"} \
 	--user "${APP_UID}:${APP_GID}" \
 	--read-only \
 	--tmpfs "/tmp:rw,noexec,nosuid,size=${docker_tmpfs_size}" \
@@ -339,7 +341,9 @@ What the flags above are doing:
   --no-new-privileges  A process in here can never gain more rights than it
                      started with, even via a setuid binary.
   (non-root)         Runs as ${APP_UID}:${APP_GID}, never root (docker.user).
-  repos              Every restic repo and password file is mounted read-only.
+  repos              Every restic repo and password file is mounted read-only,
+                     and so are the slots. docker/slots.sh puts a drive in one
+                     while the container runs.
   --pids-limit/--memory/--cpus  Blast radius limits (docker.pids_limit,
                      docker.memory, docker.cpus). Raise them deliberately for
                      real load rather than finding out under traffic.

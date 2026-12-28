@@ -52,6 +52,13 @@ An error reply is a JSON object whose `error` says what went wrong.
 | GET | [`/api/copies`](#get-apicopies) | Other copies of a file | browser session or API key, anyone signed in |
 | GET | [`/api/download`](#get-apidownload) | Download a file or a folder | browser session or API key, anyone signed in |
 | GET | [`/api/duplicates`](#get-apiduplicates) | Files kept twice | browser session or API key, anyone signed in |
+| GET | [`/api/maps`](#get-apimaps) | The reconstruction maps | browser session or API key, admins |
+| POST | [`/api/maps`](#post-apimaps) | Make a reconstruction map | browser session or API key, admins |
+| GET | [`/api/maps/download`](#get-apimapsdownload) | Download a reconstruction map | browser session or API key, admins |
+| GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
+| POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
 | GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
 | POST | [`/api/refresh`](#post-apirefresh) | Look for new snapshots | browser session or API key, admins |
 | GET | [`/api/repos`](#get-apirepos) | The restic repos | browser session or API key, anyone signed in |
@@ -201,6 +208,198 @@ Files of 1 KiB and more that are in the latest snapshots of a repo more than onc
 | `rows[].waste` | integer | yes |  | What the copies after the first take. |
 | `total` | integer | yes |  |  |
 
+### GET /api/maps
+
+The reconstruction maps
+
+The reconstruction maps, newest first, those of removed repos included. A map is everything in a repo but the contents of the files, still encrypted with the repo's password.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`list_repo_maps`](mcp.md#list_repo_maps) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `maps` | array of object | yes |  |  |
+| `maps[].bytes` | integer | yes |  |  |
+| `maps[].files` | integer | yes |  |  |
+| `maps[].id` | string | yes |  |  |
+| `maps[].made_at` | string (date-time) | yes |  |  |
+| `maps[].repo` | string | yes |  |  |
+| `maps[].snapshots` | integer | yes |  |  |
+| `next` | integer or null | yes |  |  |
+| `total` | integer | yes |  |  |
+
+### POST /api/maps
+
+Make a reconstruction map
+
+Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is done. No new one is made when the repo has not changed since the last.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`make_repo_map`](mcp.md#make_repo_map) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `repo` | string | yes |  |  |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/maps/download
+
+Download a reconstruction map
+
+A reconstruction map as a tar. Unpacked, it is a folder restic can list the files of.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`repo_map_download_url`](mcp.md#repo_map_download_url) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | query | string | no |  | As GET /api/maps gave it. |
+
+**Reply 200**: The map, always as an attachment
+
+Text, as `application/x-tar`.
+
+### GET /api/owner/drives
+
+Drives and the repos on them
+
+The drives in the slots, and the restic repos found on them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  | There were too many folders to look in all of them. |
+| `enabled` | boolean | yes |  | docker.slots_dir is set. |
+| `repos` | array of object | yes |  |  |
+| `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
+| `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
+| `repos[].slot` | integer | yes |  |  |
+| `slots` | array of object | yes |  | The slots with something in them. |
+| `slots[].number` | integer | yes |  |  |
+| `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It never does, but read-only is safer. |
+
+### POST /api/owner/repos
+
+Add a repo
+
+Add a restic repo that is on a drive in a slot, and start reading it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `missing_files` | string | no | one of `grey`, `hidden`; default `grey` |  |
+| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. |
+| `password` | string | yes | at most 1000 characters | The repo's password. It is tried first, and kept encrypted. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. |
+| `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | The view shown until someone picks another. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/delete
+
+Remove a repo from this app
+
+Remove an added repo from this app, with its saved password and its index. Its maps stay, and the repo itself is not touched.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/password
+
+Change a repo's saved password
+
+Change the password this app opens an added repo with. The repo's own password stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `password` | string | yes | at most 1000 characters | It is tried first, so the drive has to be connected. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### GET /api/preview
 
 Look at a file
@@ -266,19 +465,30 @@ The restic repos, what is known of each, and how its scan is doing.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `repos` | array of object | yes |  |  |
+| `repos[].added` | boolean | yes |  | Added on the Repos screen, where it can be changed. The others are listed in config.yaml. |
 | `repos[].connected` | boolean | yes |  | The drive with the repo is there now. What was read before still shows when it is not, but nothing can be downloaded. |
 | `repos[].files` | integer | yes |  | Different file paths, in all snapshots together. |
 | `repos[].folders` | integer | yes |  |  |
 | `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
 | `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
-| `repos[].missing_files` | string | yes |  | grey or hidden, from its entry in config.yaml. |
+| `repos[].map` | object or null | yes |  | The newest reconstruction map. |
+| `repos[].map.bytes` | integer | yes |  |  |
+| `repos[].map.files` | integer | yes |  |  |
+| `repos[].map.id` | string | yes |  |  |
+| `repos[].map.made_at` | string (date-time) | yes |  |  |
+| `repos[].map.repo` | string | yes |  |  |
+| `repos[].map.snapshots` | integer | yes |  |  |
+| `repos[].map_problem` | string or null | yes |  | Why the last map was not made. |
+| `repos[].mapping` | boolean | yes |  | A reconstruction map of it is being made. |
+| `repos[].missing_files` | string | yes |  | grey or hidden, until someone picks the other. |
 | `repos[].name` | string | yes |  |  |
 | `repos[].problem` | string or null | yes |  | Why the last scan did not work. |
 | `repos[].scan_seconds` | integer | yes |  |  |
 | `repos[].scanned_at` | string (date-time) or null | yes |  | When the last scan that found something ended. |
 | `repos[].scanning` | boolean | yes |  |  |
 | `repos[].snapshots` | integer | yes |  |  |
-| `repos[].view` | string | yes |  | The view its entry in config.yaml asks for. |
+| `repos[].view` | string | yes |  | The view shown until someone picks another. |
+| `repos[].writable` | boolean | yes |  | Its drive is mounted so that this app could write to it. |
 
 ### GET /api/search
 

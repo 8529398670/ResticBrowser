@@ -45,6 +45,7 @@ With no command, runs the web server.
 
   config ...   reads, checks and changes config.yaml
   health       asks the running server whether it is up
+  map ...      makes or checks a reconstruction map of a restic repo
   manage ...   works on accounts, keys, backups and logs (see: manage help)
   version      says which build this is
   help         prints this";
@@ -59,6 +60,7 @@ fn main() -> ExitCode {
 		"" => ( "[fatal]" , server::run() ),
 		"config" => ( "error:" , config::command::run( rest ) ),
 		"health" => ( "unhealthy:" , healthcheck::run() ),
+		"map" => ( "error:" , restic::map_command::run( rest ) ),
 		"manage" => ( "error:" , manage::run( rest ) ),
 		"version" | "--version" | "-version" => {
 			println!( "{}" , app_info::version_line() );

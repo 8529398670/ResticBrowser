@@ -21,6 +21,7 @@ mod paging;
 mod passwords;
 mod portal;
 mod references;
+mod repos;
 mod restic;
 mod sessions;
 mod settings;

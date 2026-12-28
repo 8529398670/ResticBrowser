@@ -14,6 +14,7 @@ pub mod login_tokens;
 pub mod mirrors;
 pub mod owner;
 pub mod page;
+pub mod restic_repos;
 pub mod roles;
 pub mod sessions;
 pub mod soft_delete;

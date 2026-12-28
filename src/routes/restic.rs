@@ -8,6 +8,7 @@ use macros::{ route , schema };
 use serde_json::json;
 
 use super::paging::{ Page , SortKey , sort_rows };
+use super::repos::MapRow;
 use crate::errors::{ Result , code , conflict , forbidden , invalid_field , not_found , refuse };
 use crate::http::{ Ctx , Response };
 use crate::index::query::{ self , Ask , Copy , Difference , Paths , Row , Source , VersionRow , View };
@@ -27,7 +28,7 @@ const TEXT_SHOWN: usize = 1 << 20;
 /// The repos, for a caller who may see them: an account of the first instance,
 /// or of one `restic.instances` lists. Someone looking through a view link sees
 /// an account's screen, not everything that was ever backed up.
-fn library( c: &Ctx ) -> Result<&Library> {
+pub( super ) fn library( c: &Ctx ) -> Result<&Library> {
 	if c.actor()?.is_viewing() {
 		return Err( forbidden( code::VIEW_ONLY , "a view link does not show backups" ).into() );
 	}
@@ -54,7 +55,7 @@ fn sources( c: &Ctx , names: Option<&str> ) -> Result<Vec<Source>> {
 	let names: Vec<&str> =
 		names.unwrap_or_default().split( ',' ).map( str::trim ).filter( |name| !name.is_empty() ).collect();
 	let mut found = Vec::new();
-	for repo in library.repos() {
+	for repo in library.repos().iter() {
 		if names.is_empty() || names.contains( &repo.entry.name.as_str() ) {
 			// One index that does not open does not hide the other repos.
 			match index( repo ) {
@@ -122,10 +123,20 @@ pub struct RepoRow {
 	pub scanned_at: Option<Time>,
 	pub scan_seconds: u64,
 	pub latest_snapshot: Option<Time>,
-	/// The view its entry in config.yaml asks for.
+	/// The view shown until someone picks another.
 	pub view: String,
-	/// grey or hidden, from its entry in config.yaml.
+	/// grey or hidden, until someone picks the other.
 	pub missing_files: String,
+	/// Added on the Repos screen, where it can be changed. The others are listed in config.yaml.
+	pub added: bool,
+	/// A reconstruction map of it is being made.
+	pub mapping: bool,
+	/// Why the last map was not made.
+	pub map_problem: Option<String>,
+	/// The newest reconstruction map.
+	pub map: Option<MapRow>,
+	/// Its drive is mounted so that this app could write to it.
+	pub writable: bool,
 }
 
 #[schema]
@@ -138,7 +149,7 @@ pub struct ListReposOut {
 fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 	let library = library( c )?;
 	let mut repos = Vec::new();
-	for repo in library.repos() {
+	for repo in library.repos().iter() {
 		let ( mut snapshots , mut totals ) = ( Vec::new() , crate::index::Totals::default() );
 		if let Some( index ) = &repo.index {
 			( snapshots , totals ) = index.store.read( |tx| Ok( ( index.snapshots( tx )? , index.totals( tx )? ) ) )?;
@@ -158,6 +169,11 @@ fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 			latest_snapshot: snapshots.iter().map( |snapshot| snapshot.time ).max().map( query::time_of ),
 			view: repo.entry.view.clone(),
 			missing_files: repo.entry.missing_files.clone(),
+			added: repo.is_added(),
+			mapping: repo.is_mapping(),
+			map_problem: repo.map_problem(),
+			map: library.newest_map( repo ).map( MapRow::from ),
+			writable: repo.is_writable(),
 		});
 	}
 	Ok( ListReposOut { repos } )
@@ -392,19 +408,19 @@ pub struct Place {
 }
 
 /// Finds a place in the index, so restic is only ever asked for what is there.
-fn locate<'a>( c: &'a Ctx , place: &Place ) -> Result<( &'a Arc<Repo> , query::Located )> {
+fn locate( c: &Ctx , place: &Place ) -> Result<( Arc<Repo> , query::Located )> {
 	let repo = library( c )?.get( &place.repo )?;
 	let path = clean_path( Some( &place.path ) )?;
-	Ok( ( repo , query::locate( index( repo )? , &place.snapshot , &path )? ) )
+	let found = query::locate( index( &repo )? , &place.snapshot , &path )?;
+	Ok( ( repo , found ) )
 }
 
 fn dump( c: &Ctx , repo: &Repo , found: &query::Located , archive: Option<Archive> ) -> Result<Dump> {
-	if !repo.is_connected() {
-		return Err( refuse( 503 , "the drive with this repo is not connected" ).into() );
-	}
+	let folder =
+		repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
 	c.app.restic.runner.dump( &Wanted {
-		repo: &repo.entry.folder(),
-		password: &repo.entry.password(),
+		repo: &folder,
+		password: &repo.password(),
 		snapshot: &found.snapshot.id,
 		path: &found.path,
 		archive,
@@ -463,7 +479,7 @@ fn download_backup( c: &Ctx , input: DownloadBackupIn ) -> Result<Response> {
 	let mut response = if c.method == "HEAD" {
 		Response::new( 200 ).header( header::CONTENT_TYPE , kind )
 	} else {
-		let dump = dump( c , repo , &found , archive )?;
+		let dump = dump( c , &repo , &found , archive )?;
 		let detail = json!( {
 			"repo": repo.entry.name , "snapshot": found.snapshot.id , "path": found.path,
 			"size": found.version.size , "folder": archive.is_some(),
@@ -540,11 +556,11 @@ fn preview_backup( c: &Ctx , input: PreviewBackupIn ) -> Result<Response> {
 	let response = if c.method == "HEAD" {
 		Response::new( 200 ).header( header::CONTENT_TYPE , kind.unwrap_or( "text/plain; charset=utf-8" ) )
 	} else if let Some( kind ) = kind {
-		Response::reader( kind , dump( c , repo , &found , None )? )
+		Response::reader( kind , dump( c , &repo , &found , None )? )
 			.header( header::CONTENT_LENGTH , found.version.size.to_string() )
 	} else {
 		let mut bytes = Vec::new();
-		let mut dump = dump( c , repo , &found , None )?;
+		let mut dump = dump( c , &repo , &found , None )?;
 		( &mut dump ).take( TEXT_SHOWN as u64 + 1 ).read_to_end( &mut bytes )?;
 		let is_cut = bytes.len() > TEXT_SHOWN;
 		bytes.truncate( TEXT_SHOWN );
@@ -617,7 +633,8 @@ pub struct CompareSnapshotsOut {
 fn compare_snapshots( c: &Ctx , input: CompareSnapshotsIn ) -> Result<CompareSnapshotsOut> {
 	let library = library( c )?;
 	let side = |name: &str , id: &str| -> Result<( Source , u32 )> {
-		let index = index( library.get( name )? )?.clone();
+		let repo = library.get( name )?;
+		let index = index( &repo )?.clone();
 		let number = query::snapshot( &index , id )?.number;
 		Ok( ( Source { name: name.to_string() , index } , number ) )
 	};

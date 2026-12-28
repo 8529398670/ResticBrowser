@@ -52,6 +52,7 @@ pub const FILE_ONLY: &[ &str ] = &[
 	"server.static_dir",
 	"server.language_file",
 	"docker.data_dir",
+	"docker.slots_dir",
 	"build.output_dir",
 	"restic.binary",
 	"restic.repos",

@@ -122,8 +122,8 @@ RUN printf 'version=%s\ncommit=%s\ndate=%s\nskill=%s\nskill_commit=%s\n' \
 # root's. That is why the container rewrites config.yaml in place rather than
 # by renaming a new file over it.
 # /repos and /run/restic are where docker/run.sh mounts the restic repos and
-# their password files, read-only.
-RUN mkdir -p /app/data /app/config /repos /run/restic && chown app:app /app/data
+# their password files, read-only, and /slots is where drives come and go.
+RUN mkdir -p /app/data /app/config /repos /run/restic /slots && chown app:app /app/data
 
 # Note: this ownership survives into a *named* volume, but a bind mount
 # shadows it with the host's ownership. docker/run.sh uses a bind mount, so the

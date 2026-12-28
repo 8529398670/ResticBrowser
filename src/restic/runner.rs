@@ -1,6 +1,6 @@
 //! Runs `restic dump` for downloads and previews.
 
-use std::io::{ self , Read };
+use std::io::{ self , Read , Write };
 use std::path::{ Path , PathBuf };
 use std::process::{ Child , ChildStdout , Command , Stdio };
 use std::sync::{ Arc , Condvar , Mutex };
@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Context;
 
 use super::names;
+use super::reader::Password;
 use crate::errors::{ Result , refuse };
 
 /// How much of what restic complains about is kept.
@@ -35,7 +36,7 @@ impl Archive {
 /// What to take out of a repo.
 pub struct Wanted<'a> {
 	pub repo: &'a Path,
-	pub password: &'a Path,
+	pub password: &'a Password,
 	pub snapshot: &'a str,
 	pub path: &'a str,
 	/// Set for a folder.
@@ -63,11 +64,12 @@ impl Runner {
 			.env_clear()
 			.args( [ "--quiet" , "--no-lock" , "--repo" ] )
 			.arg( wanted.repo )
-			.arg( "--password-file" )
-			.arg( wanted.password )
 			.arg( "--cache-dir" )
-			.arg( &self.cache )
-			.arg( "dump" );
+			.arg( &self.cache );
+		if let Password::File( path ) = wanted.password {
+			command.arg( "--password-file" ).arg( path );
+		}
+		command.arg( "dump" );
 		// The PATH is only for finding restic itself.
 		if let Some( path ) = std::env::var_os( "PATH" ) {
 			command.env( "PATH" , path );
@@ -84,12 +86,22 @@ impl Runner {
 				command.arg( "--" ).arg( wanted.snapshot ).arg( names::to_os( wanted.path ) );
 			}
 		}
+		// With no other source for it, restic reads the password from its input:
+		// not in the arguments, the environment or a file, where others can look.
+		let typed = match wanted.password {
+			Password::Text( text ) => Some( text ),
+			Password::File( _ ) => None,
+		};
 		let mut child = command
-			.stdin( Stdio::null() )
+			.stdin( if typed.is_some() { Stdio::piped() } else { Stdio::null() } )
 			.stdout( Stdio::piped() )
 			.stderr( Stdio::piped() )
 			.spawn()
 			.with_context( || format!( "starting {}: is restic installed?" , self.binary ) )?;
+		if let ( Some( text ) , Some( mut input ) ) = ( typed , child.stdin.take() ) {
+			// If restic is already gone, what it said is the better answer.
+			let _ = writeln!( input , "{text}" );
+		}
 		let output = child.stdout.take().context( "restic has no output" )?;
 		let errors = child.stderr.take().context( "restic has no error output" )?;
 		let complaint = std::thread::spawn( move || {

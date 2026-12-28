@@ -67,6 +67,8 @@ pub const META: Bucket = Bucket( "meta" );
 /// The registry of instances. Only `control.db` uses it.
 pub const INSTANCES: Bucket = Bucket( "instances" );
 
+/// The restic repos added on the Repos screen. Only `control.db` uses it.
+pub const RESTIC_REPOS: Bucket = Bucket( "restic_repos" );
 /// The view options each account chose.
 pub const VIEW_SETTINGS: Bucket = Bucket( "view_settings" );
 // What a repo's own index holds (src/index/). Only those files use them.
@@ -97,6 +99,7 @@ pub const BUCKETS: &[ Bucket ] = &[
 	META,
 	INSTANCES,
 	VIEW_SETTINGS,
+	RESTIC_REPOS,
 	RESTIC_FACTS,
 	RESTIC_SNAPSHOTS,
 	RESTIC_FOLDERS,

@@ -1,42 +1,104 @@
-//! The repos of `config.yaml`, their indexes, and the scans that keep those
-//! current.
+//! The repos of `config.yaml` and those added on the Repos screen, their
+//! indexes and maps, and the scans that keep the indexes current.
 
-use std::path::Path;
+use std::path::{ Path , PathBuf };
 use std::sync::atomic::{ AtomicBool , AtomicU64 , Ordering };
 use std::sync::{ Arc , Mutex , MutexGuard };
 
+use arc_swap::ArcSwap;
+
+use super::map::{ Kept , Maps };
+use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
 use super::settings::{ self , RepoEntry };
-use super::reader;
+use super::slots::{ self , Drives };
 use crate::config::{ Config , IN_CONTAINER };
+use crate::db::Store;
+use crate::disk;
 use crate::encryption::Key;
-use crate::errors::{ Result , not_found };
+use crate::errors::{ Result , conflict , invalid_field , not_found , refuse };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
+use crate::models::restic_repos::{ self , SavedRepo };
+use crate::time::Time;
 
 /// Told to pages when a repo or a scan changed.
 pub const TOPIC: &str = "repos";
 /// A folder can be thousands deep, and each level is one call.
 const SCAN_STACK: usize = 256 << 20;
 
+/// Where a repo is.
+enum Spot {
+	/// Where its entry in config.yaml says.
+	Fixed( PathBuf ),
+	/// On whatever slot its drive is in now, if it is in one.
+	Slot { fingerprint: String , now: Mutex<Option<PathBuf>> },
+}
+
 pub struct Repo {
 	pub entry: RepoEntry,
 	/// Missing when the index could not be opened; `problem` says why.
 	pub index: Option<Arc<Index>>,
+	spot: Spot,
+	password: Mutex<Password>,
 	problem: Mutex<Option<String>>,
+	map_problem: Mutex<Option<String>>,
 	/// Held for the length of a scan.
 	turn: Mutex<()>,
+	/// Held while a map is made.
+	map_turn: Mutex<()>,
+	stop: AtomicBool,
 	scanning: AtomicBool,
+	mapping: AtomicBool,
 	folders_read: AtomicU64,
 }
 
 impl Repo {
+	/// The repo's folder, if the repo is there now.
+	pub fn folder( &self ) -> Option<PathBuf> {
+		match &self.spot {
+			Spot::Fixed( folder ) => reader::is_connected( folder ).then( || folder.clone() ),
+			// Another drive can be in the slot by now.
+			Spot::Slot { fingerprint , now } => {
+				lock( now ).clone().filter( |folder| slots::fingerprint( folder ).as_ref() == Some( fingerprint ) )
+			}
+		}
+	}
+
 	pub fn is_connected( &self ) -> bool {
-		reader::is_connected( &self.entry.folder() )
+		self.folder().is_some()
+	}
+
+	/// Its drive is mounted so that this app could write to it. Outside the
+	/// container it always is: the files are the user's own.
+	pub fn is_writable( &self ) -> bool {
+		IN_CONTAINER
+			&& self.is_added()
+			&& self.folder().is_some_and( |folder| disk::is_read_only( &folder ) == Some( false ) )
+	}
+
+	/// Added on the Repos screen, not listed in config.yaml.
+	pub fn is_added( &self ) -> bool {
+		matches!( self.spot , Spot::Slot { .. } )
+	}
+
+	pub fn fingerprint( &self ) -> Option<String> {
+		match &self.spot {
+			Spot::Fixed( folder ) => slots::fingerprint( folder ),
+			Spot::Slot { fingerprint , .. } => Some( fingerprint.clone() ),
+		}
+	}
+
+	pub fn password( &self ) -> Password {
+		lock( &self.password ).clone()
 	}
 
 	pub fn is_scanning( &self ) -> bool {
 		self.scanning.load( Ordering::Relaxed )
+	}
+
+	pub fn is_mapping( &self ) -> bool {
+		self.mapping.load( Ordering::Relaxed )
 	}
 
 	pub fn folders_read( &self ) -> u64 {
@@ -47,10 +109,39 @@ impl Repo {
 	pub fn problem( &self ) -> Option<String> {
 		lock( &self.problem ).clone()
 	}
+
+	/// Why the last map was not made, if it was not.
+	pub fn map_problem( &self ) -> Option<String> {
+		lock( &self.map_problem ).clone()
+	}
+
+	fn here( &self ) -> Result<PathBuf> {
+		self.folder().ok_or_else( || anyhow::anyhow!( "the repo is not there: is the drive connected?" ) )
+	}
+}
+
+/// What the owner says of a repo to add.
+pub struct NewRepo<'a> {
+	pub name: &'a str,
+	/// Below the slots folder, as [`Library::drives`] gave it.
+	pub path: &'a str,
+	pub password: &'a str,
+	pub view: &'a str,
+	pub missing_files: &'a str,
 }
 
 pub struct Library {
-	repos: Vec<Arc<Repo>>,
+	repos: ArcSwap<Vec<Arc<Repo>>>,
+	/// Held while the list of repos changes.
+	changing: Mutex<()>,
+	store: Arc<Store>,
+	folder: PathBuf,
+	root: Key,
+	encrypt: bool,
+	slots: Option<PathBuf>,
+	/// The mounts at the last look in the slots.
+	mounts: Mutex<Option<String>>,
+	pub maps: Maps,
 	pub runner: Runner,
 	stop: AtomicBool,
 }
@@ -59,48 +150,245 @@ fn lock<T>( mutex: &Mutex<T> ) -> MutexGuard<'_ , T> {
 	mutex.lock().unwrap_or_else( |err| err.into_inner() )
 }
 
+/// Sets a flag until it is dropped.
+struct While<'a>( &'a AtomicBool );
+
+impl<'a> While<'a> {
+	fn new( flag: &'a AtomicBool ) -> While<'a> {
+		flag.store( true , Ordering::Relaxed );
+		While( flag )
+	}
+}
+
+impl Drop for While<'_> {
+	fn drop( &mut self ) {
+		self.0.store( false , Ordering::Relaxed );
+	}
+}
+
 impl Library {
-	pub fn open( config: &Config , app_dir: &Path , root: &Key ) -> Library {
+	/// `store` is `control.db`.
+	pub fn open( config: &Config , app_dir: &Path , root: &Key , store: Arc<Store> ) -> Library {
 		let folder = app_dir.join( "restic" );
-		// Checked when the file was read, so nothing is wrong with them here.
-		let entries = settings::read( &config.restic.repos ).unwrap_or_default();
-		let repos = entries
-			.into_iter()
-			.map( |entry| {
-				let file = folder.join( "index" ).join( format!( "{}.db" , entry.name ) );
-				let key = root.subkey( &format!( "restic-index-{}" , entry.name ) );
-				let ( index , problem ) = match Index::open( &file , &key , config.server.encrypt_at_rest ) {
-					Ok( index ) => ( Some( Arc::new( index ) ) , None ),
-					Err( err ) => ( None , Some( format!( "opening the index: {err:#}" ) ) ),
-				};
-				Arc::new( Repo {
-					entry,
-					index,
-					problem: Mutex::new( problem ),
-					turn: Mutex::default(),
-					scanning: AtomicBool::new( false ),
-					folders_read: AtomicU64::new( 0 ),
-				})
-			})
-			.collect();
 		let binary = if IN_CONTAINER { "/usr/local/bin/restic" } else { &config.restic.binary };
 		let most = usize::try_from( config.restic.max_processes ).unwrap_or( 1 );
-		Library { repos , runner: Runner::new( binary , folder.join( "cache" ) , most ) , stop: AtomicBool::new( false ) }
+		let library = Library {
+			repos: ArcSwap::default(),
+			changing: Mutex::default(),
+			store,
+			root: root.clone(),
+			encrypt: config.server.encrypt_at_rest,
+			slots: slots::root( config ),
+			mounts: Mutex::default(),
+			maps: Maps::new( folder.join( "maps" ) ),
+			runner: Runner::new( binary , folder.join( "cache" ) , most ),
+			stop: AtomicBool::new( false ),
+			folder,
+		};
+		// Checked when the file was read, so nothing is wrong with them here.
+		let mut repos: Vec<Arc<Repo>> = settings::read( &config.restic.repos )
+			.unwrap_or_default()
+			.into_iter()
+			.map( |entry| {
+				let ( folder , password ) = ( entry.folder() , Password::File( entry.password() ) );
+				library.repo( entry , Spot::Fixed( folder ) , password )
+			})
+			.collect();
+		let saved = library.store.read( restic_repos::list ).unwrap_or_else( |err| {
+			eprintln!( "[restic] the added repos do not read: {err:#}" );
+			Vec::new()
+		});
+		for ( saved , password ) in saved {
+			if is_taken( &repos , &saved.name ) {
+				eprintln!( "[restic] config.yaml has a repo named {} too: the added one is left out" , saved.name );
+				continue;
+			}
+			repos.push( library.added( saved , password ) );
+		}
+		library.repos.store( Arc::new( repos ) );
+		library
 	}
 
-	pub fn repos( &self ) -> &[ Arc<Repo> ] {
-		&self.repos
+	fn index_file( &self , name: &str ) -> PathBuf {
+		self.folder.join( "index" ).join( format!( "{name}.db" ) )
 	}
 
-	pub fn get( &self , name: &str ) -> Result<&Arc<Repo>> {
-		let found = self.repos.iter().find( |repo| repo.entry.name == name );
+	fn repo( &self , entry: RepoEntry , spot: Spot , password: Password ) -> Arc<Repo> {
+		let key = self.root.subkey( &format!( "restic-index-{}" , entry.name ) );
+		let ( index , problem ) = match Index::open( &self.index_file( &entry.name ) , &key , self.encrypt ) {
+			Ok( index ) => ( Some( Arc::new( index ) ) , None ),
+			Err( err ) => ( None , Some( format!( "opening the index: {err:#}" ) ) ),
+		};
+		Arc::new( Repo {
+			entry,
+			index,
+			spot,
+			password: Mutex::new( password ),
+			problem: Mutex::new( problem ),
+			map_problem: Mutex::default(),
+			turn: Mutex::default(),
+			map_turn: Mutex::default(),
+			stop: AtomicBool::new( false ),
+			scanning: AtomicBool::new( false ),
+			mapping: AtomicBool::new( false ),
+			folders_read: AtomicU64::new( 0 ),
+		})
+	}
+
+	fn added( &self , saved: SavedRepo , password: String ) -> Arc<Repo> {
+		let now = self.slots.as_ref().map( |slots| slots.join( &saved.path ) );
+		let spot = Spot::Slot { fingerprint: saved.fingerprint , now: Mutex::new( now ) };
+		let entry = RepoEntry {
+			name: saved.name,
+			path: saved.path,
+			password_file: String::new(),
+			view: saved.view,
+			missing_files: saved.missing_files,
+		};
+		self.repo( entry , spot , Password::Text( password ) )
+	}
+
+	pub fn repos( &self ) -> Arc<Vec<Arc<Repo>>> {
+		self.repos.load_full()
+	}
+
+	pub fn get( &self , name: &str ) -> Result<Arc<Repo>> {
+		let found = self.repos().iter().find( |repo| repo.entry.name == name ).cloned();
 		found.ok_or_else( || not_found( "no such repo" ).into() )
 	}
 
-	/// Ends the running scans soon. What they wrote stays.
+	fn get_added( &self , name: &str ) -> Result<Arc<Repo>> {
+		let repo = self.get( name )?;
+		if !repo.is_added() {
+			return Err( conflict( "this repo is listed in config.yaml: change it there" ).into() );
+		}
+		Ok( repo )
+	}
+
+	/// Ends the running scans and maps soon. What scans wrote stays.
 	pub fn stop( &self ) {
 		self.stop.store( true , Ordering::Relaxed );
+		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
+
+	// -----------------------------------------------------------------------
+	// Slots
+
+	pub fn has_slots( &self ) -> bool {
+		self.slots.is_some()
+	}
+
+	/// Looks what is in the slots now, and where the added repos are.
+	pub fn drives( &self ) -> Drives {
+		let Some( root ) = &self.slots else { return Drives::default() };
+		*lock( &self.mounts ) = Some( slots::mounts( root ) );
+		let drives = slots::look( root );
+		for repo in self.repos().iter() {
+			let Spot::Slot { fingerprint , now } = &repo.spot else { continue };
+			// Where it was, unless it is only somewhere else: a drive and its
+			// copy can both be in.
+			let old = lock( now ).clone();
+			let mut places = drives.repos.iter().filter( |found| found.fingerprint == *fingerprint );
+			let is_there = places.clone().any( |found| Some( &found.folder ) == old.as_ref() );
+			if let Some( found ) = places.next()
+				&& !is_there
+			{
+				*lock( now ) = Some( found.folder.clone() );
+				let saved = self.store.write( |tx| restic_repos::set_path( tx , &repo.entry.name , &found.path ) );
+				if let Err( err ) = saved {
+					eprintln!( "[restic] {}: its new place was not kept: {err:#}" , repo.entry.name );
+				}
+			}
+		}
+		drives
+	}
+
+	/// After a drive was mounted or unmounted, scans the added repos that are
+	/// there again.
+	pub fn follow_mounts( &self , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
+		let Some( root ) = &self.slots else { return Ok( "off".into() ) };
+		if lock( &self.mounts ).as_ref() == Some( &slots::mounts( root ) ) {
+			return Ok( "nothing new".into() );
+		}
+		let drives = self.drives();
+		changed();
+		self.refresh_some( |repo| repo.is_added() , changed )?;
+		Ok( format!( "{} drives, {} repos" , drives.slots.len() , drives.repos.len() ) )
+	}
+
+	/// Adds a repo that is on a drive in a slot, once its password has opened
+	/// it.
+	pub fn add( &self , new: &NewRepo ) -> Result<Arc<Repo>> {
+		if !settings::valid_name( new.name ) {
+			return Err( invalid_field(
+				"name",
+				"name must be 1 to 40 letters, digits, - or _, starting with a letter or digit",
+			)
+			.into() );
+		}
+		check_password( new.password )?;
+		let _turn = lock( &self.changing );
+		let repos = self.repos();
+		if is_taken( &repos , new.name ) {
+			return Err( conflict( "there is a repo with this name already" ).field( "name" ).into() );
+		}
+		// Only a path that was found is ever opened.
+		let found = self.drives().repos.into_iter().find( |found| found.path == new.path );
+		let found = found.ok_or_else( || not_found( "that repo is not on a drive in a slot now" ) )?;
+		if let Some( own ) =
+			repos.iter().find( |repo| repo.is_added() && repo.fingerprint().as_ref() == Some( &found.fingerprint ) )
+		{
+			return Err( conflict( format!( "this repo is here already, as {}" , own.entry.name ) ).into() );
+		}
+		opens( &found.folder , new.password )?;
+		let saved = SavedRepo {
+			name: new.name.to_string(),
+			path: found.path,
+			fingerprint: found.fingerprint,
+			view: new.view.to_string(),
+			missing_files: new.missing_files.to_string(),
+			password: String::new(),
+			created_at: Some( Time::now() ),
+		};
+		self.store.write( |tx| restic_repos::save( tx , saved.clone() , new.password ) )?;
+		let repo = self.added( saved , new.password.to_string() );
+		let mut all = repos.to_vec();
+		all.push( repo.clone() );
+		self.repos.store( Arc::new( all ) );
+		Ok( repo )
+	}
+
+	pub fn set_password( &self , name: &str , password: &str ) -> Result<Arc<Repo>> {
+		check_password( password )?;
+		let _turn = lock( &self.changing );
+		let repo = self.get_added( name )?;
+		let folder =
+			repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+		opens( &folder , password )?;
+		self.store.write( |tx| restic_repos::set_password( tx , name , password ) )?;
+		*lock( &repo.password ) = Password::Text( password.to_string() );
+		Ok( repo )
+	}
+
+	/// Forgets an added repo: its password and its index. Its maps stay, and
+	/// nothing in the repo is touched.
+	pub fn remove( &self , name: &str ) -> Result<()> {
+		let _turn = lock( &self.changing );
+		let repo = self.get_added( name )?;
+		self.store.write( |tx| restic_repos::remove( tx , name ) )?;
+		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();
+		self.repos.store( Arc::new( rest ) );
+		repo.stop.store( true , Ordering::Relaxed );
+		let _scan = lock( &repo.turn );
+		let _map = lock( &repo.map_turn );
+		match std::fs::remove_file( self.index_file( name ) ) {
+			Err( err ) if err.kind() != std::io::ErrorKind::NotFound => Err( err.into() ),
+			_ => Ok( () ),
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	// Scans
 
 	/// Brings one repo's index up to date. Answers `None` when a scan of it is
 	/// already running.
@@ -110,22 +398,22 @@ impl Library {
 		};
 		let Ok( _turn ) = repo.turn.try_lock() else { return Ok( None ) };
 		repo.folders_read.store( 0 , Ordering::Relaxed );
-		repo.scanning.store( true , Ordering::Relaxed );
+		let scanning = While::new( &repo.scanning );
 		changed();
 		let progress = |read| {
 			repo.folders_read.store( read , Ordering::Relaxed );
 			changed();
 		};
-		let watch = Watch { stop: &self.stop , progress: &progress };
+		let watch = Watch { stop: &repo.stop , progress: &progress };
 		let work = || -> Result<Outcome> {
-			let opened = reader::open( &repo.entry.folder() , &repo.entry.password() )?;
+			let opened = reader::open( &repo.here()? , &repo.password() )?;
 			scan::refresh( index , opened , &watch )
 		};
 		let result = std::thread::scope( |scope| {
 			let thread = std::thread::Builder::new().stack_size( SCAN_STACK ).spawn_scoped( scope , work )?;
 			thread.join().unwrap_or_else( |_| Err( anyhow::anyhow!( "the scan ended in a panic" ) ) )
 		});
-		repo.scanning.store( false , Ordering::Relaxed );
+		drop( scanning );
 		*lock( &repo.problem ) = result.as_ref().err().map( |err| format!( "{err:#}" ) );
 		changed();
 		result.map( Some )
@@ -133,8 +421,17 @@ impl Library {
 
 	/// Brings every index up to date, one after the other.
 	pub fn refresh_all( &self , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
+		self.drives();
+		self.refresh_some( |_| true , changed )
+	}
+
+	fn refresh_some( &self , wanted: impl Fn( &Repo ) -> bool , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
 		let ( mut notes , mut problems ) = ( Vec::new() , Vec::new() );
-		for repo in &self.repos {
+		for repo in self.repos().iter().filter( |repo| wanted( repo ) ) {
+			// A drive that is not in its slot is nothing out of the ordinary.
+			if self.stop.load( Ordering::Relaxed ) || ( repo.is_added() && !repo.is_connected() ) {
+				continue;
+			}
 			let name = &repo.entry.name;
 			match self.refresh( repo , changed ) {
 				Ok( Some( done ) ) if done == Outcome::default() => {}
@@ -145,9 +442,98 @@ impl Library {
 				Err( err ) => problems.push( format!( "{name}: {err:#}" ) ),
 			}
 		}
-		if !problems.is_empty() {
-			anyhow::bail!( problems.join( "; " ) );
+		summed( notes , problems )
+	}
+
+	// -----------------------------------------------------------------------
+	// Maps
+
+	/// The newest map of a repo. One that is not connected and has no known
+	/// fingerprint goes by its name.
+	pub fn newest_map( &self , repo: &Repo ) -> Option<Kept> {
+		let name = &repo.entry.name;
+		match repo.fingerprint() {
+			Some( fingerprint ) => self.maps.newest( name , &fingerprint ),
+			None => self.maps.list().into_iter().find( |kept| kept.repo == *name ),
 		}
-		Ok( if notes.is_empty() { "nothing new".into() } else { notes.join( "; " ) } )
+	}
+
+	/// Makes a map of a repo, or answers `None` when the last one is still
+	/// right.
+	pub fn make_map( &self , repo: &Repo , keep: i64 , changed: &( dyn Fn() + Sync ) ) -> Result<Option<Kept>> {
+		let Ok( _turn ) = repo.map_turn.try_lock() else {
+			return Err( conflict( "a map of this repo is being made now" ).into() );
+		};
+		let mapping = While::new( &repo.mapping );
+		changed();
+		let keep = usize::try_from( keep ).unwrap_or( 1 );
+		let result = repo
+			.here()
+			.and_then( |folder| self.maps.make( &repo.entry.name , &folder , &repo.password() , keep , &repo.stop ) );
+		drop( mapping );
+		*lock( &repo.map_problem ) = result.as_ref().err().map( |err| format!( "{err:#}" ) );
+		changed();
+		result
+	}
+
+	/// Makes a map of every connected repo whose last one is `hours` old.
+	pub fn make_due_maps( &self , hours: i64 , keep: i64 , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
+		if hours <= 0 {
+			return Ok( "off".into() );
+		}
+		let ( mut notes , mut problems ) = ( Vec::new() , Vec::new() );
+		for repo in self.repos().iter() {
+			if self.stop.load( Ordering::Relaxed ) || !repo.is_connected() {
+				continue;
+			}
+			let name = &repo.entry.name;
+			let last = repo.fingerprint().and_then( |print| self.maps.newest( name , &print ) );
+			// A little early, so an hourly look does not skip a day.
+			if last.is_some_and( |last| Time::now().seconds_since( last.made_at ) < hours * 3600 - 300 ) {
+				continue;
+			}
+			match self.make_map( repo , keep , changed ) {
+				Ok( Some( made ) ) => {
+					notes.push( format!( "{name}: {:.1} MB" , made.facts.bytes as f64 / 1_000_000.0 ) );
+				}
+				Ok( None ) => {}
+				Err( err ) => problems.push( format!( "{name}: {err:#}" ) ),
+			}
+		}
+		summed( notes , problems )
 	}
 }
+
+fn summed( notes: Vec<String> , problems: Vec<String> ) -> Result<String> {
+	if !problems.is_empty() {
+		anyhow::bail!( problems.join( "; " ) );
+	}
+	Ok( if notes.is_empty() { "nothing new".into() } else { notes.join( "; " ) } )
+}
+
+/// A name is a file on disk, and some disks do not tell case apart.
+fn is_taken( repos: &[ Arc<Repo> ] , name: &str ) -> bool {
+	repos.iter().any( |repo| repo.entry.name.eq_ignore_ascii_case( name ) )
+}
+
+/// restic reads one line, so a password with a break in it could not work.
+fn check_password( password: &str ) -> Result<()> {
+	if password.is_empty() || password.contains( [ '\n' , '\r' , '\0' ] ) {
+		return Err( invalid_field( "password" , "password must be one line and not empty" ).into() );
+	}
+	Ok( () )
+}
+
+fn opens( folder: &Path , password: &str ) -> Result<()> {
+	match reader::open( folder , &Password::Text( password.to_string() ) ) {
+		Ok( _ ) => Ok( () ),
+		Err( err ) if err.is::<WrongPassword>() => {
+			Err( invalid_field( "password" , "the password does not open this repo" ).into() )
+		}
+		Err( err ) => Err( err ),
+	}
+}
+
+#[cfg( test )]
+#[path = "library_tests.rs"]
+mod tests;

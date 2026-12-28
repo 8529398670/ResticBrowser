@@ -13622,6 +13622,265 @@
       },
       "x-feature": "logs"
     },
+    "/api/maps": {
+      "get": {
+        "description": "The reconstruction maps, newest first, those of removed repos included. A map is everything in a repo but the contents of the files, still encrypted with the repo's password.",
+        "operationId": "get_api_maps",
+        "parameters": [
+          {
+            "description": "Rows to return. Default 200.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows to skip: the next value of the previous page.",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "maps": {
+                      "items": {
+                        "properties": {
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "files": {
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "made_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "snapshots": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "bytes",
+                          "files",
+                          "id",
+                          "made_at",
+                          "repo",
+                          "snapshots"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "maps",
+                    "next",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "The reconstruction maps",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "admin"
+      },
+      "post": {
+        "description": "Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is done. No new one is made when the repo has not changed since the last.",
+        "operationId": "post_api_maps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make a reconstruction map",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "admin"
+      }
+    },
+    "/api/maps/download": {
+      "get": {
+        "description": "A reconstruction map as a tar. Unpacked, it is a folder restic can list the files of.",
+        "operationId": "get_api_maps_download",
+        "parameters": [
+          {
+            "description": "As GET /api/maps gave it.",
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The map, always as an attachment"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Download a reconstruction map",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "admin"
+      }
+    },
     "/api/mcp.json": {
       "get": {
         "operationId": "get_api_mcp_json",
@@ -13834,6 +14093,106 @@
         "summary": "Go back to the Instances screen",
         "tags": [
           "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/drives": {
+      "get": {
+        "description": "The drives in the slots, and the restic repos found on them.",
+        "operationId": "get_api_owner_drives",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cut": {
+                      "description": "There were too many folders to look in all of them.",
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "description": "docker.slots_dir is set.",
+                      "type": "boolean"
+                    },
+                    "repos": {
+                      "items": {
+                        "properties": {
+                          "added_as": {
+                            "description": "The name it was added under, if it was.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "path": {
+                            "description": "Below the slots folder, such as 1/backups/photos.",
+                            "type": "string"
+                          },
+                          "slot": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "added_as",
+                          "path",
+                          "slot"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "slots": {
+                      "description": "The slots with something in them.",
+                      "items": {
+                        "properties": {
+                          "number": {
+                            "type": "integer"
+                          },
+                          "writable": {
+                            "description": "The drive is mounted so that this app could write to it. It never does, but read-only is safer.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "writable"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "cut",
+                    "enabled",
+                    "repos",
+                    "slots"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Drives and the repos on them",
+        "tags": [
+          "Backups"
         ],
         "x-required-role": "owner"
       }
@@ -16076,6 +16435,286 @@
       },
       "x-feature": "api_keys"
     },
+    "/api/owner/repos": {
+      "post": {
+        "description": "Add a restic repo that is on a drive in a slot, and start reading it.",
+        "operationId": "post_api_owner_repos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "missing_files": {
+                    "default": "grey",
+                    "enum": [
+                      "grey",
+                      "hidden"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "1 to 40 letters, digits, - or _. No other repo may have it.",
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "The repo's password. It is tried first, and kept encrypted.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "As GET /api/owner/drives gave it.",
+                    "maxLength": 4000,
+                    "type": "string"
+                  },
+                  "view": {
+                    "default": "merged",
+                    "description": "The view shown until someone picks another.",
+                    "enum": [
+                      "merged",
+                      "moved",
+                      "newest",
+                      "point"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "password",
+                  "path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/delete": {
+      "post": {
+        "description": "Remove an added repo from this app, with its saved password and its index. Its maps stay, and the repo itself is not touched.",
+        "operationId": "post_api_owner_repos_name_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a repo from this app",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/password": {
+      "post": {
+        "description": "Change the password this app opens an added repo with. The repo's own password stays as it is.",
+        "operationId": "post_api_owner_repos_name_password",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "It is tried first, so the drive has to be connected.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a repo's saved password",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/settings": {
       "get": {
         "operationId": "get_api_owner_settings",
@@ -17734,6 +18373,10 @@
                     "repos": {
                       "items": {
                         "properties": {
+                          "added": {
+                            "description": "Added on the Repos screen, where it can be changed. The others are listed in config.yaml.",
+                            "type": "boolean"
+                          },
                           "connected": {
                             "description": "The drive with the repo is there now. What was read before still shows when it is not, but nothing can be downloaded.",
                             "type": "boolean"
@@ -17756,8 +18399,59 @@
                               "null"
                             ]
                           },
+                          "map": {
+                            "description": "The newest reconstruction map.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "bytes": {
+                                    "type": "integer"
+                                  },
+                                  "files": {
+                                    "type": "integer"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "made_at": {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  "repo": {
+                                    "type": "string"
+                                  },
+                                  "snapshots": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "bytes",
+                                  "files",
+                                  "id",
+                                  "made_at",
+                                  "repo",
+                                  "snapshots"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "map_problem": {
+                            "description": "Why the last map was not made.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "mapping": {
+                            "description": "A reconstruction map of it is being made.",
+                            "type": "boolean"
+                          },
                           "missing_files": {
-                            "description": "grey or hidden, from its entry in config.yaml.",
+                            "description": "grey or hidden, until someone picks the other.",
                             "type": "string"
                           },
                           "name": {
@@ -17788,16 +18482,24 @@
                             "type": "integer"
                           },
                           "view": {
-                            "description": "The view its entry in config.yaml asks for.",
+                            "description": "The view shown until someone picks another.",
                             "type": "string"
+                          },
+                          "writable": {
+                            "description": "Its drive is mounted so that this app could write to it.",
+                            "type": "boolean"
                           }
                         },
                         "required": [
+                          "added",
                           "connected",
                           "files",
                           "folders",
                           "folders_read",
                           "latest_snapshot",
+                          "map",
+                          "map_problem",
+                          "mapping",
                           "missing_files",
                           "name",
                           "problem",
@@ -17805,7 +18507,8 @@
                           "scanned_at",
                           "scanning",
                           "snapshots",
-                          "view"
+                          "view",
+                          "writable"
                         ],
                         "type": "object"
                       },

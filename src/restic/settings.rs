@@ -98,7 +98,7 @@ pub fn read( entries: &[ String ] ) -> Result<Vec<RepoEntry> , Vec<String>> {
 	if problems.is_empty() { Ok( repos ) } else { Err( problems ) }
 }
 
-fn valid_name( name: &str ) -> bool {
+pub fn valid_name( name: &str ) -> bool {
 	( 1..=40 ).contains( &name.len() )
 		&& name.starts_with( |first: char| first.is_ascii_alphanumeric() )
 		&& name.chars().all( |each| each.is_ascii_alphanumeric() || matches!( each , '-' | '_' ) )

@@ -1,0 +1,325 @@
+//! Repos on the Repos screen: adding the ones on the drives in the slots, and
+//! reconstruction maps. Nothing here writes to a repo.
+
+use std::sync::Arc;
+
+use axum::http::header;
+use macros::{ route , schema };
+use serde_json::json;
+
+use super::paging::Page;
+use super::restic::library;
+use crate::backup::pipe;
+use crate::errors::{ Result , conflict , refuse };
+use crate::http::{ Ctx , Response };
+use crate::logs::Kind;
+use crate::models::files::content_disposition;
+use crate::restic::library::{ NewRepo , Repo };
+use crate::restic::map::{ self , Kept };
+use crate::time::Time;
+
+/// Reads a repo's snapshots on a thread of its own. How it went shows in the
+/// list of repos.
+fn scan( c: &Ctx , repo: Arc<Repo> ) {
+	let app = c.app.clone();
+	std::thread::spawn( move || {
+		let _ = app.restic.refresh( &repo , &|| app.repos_changed() );
+	});
+}
+
+#[schema]
+pub struct DriveSlot {
+	pub number: u32,
+	/// The drive is mounted so that this app could write to it. It never does, but read-only is
+	/// safer.
+	pub writable: bool,
+}
+
+#[schema]
+pub struct DriveRepo {
+	pub slot: u32,
+	/// Below the slots folder, such as 1/backups/photos.
+	pub path: String,
+	/// The name it was added under, if it was.
+	pub added_as: Option<String>,
+}
+
+#[schema]
+pub struct ListDrivesOut {
+	/// docker.slots_dir is set.
+	pub enabled: bool,
+	/// The slots with something in them.
+	pub slots: Vec<DriveSlot>,
+	pub repos: Vec<DriveRepo>,
+	/// There were too many folders to look in all of them.
+	pub cut: bool,
+}
+
+/// The drives in the slots, and the restic repos found on them.
+#[route(
+	"GET /api/owner/drives",
+	summary = "Drives and the repos on them",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+)]
+fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
+	let library = library( c )?;
+	let drives = library.drives();
+	let known = library.repos();
+	let added_as = |fingerprint: &str| {
+		let mut added = known.iter().filter( |repo| repo.is_added() );
+		added.find( |repo| repo.fingerprint().as_deref() == Some( fingerprint ) ).map( |repo| repo.entry.name.clone() )
+	};
+	Ok( ListDrivesOut {
+		enabled: library.has_slots(),
+		slots: drives
+			.slots
+			.iter()
+			.map( |slot| DriveSlot { number: slot.number , writable: slot.writable } )
+			.collect(),
+		repos: drives
+			.repos
+			.into_iter()
+			.map( |found| DriveRepo {
+				slot: found.slot,
+				added_as: added_as( &found.fingerprint ),
+				path: found.path,
+			})
+			.collect(),
+		cut: drives.cut,
+	})
+}
+
+#[schema]
+pub struct RepoChangedOut {
+	pub ok: bool,
+}
+
+#[schema]
+pub struct AddRepoIn {
+	/// 1 to 40 letters, digits, - or _. No other repo may have it.
+	#[field( max_length = 40 , error = "name must be 1 to 40 letters, digits, - or _, starting with a letter or digit" )]
+	pub name: String,
+	/// As GET /api/owner/drives gave it.
+	#[field( max_length = 4000 , error = "path is too long" )]
+	pub path: String,
+	/// The repo's password. It is tried first, and kept encrypted.
+	#[field( max_length = 1000 , error = "password must be at most 1000 characters" )]
+	pub password: String,
+	/// The view shown until someone picks another.
+	#[field( one_of = [ "merged" , "moved" , "newest" , "point" ] , default = "merged" )]
+	pub view: String,
+	#[field( one_of = [ "grey" , "hidden" ] , default = "grey" )]
+	pub missing_files: String,
+}
+
+/// Add a restic repo that is on a drive in a slot, and start reading it.
+#[route(
+	"POST /api/owner/repos",
+	summary = "Add a repo",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	status = 201,
+	errors = [ 404 , 409 ],
+)]
+fn add_repo( c: &Ctx , input: AddRepoIn ) -> Result<RepoChangedOut> {
+	let repo = library( c )?.add( &NewRepo {
+		name: &input.name,
+		path: &input.path,
+		password: &input.password,
+		view: &input.view,
+		missing_files: &input.missing_files,
+	})?;
+	c.audit( Kind::Admin , "repo added" , json!( { "repo": input.name , "path": input.path } ) );
+	c.app.repos_changed();
+	scan( c , repo );
+	Ok( RepoChangedOut { ok: true } )
+}
+
+#[schema]
+pub struct SetRepoPasswordIn {
+	#[field( path )]
+	pub name: String,
+	/// It is tried first, so the drive has to be connected.
+	#[field( max_length = 1000 , error = "password must be at most 1000 characters" )]
+	pub password: String,
+}
+
+/// Change the password this app opens an added repo with. The repo's own password stays as it is.
+#[route(
+	"POST /api/owner/repos/{name}/password",
+	summary = "Change a repo's saved password",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 , 409 , 503 ],
+)]
+fn set_repo_password( c: &Ctx , input: SetRepoPasswordIn ) -> Result<RepoChangedOut> {
+	let repo = library( c )?.set_password( &input.name , &input.password )?;
+	c.audit( Kind::Admin , "repo password changed" , json!( { "repo": input.name } ) );
+	scan( c , repo );
+	Ok( RepoChangedOut { ok: true } )
+}
+
+#[schema]
+pub struct RemoveRepoIn {
+	#[field( path )]
+	pub name: String,
+}
+
+/// Remove an added repo from this app, with its saved password and its index. Its maps stay, and the
+/// repo itself is not touched.
+#[route(
+	"POST /api/owner/repos/{name}/delete",
+	summary = "Remove a repo from this app",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 , 409 ],
+)]
+fn remove_repo( c: &Ctx , input: RemoveRepoIn ) -> Result<RepoChangedOut> {
+	library( c )?.remove( &input.name )?;
+	c.audit( Kind::Admin , "repo removed" , json!( { "repo": input.name } ) );
+	c.app.repos_changed();
+	Ok( RepoChangedOut { ok: true } )
+}
+
+/// A reconstruction map: the repo without the contents of its files.
+#[schema]
+pub struct MapRow {
+	pub id: String,
+	pub repo: String,
+	pub made_at: Time,
+	pub bytes: u64,
+	pub files: u64,
+	pub snapshots: u64,
+}
+
+impl From<Kept> for MapRow {
+	fn from( kept: Kept ) -> MapRow {
+		MapRow {
+			id: kept.id,
+			repo: kept.repo,
+			made_at: kept.made_at,
+			bytes: kept.facts.bytes,
+			files: kept.facts.files,
+			snapshots: kept.facts.snapshots,
+		}
+	}
+}
+
+#[schema]
+pub struct ListMapsIn {
+	#[field( flatten )]
+	pub page: Page,
+}
+
+#[schema]
+pub struct ListMapsOut {
+	pub maps: Vec<MapRow>,
+	pub next: Option<u64>,
+	pub total: u64,
+}
+
+/// The reconstruction maps, newest first, those of removed repos included. A map is everything in a
+/// repo but the contents of the files, still encrypted with the repo's password.
+#[route(
+	"GET /api/maps",
+	summary = "The reconstruction maps",
+	tag = "Backups",
+	role = ADMIN,
+	mcp = "list_repo_maps",
+)]
+fn list_maps( c: &Ctx , input: ListMapsIn ) -> Result<ListMapsOut> {
+	let cut = input.page.cut( library( c )?.maps.list() );
+	let maps = cut.rows.into_iter().map( MapRow::from ).collect();
+	Ok( ListMapsOut { maps , next: cut.next , total: cut.total } )
+}
+
+#[schema]
+pub struct MakeMapIn {
+	pub repo: String,
+}
+
+#[schema]
+pub struct MakeMapOut {
+	pub ok: bool,
+}
+
+/// Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is
+/// done. No new one is made when the repo has not changed since the last.
+#[route(
+	"POST /api/maps",
+	summary = "Make a reconstruction map",
+	tag = "Backups",
+	role = ADMIN,
+	status = 202,
+	errors = [ 404 , 409 , 503 ],
+	mcp = "make_repo_map",
+)]
+fn make_map( c: &Ctx , input: MakeMapIn ) -> Result<MakeMapOut> {
+	let repo = library( c )?.get( &input.repo )?;
+	if !repo.is_connected() {
+		return Err( refuse( 503 , "the drive with this repo is not connected" ).into() );
+	}
+	if repo.is_mapping() {
+		return Err( conflict( "a map of this repo is being made now" ).into() );
+	}
+	c.audit( Kind::Admin , "reconstruction map asked for" , json!( { "repo": input.repo } ) );
+	let app = c.app.clone();
+	std::thread::spawn( move || {
+		let keep = app.config().restic.maps_keep;
+		let _ = app.restic.make_map( &repo , keep , &|| app.repos_changed() );
+	});
+	Ok( MakeMapOut { ok: true } )
+}
+
+#[schema]
+pub struct DownloadMapIn {
+	/// As GET /api/maps gave it.
+	#[field( query )]
+	pub id: String,
+}
+
+fn map_file( kept: &Kept ) -> String {
+	format!( "{}-{}.map.tar" , kept.repo , kept.made_at.stamp() )
+}
+
+/// A reconstruction map as a tar. Unpacked, it is a folder restic can list the files of.
+#[route(
+	"GET /api/maps/download",
+	summary = "Download a reconstruction map",
+	tag = "Backups",
+	role = ADMIN,
+	reply_type = "application/x-tar",
+	reply_description = "The map, always as an attachment",
+	errors = [ 404 ],
+	mcp = "repo_map_download_url",
+	call = map_address,
+	mcp_title = "Where to download a reconstruction map",
+	mcp_description = "The address of one reconstruction map as a tar. GET it over HTTP with the same Authorization: Bearer header this MCP connection uses; the bytes do not come through MCP.",
+)]
+fn download_map( c: &Ctx , input: DownloadMapIn ) -> Result<Response> {
+	let ( kept , folder ) = library( c )?.maps.find( &input.id )?;
+	let kind = "application/x-tar";
+	let response = if c.method == "HEAD" {
+		Response::new( 200 ).header( header::CONTENT_TYPE , kind )
+	} else {
+		c.audit( Kind::Admin , "downloaded a reconstruction map" , json!( { "map": kept.id } ) );
+		Response::reader( kind , pipe::produce( move |sink| map::pack( &folder , sink ) ) )
+	};
+	Ok( response
+		.header( header::CONTENT_DISPOSITION , content_disposition( &map_file( &kept ) ) )
+		.header( header::CACHE_CONTROL , "private, no-store" )
+		.header( header::VARY , "Cookie, Authorization" ) )
+}
+
+fn map_address( c: &Ctx , input: DownloadMapIn ) -> Result<serde_json::Value> {
+	let ( kept , _ ) = library( c )?.maps.find( &input.id )?;
+	let mut query = url::form_urlencoded::Serializer::new( String::new() );
+	query.append_pair( "id" , &kept.id );
+	let url = format!( "{}/api/maps/download?{}" , c.base_url() , query.finish() );
+	Ok( json!( { "file": map_file( &kept ) , "bytes": kept.facts.bytes , "url": url } ) )
+}

@@ -591,7 +591,8 @@ const Dom = {
 			element: assemble( [ this.el( "label" , { class: "form-label" , text: field.label , attrs: { for: id } } ) , input ] ),
 			read: () => {
 				if ( type === "number" ) return input.value === "" ? null : Number( input.value );
-				return type === "select" ? input.value : input.value.trim();
+				// A space can be part of a password.
+				return type === "select" || type === "password" ? input.value : input.value.trim();
 			},
 		};
 	},

@@ -39,6 +39,7 @@ pub fn sealed_fields() -> Vec<SealedField> {
 	fields.push( SealedField { bucket: crate::db::USERS , field: "totp_pending" , purpose: "totp" } );
 	fields.push( crate::models::webhooks::SEALED_FIELD );
 	fields.push( crate::models::files::SEALED_FIELD );
+	fields.push( crate::models::restic_repos::SEALED_FIELD );
 	fields
 }
 
@@ -448,6 +449,7 @@ mod tests {
 	use super::*;
 	use crate::backup::tests::{ World , key , world };
 	use crate::db::{ META , Options , Store };
+	use crate::models::restic_repos::{ self , SavedRepo };
 
 	/// A deployment with two instances, then closed so it can be rotated.
 	fn deployment() -> ( World , Vec<String> ) {
@@ -457,7 +459,11 @@ mod tests {
 			.registry
 			.control()
 			.store
-			.write( |tx| tx.put( META , "control_note" , &"in control" ) )
+			.write( |tx| {
+				let repo = SavedRepo { name: "Photos".into() , ..SavedRepo::default() };
+				restic_repos::save( tx , repo , "a repo password" )?;
+				tx.put( META , "control_note" , &"in control" )
+			})
 			.unwrap();
 		write_log( &world.layout.logs_dir() , &world.key , "control line" );
 		for iid in &iids {
@@ -486,6 +492,9 @@ mod tests {
 	fn read_control( layout: &Layout , key: &Key ) -> Option<String> {
 		let options = Options { root: key.clone() , encrypt: true , migrations: CONTROL_MIGRATIONS };
 		let store = Store::open( &layout.control_database() , &options ).ok()?;
+		// Sealed under a key of its own inside the record.
+		let repos = store.read( restic_repos::list ).ok()?;
+		assert_eq!( repos[ 0 ].1 , "a repo password" );
 		store.read( |tx| tx.get( META , "control_note" ) ).ok()?
 	}
 

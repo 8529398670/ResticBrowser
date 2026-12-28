@@ -151,7 +151,7 @@ impl Walk<'_> {
 	/// what each state comes to, in the order of `states`.
 	fn folder( &mut self , path: &str , states: &[ ( TreeId , Runs ) ] ) -> Result<Vec<Sum>> {
 		if self.watch.stop.load( Ordering::Relaxed ) {
-			bail!( "the server is stopping" );
+			bail!( "the scan was stopped" );
 		}
 		let mut children: BTreeMap<( String , bool ) , Child> = BTreeMap::new();
 		// Each folder inside: its trees, and which state has which.

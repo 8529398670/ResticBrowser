@@ -13,7 +13,7 @@ use super::scan::{ self , Outcome , Watch };
 use super::{ Index , Kind , join , latest };
 use crate::encryption::Key;
 use crate::errors::Result;
-use crate::restic::reader;
+use crate::restic::reader::{ self , Password };
 
 const DOCS: &str = "/documents";
 
@@ -37,7 +37,7 @@ fn restic( repo: &Path , arguments: &[ &str ] ) -> String {
 
 fn refresh( index: &Index , repo: &Path , stop: bool ) -> Result<Outcome> {
 	let stop = AtomicBool::new( stop );
-	let opened = reader::open( repo , &made().join( "test.pass" ) )?;
+	let opened = reader::open( repo , &Password::File( made().join( "test.pass" ) ) )?;
 	scan::refresh( index , opened , &Watch { stop: &stop , progress: &|_| {} } )
 }
 

@@ -5,7 +5,7 @@
 //! them. A container backup is made while the server runs, each database
 //! copied by [`Store::snapshot`](crate::db::Store::snapshot).
 
-mod archive;
+pub mod archive;
 mod container;
 mod instance;
 pub mod pipe;

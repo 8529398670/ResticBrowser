@@ -311,6 +311,8 @@ settings! {
 		refresh_minutes: i64,
 		max_processes: i64,
 		preview_max_mb: i64,
+		map_interval_hours: i64,
+		maps_keep: i64,
 		instances: Vec<String>,
 		repos: Vec<String>,
 	}
@@ -320,6 +322,7 @@ settings! {
 		bind_address: String,
 		host_port: i64,
 		data_dir: String,
+		slots_dir: String,
 		user: String,
 		restart: String,
 		memory: String,

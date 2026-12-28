@@ -13,6 +13,8 @@ use crate::models::{ api_keys , login_tokens , mirrors , sessions , users , view
 
 /// The job that looks for new snapshots.
 pub const REPOS: &str = "repos";
+/// How soon a drive that was put in a slot is noticed.
+const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
 const HOURLY: Duration = Duration::from_secs( 60 * 60 );
 /// A change in one account reaches its mirror within about a minute (AUTH-75).
 const MIRRORS_EVERY: Duration = Duration::from_secs( 30 );
@@ -47,6 +49,10 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 	if app.config().logs.enabled {
 		defs.push( def( "prune-logs" , HOURLY , blocking( app , prune_logs ) ) );
 	}
+	defs.push( def( "maps" , HOURLY , blocking( app , make_maps ) ) );
+	if app.restic.has_slots() {
+		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
+	}
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
 	defs.push( def( "files" , HOURLY , blocking( app , sweep_files ) ) );
 	let mut sender = def( "webhooks" , WEBHOOKS_EVERY , awaiting( app , send_webhooks ) );
@@ -62,6 +68,17 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 /// is due, so the start asks for one itself.
 fn refresh_repos( app: &App ) -> Result<String> {
 	app.refresh_repos()
+}
+
+fn follow_slots( app: &App ) -> Result<String> {
+	app.restic.follow_mounts( &|| app.repos_changed() )
+}
+
+/// Looks every hour, and makes a map only where one is due.
+fn make_maps( app: &App ) -> Result<String> {
+	let config = app.config();
+	let ( hours , keep ) = ( config.restic.map_interval_hours , config.restic.maps_keep );
+	app.restic.make_due_maps( hours , keep , &|| app.repos_changed() )
 }
 
 fn def( name: &str , interval: Duration , run: Run ) -> Def {

@@ -6,9 +6,40 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
 - **Compare**: what differs between two snapshots, also of two repos.
 - **Duplicates**: files that are in the latest snapshots more than once.
-- **Repos**: how each repo's scan went, and every snapshot.
+- **Repos**: how each repo's scan went, and every snapshot. The owner adds repos here.
+- **Reconstruction maps**: a small daily copy of everything in a repo but the file contents, to repair it with.
 
-## Set up a repo
+## Start it
+
+`scripts/run.sh` on this computer (needs `restic` on the PATH), or `docker/run.sh` in Docker (the image has its own copy).
+
+## Add a repo from a drive
+
+Docker shows the container ten numbered slots. A drive can go in or out of one while the container runs, and one drive can hold many repos.
+
+1. Put the drive in a slot. `lsblk -f` lists the drives:
+
+   ```bash
+   docker/slots.sh mount 1 /dev/sdb1 --keep
+   ```
+
+   `--keep` adds a line to `/etc/fstab`, so the drive returns to its slot after a restart or when it is plugged in again. A folder works in place of a device, without `--keep`.
+
+2. On the **Repos** screen, choose **Add repo**, pick one of the repos found on the drive, and type its password. The password is tried first and then stored encrypted in the app's database. It never reaches the disk in the clear, and no page or log shows it.
+
+To swap drives:
+
+```bash
+docker/slots.sh unmount 1
+```
+
+`docker/slots.sh list` shows what is in each slot. A repo that moves to another slot is found again by itself, within half a minute. While its drive is away it can still be browsed, but nothing can be downloaded.
+
+The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are always mounted read-only. New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
+
+Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.
+
+## Or list a repo in config.yaml
 
 1. Write the repo's password into a file outside this folder that only you can read:
 
@@ -32,9 +63,63 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
          missing_files: grey     # grey or hidden
    ```
 
-3. Start it: `scripts/run.sh` on this computer (needs `restic` on the PATH), or `docker/run.sh` in Docker (the image has its own copy).
+3. Start it again.
 
-In Docker, every repo and password file is mounted read-only. If only the owner of the repo files may read them, set `docker.user` to that owner, such as `"1000:1000"`. If a drive was not connected when the container started, connect it and run `docker/restart.sh`.
+In Docker, every repo and password file is mounted read-only. If only the owner of the repo files may read them, set `docker.user` to that owner, such as `"1000:1000"`. The container does not start while a drive listed here is missing.
+
+## Reconstruction maps
+
+A map is a copy of a repo's config, keys, snapshots and index, and of the packs that hold folder listings. That is the file tree, the ordered chunk hashes of every file, and where each chunk is. If those parts of a repo are damaged, its file contents can survive and still be nearly impossible to put back together. A map puts them back. It cannot bring back file contents that are lost.
+
+A map is made of restic's own files, unchanged, so it stays encrypted and needs the repo's password.
+
+- Each connected repo gets one every `restic.map_interval_hours` (24; 0 turns it off) if it has changed. The newest `restic.maps_keep` (7) are kept in `<app dir>/restic/maps`. Files that did not change are shared between them and take no extra room.
+- Every file is checked against its hash as it is copied. If the repo has a damaged one, no map is made, the older maps stay, and the Repos screen says so.
+- **Make map now** and **Download map** are on the Repos screen. Keep a copy somewhere other than the drive with the repo.
+
+The program makes and checks one by itself too, without a server or a config:
+
+```bash
+restic-browser map create --repo /mnt/backup/photos --password-file photos.pass --out photos.map.tar
+```
+
+```bash
+restic-browser map check --map photos.map.tar --password-file photos.pass
+```
+
+In Docker, that is `docker exec restic-browser /app/server map ...`, writing below `/app/data`.
+
+restic can open an unpacked map as a repo, so `restic snapshots`, `restic ls` and `restic find` work on it.
+
+### Repair a repo with a map
+
+Work on a copy of the repo, never on the only one. This app never writes to a repo, so these steps are by hand.
+
+1. Unpack the map:
+
+   ```bash
+   mkdir map && tar -xf photos.map.tar -C map
+   ```
+
+2. Put back what is missing or damaged in the copy:
+
+   ```bash
+   rsync -a --checksum map/ repo-copy/
+   ```
+
+3. If the repo was pruned or backed up to after the map was made, bring the index up to date with the packs that are there:
+
+   ```bash
+   restic -r repo-copy repair index
+   ```
+
+4. Check it, the file contents included:
+
+   ```bash
+   restic -r repo-copy check --read-data
+   ```
+
+The idea is close to [restic pull request 3235](https://github.com/restic/restic/pull/3235), which keeps everything but the file contents in a second "hot" repo. It was closed without being merged, and its author built it into [rustic](https://github.com/rustic-rs/rustic) instead.
 
 ## How it works
 

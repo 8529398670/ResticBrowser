@@ -179,6 +179,12 @@ pub fn problems( config: &Config ) -> Vec<String> {
 	if !( 1..=2048 ).contains( &restic.preview_max_mb ) {
 		bad( "restic.preview_max_mb" , "must be 1 to 2048" );
 	}
+	if !( 0..=8760 ).contains( &restic.map_interval_hours ) {
+		bad( "restic.map_interval_hours" , "must be 0 (off) to 8760 (a year)" );
+	}
+	if !( 1..=1000 ).contains( &restic.maps_keep ) {
+		bad( "restic.maps_keep" , "must be 1 to 1000" );
+	}
 	if let Err( problems ) = crate::restic::settings::read( &restic.repos ) {
 		for problem in problems {
 			bad( "restic.repos" , &problem );
@@ -215,6 +221,9 @@ pub fn problems( config: &Config ) -> Vec<String> {
 		{
 			bad( path , "must not be empty and must not contain : or a line break" );
 		}
+	}
+	if !crate::restic::slots::valid_root( &docker.slots_dir ) {
+		bad( "docker.slots_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );
 	}
 	if !valid_user( &docker.user ) {
 		bad( "docker.user" , "must be empty or user:group in numbers, such as 1000:1000" );

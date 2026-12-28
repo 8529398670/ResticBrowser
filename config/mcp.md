@@ -78,13 +78,16 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`list_backup_folder`](#list_backup_folder) | [`GET /api/tree`](api.md#get-apitree) | any key | Open a folder |
 | [`list_file_versions`](#list_file_versions) | [`GET /api/versions`](api.md#get-apiversions) | any key | The versions of a file |
 | [`list_my_sessions`](#list_my_sessions) | [`GET /api/account/sessions`](api.md#get-apiaccountsessions) | any key | Your signed-in devices |
+| [`list_repo_maps`](#list_repo_maps) | [`GET /api/maps`](api.md#get-apimaps) | admin keys | The reconstruction maps (admin) |
 | [`list_repos`](#list_repos) | [`GET /api/repos`](api.md#get-apirepos) | any key | The restic repos |
 | [`list_snapshots`](#list_snapshots) | [`GET /api/snapshots`](api.md#get-apisnapshots) | any key | The snapshots |
 | [`list_team`](#list_team) | [`GET /api/team`](api.md#get-apiteam) | any key | List team |
+| [`make_repo_map`](#make_repo_map) | [`POST /api/maps`](api.md#post-apimaps) | admin keys | Make a reconstruction map (admin) |
 | [`mint_api_key`](#mint_api_key) | [`POST /api/keys/self/mint`](api.md#post-apikeysselfmint) | any key | Make a short-lived key for an agent |
 | [`my_storage`](#my_storage) | [`GET /api/account/storage`](api.md#get-apiaccountstorage) | any key | Your storage |
 | [`refresh_repos`](#refresh_repos) | [`POST /api/refresh`](api.md#post-apirefresh) | admin keys | Look for new snapshots (admin) |
 | [`rename_account`](#rename_account) | [`POST /api/account/rename`](api.md#post-apiaccountrename) | any key | Rename your account |
+| [`repo_map_download_url`](#repo_map_download_url) | [`GET /api/maps/download`](api.md#get-apimapsdownload) | admin keys | Where to download a reconstruction map |
 | [`revoke_my_other_sessions`](#revoke_my_other_sessions) | [`POST /api/account/sessions/revoke-others`](api.md#post-apiaccountsessionsrevoke-others) | any key | Sign out all your devices |
 | [`revoke_my_session`](#revoke_my_session) | [`POST /api/account/sessions/{session_id}/revoke`](api.md#post-apiaccountsessionssession_idrevoke) | any key | Sign out one of your devices |
 | [`revoke_my_session_bulk`](#revoke_my_session_bulk) | [`POST /api/bulk/account/sessions/revoke`](api.md#post-apibulkaccountsessionsrevoke) | any key | Sign out one of your devices, for many at once |
@@ -1321,6 +1324,23 @@ Where your account is signed in, a page at a time: id, when it started and was l
 | `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
 
+## list_repo_maps
+
+The reconstruction maps, newest first, those of removed repos included. A map is everything in a repo but the contents of the files, still encrypted with the repo's password.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/maps`](api.md#get-apimaps) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
 ## list_repos
 
 The restic repos, what is known of each, and how its scan is doing.
@@ -1370,6 +1390,22 @@ People with an active account, a page at a time: id and display name. Use the id
 |---|---|---|---|---|
 | `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+## make_repo_map
+
+Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is done. No new one is made when the repo has not changed since the last.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/maps`](api.md#post-apimaps) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `repo` | string | yes |  |  |
 
 ## mint_api_key
 
@@ -1435,6 +1471,22 @@ Change your own display name (1-80 characters). expect, when given, is the name 
 |---|---|---|---|---|
 | `display_name` | string | yes | 1 to 80 characters |  |
 | `expect` | string or null | no |  |  |
+
+## repo_map_download_url
+
+The address of one reconstruction map as a tar. GET it over HTTP with the same Authorization: Bearer header this MCP connection uses; the bytes do not come through MCP.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/maps/download`](api.md#get-apimapsdownload) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | no |  | As GET /api/maps gave it. |
 
 ## revoke_my_other_sessions
 

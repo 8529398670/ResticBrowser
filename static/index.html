@@ -821,7 +821,10 @@
 						<div class="card-body">
 							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
 								<h3 class="card-title mb-0" data-i18n="backups.repos_heading"></h3>
-								<button id="repos-refresh" type="button" class="btn btn-sm btn-outline-secondary" data-write hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> <span data-i18n="backups.refresh"></span></button>
+								<div class="d-flex flex-wrap gap-2">
+									<button id="repos-add" type="button" class="btn btn-sm btn-primary" data-write hidden><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="backups.add_repo"></span></button>
+									<button id="repos-refresh" type="button" class="btn btn-sm btn-outline-secondary" data-write hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> <span data-i18n="backups.refresh"></span></button>
+								</div>
 							</div>
 							<div class="table-responsive">
 								<table id="repos-table" class="table table-hover align-middle" data-empty="backups.no_repos">
@@ -833,6 +836,8 @@
 											<th scope="col" data-i18n="backups.table_files"></th>
 											<th scope="col" data-i18n="backups.table_latest"></th>
 											<th scope="col" data-i18n="backups.table_scanned"></th>
+											<th scope="col" data-i18n="backups.table_map"></th>
+											<th scope="col" data-i18n="backups.table_actions"></th>
 										</tr>
 									</thead>
 									<tbody></tbody>

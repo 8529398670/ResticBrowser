@@ -5,7 +5,7 @@
 //! came from goes to stderr (CLI-13).
 
 pub mod archive;
-mod args;
+pub mod args;
 pub mod backend;
 mod commands;
 mod direct;

@@ -15,6 +15,28 @@ pub struct Space {
 /// will not say.
 #[cfg( unix )]
 pub fn space( path: &Path ) -> Option<Space> {
+	let stats = stats( path )?;
+	let unit = u64::from( stats.f_frsize );
+	Some( Space {
+		free_bytes: ( stats.f_bavail as u64 ).saturating_mul( unit ),
+		total_bytes: ( stats.f_blocks as u64 ).saturating_mul( unit ),
+	})
+}
+
+/// Whether `path` is mounted read-only, or `None` where the system will not
+/// say.
+#[cfg( unix )]
+pub fn is_read_only( path: &Path ) -> Option<bool> {
+	Some( stats( path )?.f_flag & libc::ST_RDONLY != 0 )
+}
+
+#[cfg( not( unix ) )]
+pub fn is_read_only( _path: &Path ) -> Option<bool> {
+	None
+}
+
+#[cfg( unix )]
+fn stats( path: &Path ) -> Option<libc::statvfs> {
 	use std::ffi::CString;
 	use std::os::unix::ffi::OsStrExt;
 
@@ -27,12 +49,7 @@ pub fn space( path: &Path ) -> Option<Space> {
 		return None;
 	}
 	// SAFETY: a return of 0 means the call initialized `stats`.
-	let stats = unsafe { stats.assume_init() };
-	let unit = u64::from( stats.f_frsize );
-	Some( Space {
-		free_bytes: ( stats.f_bavail as u64 ).saturating_mul( unit ),
-		total_bytes: ( stats.f_blocks as u64 ).saturating_mul( unit ),
-	})
+	Some( unsafe { stats.assume_init() } )
 }
 
 #[cfg( not( unix ) )]

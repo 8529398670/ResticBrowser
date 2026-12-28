@@ -348,10 +348,23 @@ restic:
   # The largest file the side panel previews, in MiB. [live]
   preview_max_mb: 50
 
+  # Reconstruction maps: a copy of everything in a repo but the contents of the
+  # files, under <app_dir>/restic/maps. A repo gets a new one when this many
+  # hours have passed since its last and it has changed; 0 makes none by
+  # itself. [live]
+  map_interval_hours: 24
+
+  # How many maps of each repo are kept. Older ones are removed when a new one
+  # is made. [live]
+  maps_keep: 7
+
   # Which instances may see the repos, by id. Empty means only the first one.
   # A view link never shows them. [live]
   instances: []
 
+  # Repos can also be added on the Repos screen, from the drives in
+  # docker.slots_dir. Those are kept in the database, not here.
+  #
   # One entry for each repo. path is the repo's folder and password_file a file
   # holding its password, both absolute paths on this computer; docker/run.sh
   # mounts them into the container read-only. view (merged, moved, newest or
@@ -384,6 +397,13 @@ docker:
   # file and secret.key are mounted separately (secret.key read-only), so a
   # backup of data_dir alone does not carry the key.
   data_dir: ./data
+
+  # Folder on the host with the numbered folders 1 to 10, the slots. A drive
+  # mounted in one of them (docker/slots.sh) is there for the running container
+  # at once, and its repos can be added on the Repos screen. Mounted read-only
+  # at /slots. Empty means no slots. It starts with / or ~/. Without Docker the
+  # server looks in the same folder.
+  slots_dir: "~/restic-slots"
 
   # The user and group the container runs as, such as "1000:1000". Empty keeps
   # the image's own user, 10001. Set it to the owner of the repo files when

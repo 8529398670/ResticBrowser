@@ -16,6 +16,7 @@ const Repos = {
 		if ( me.scope === "c" || me.viewing ) return;
 		this.viewOnly = me.role === "viewer";
 		this.isAdmin = App.isAdmin( me );
+		this.isOwner = Boolean( me.is_owner );
 		try {
 			this.list = ( await this.get( "/api/repos" ) ).repos;
 			this.settings = await this.get( "/api/view-settings" );

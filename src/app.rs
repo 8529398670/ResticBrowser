@@ -59,7 +59,12 @@ impl App {
 	pub fn new( parts: Parts ) -> App {
 		let encrypt = parts.live.boot().server.encrypt_at_rest;
 		crate::models::webhooks::set_enabled( parts.live.boot().webhooks.enabled );
-		let restic = Library::open( parts.live.boot() , &parts.layout.app_dir , &parts.key );
+		let restic = Library::open(
+			parts.live.boot(),
+			&parts.layout.app_dir,
+			&parts.key,
+			parts.instances.control().store,
+		);
 		App {
 			restic,
 			live: parts.live,
@@ -216,7 +221,12 @@ impl App {
 
 	/// Looks for new snapshots in every repo, telling the open pages.
 	pub fn refresh_repos( &self ) -> crate::errors::Result<String> {
-		self.restic.refresh_all( &|| self.changes.publish_everywhere( crate::restic::library::TOPIC ) )
+		self.restic.refresh_all( &|| self.repos_changed() )
+	}
+
+	/// Tells the open pages that a repo, a scan or a map changed.
+	pub fn repos_changed( &self ) {
+		self.changes.publish_everywhere( crate::restic::library::TOPIC );
 	}
 
 	/// Ends every open stream, so none holds the server up (LIVE-5).

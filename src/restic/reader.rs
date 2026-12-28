@@ -1,7 +1,7 @@
 //! Reads a repo's snapshots and folder trees with rustic_core, which gives the
 //! content hashes that `restic ls` leaves out.
 
-use std::path::Path;
+use std::path::{ Path , PathBuf };
 use std::sync::Arc;
 
 use anyhow::{ Context , bail };
@@ -12,6 +12,28 @@ use rustic_core::{
 
 use super::backend::ReadOnlyFolder;
 use crate::errors::Result;
+
+/// A repo's password: in a file, or typed in by the owner.
+#[derive( Clone )]
+pub enum Password {
+	File( PathBuf ),
+	Text( String ),
+}
+
+// Never shown, whatever prints a value that holds one.
+impl std::fmt::Debug for Password {
+	fn fmt( &self , f: &mut std::fmt::Formatter ) -> std::fmt::Result {
+		match self {
+			Password::File( path ) => write!( f , "File({})" , path.display() ),
+			Password::Text( _ ) => write!( f , "Text" ),
+		}
+	}
+}
+
+/// The password does not open the repo.
+#[derive( Debug , Clone , Copy , thiserror::Error )]
+#[error( "the password does not open this repo" )]
+pub struct WrongPassword;
 
 /// A repo whose folder trees can be read.
 pub type Trees = Repository<IndexedIdsStatus>;
@@ -30,7 +52,7 @@ pub struct Found {
 }
 
 pub struct Opened {
-	repo: Repository<OpenStatus>,
+	pub repo: Repository<OpenStatus>,
 }
 
 /// Whether the folder holds a repo now. A drive that is not connected leaves
@@ -39,20 +61,25 @@ pub fn is_connected( folder: &Path ) -> bool {
 	folder.join( "config" ).is_file()
 }
 
-pub fn open( folder: &Path , password_file: &Path ) -> Result<Opened> {
+pub fn open( folder: &Path , password: &Password ) -> Result<Opened> {
 	if !is_connected( folder ) {
 		bail!( "the repo is not there: is the drive connected?" );
 	}
-	let password = std::fs::read_to_string( password_file )
-		.with_context( || format!( "reading the password file {}" , password_file.display() ) )?;
+	let password = match password {
+		// restic itself leaves out the space around the password in such a file.
+		Password::File( path ) => std::fs::read_to_string( path )
+			.with_context( || format!( "reading the password file {}" , path.display() ) )?
+			.trim()
+			.to_string(),
+		Password::Text( text ) => text.clone(),
+	};
 	let backends = RepositoryBackends::new( Arc::new( ReadOnlyFolder::new( folder ) ) , None );
 	let options = RepositoryOptions::default().no_cache( true );
-	// restic itself leaves out the space around the password in such a file.
 	let repo = Repository::new( &options , &backends )?
-		.open( &Credentials::password( password.trim() ) )
+		.open( &Credentials::password( password ) )
 		.map_err( |err| {
 			if err.is_incorrect_password() {
-				anyhow::anyhow!( "the password in the password file does not open this repo" )
+				anyhow::Error::new( WrongPassword )
 			} else {
 				anyhow::Error::new( err )
 			}
