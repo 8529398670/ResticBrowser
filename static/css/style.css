@@ -455,6 +455,7 @@ progress { accent-color: var(--app-second); }
 .form-control, .form-select { font-size: 1rem; min-height: 44px; background-color: var(--app-surface); }
 /* A secret the browser should not offer to save: see Dom.secret. */
 .app-secret { -webkit-text-security: disc; }
+input[data-1p-ignore]::-webkit-search-cancel-button { display: none; }
 .app-icon-button { font-size: 1.5rem; line-height: 1; padding: 0.25rem 0.5rem; color: var(--bs-body-color); }
 .app-icon-button:hover, .app-icon-button:focus-visible { color: var(--app-accent); }
 /* On the bar the accent can be the bar itself (OSU), so its buttons stay in

@@ -239,7 +239,7 @@ const Shortcuts = {
 	},
 
 	focusSearch() {
-		const box = Dom.all( "input[type=search]" ).find( ( input ) => input.offsetParent !== null );
+		const box = Dom.all( "input[type=search]:not( [data-1p-ignore] )" ).find( ( input ) => input.offsetParent !== null );
 		if ( !box ) return false;
 		box.focus();
 		box.select();

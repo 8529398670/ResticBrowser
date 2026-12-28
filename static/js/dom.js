@@ -618,14 +618,17 @@ const Dom = {
 
 	// Makes a field for a secret that is not a sign-in to this site (a PIN, a
 	// backup's password). A browser offers to save whatever is typed in a
-	// type="password" field, whatever its autocomplete says, so this one is a text
-	// field drawn as dots, marked for the password managers that read a mark. A
-	// browser that cannot draw the dots keeps type="password": hidden comes first.
+	// type="password" field, whatever its autocomplete says. Bitwarden does too for
+	// a text field labelled "password", and heeds data-bwignore only if its user
+	// turned that on, but it never looks at type="search". So this is a search
+	// field drawn as dots, a plain text box to a screen reader. A browser that
+	// cannot draw the dots gets type="password": hidden comes first.
 	secret( input ) {
 		const dots = window.CSS && CSS.supports( "-webkit-text-security" , "disc" );
-		input.type = dots ? "text" : "password";
+		input.type = dots ? "search" : "password";
 		input.classList.toggle( "app-secret" , Boolean( dots ) );
 		const marks = {
+			"role": "textbox" , "enterkeyhint": "done",
 			"autocomplete": "off" , "autocapitalize": "none" , "autocorrect": "off" , "spellcheck": "false",
 			"data-1p-ignore": "true" , "data-bwignore": "true" , "data-lpignore": "true" , "data-form-type": "other",
 		};
