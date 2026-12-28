@@ -148,3 +148,34 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 	#browse-options[aria-expanded="false"] ~ .app-control:not(#browse-search-form) { display: none; }
 	#compare-swap { justify-self: start; }
 }
+
+/* Merge: the cards of merges, the list of repos to pick from and the preview. */
+/* Bootstrap floats a legend, which only works while what follows it shows. */
+#merge-form legend, .merge-add legend { float: none; }
+.merge-stack { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.merge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; min-width: 0; }
+.merge-bar { display: block; width: 100%; max-width: 100%; }
+.merge-parts { margin-left: 0; padding-left: 0; }
+.merge-part + .merge-part { margin-top: 0.75rem; }
+.merge-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem 1rem; }
+.merge-fact { min-width: 0; font-size: 0.9375rem; }
+.merge-fact dt { font-size: 0.8125rem; }
+.merge-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.merge-actions .btn[hidden] { display: none; }
+.merge-files { max-height: 18rem; overflow-y: auto; }
+.merge-file + .merge-file { margin-top: 0.4rem; }
+.merge-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem 1.5rem; }
+.merge-pick { min-width: 0; }
+.merge-volume { margin: 0.25rem 0 0 1.5rem; }
+.merge-done { padding: 1rem; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-surface); min-width: 0; }
+.merge-add form { max-width: 48rem; }
+.merge-preview { padding: 0.75rem; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-nested); transition: opacity 0.15s; min-width: 0; }
+#merge-preview-body { display: flex; flex-direction: column; gap: 0.75rem; }
+.merge-dim { opacity: 0.55; }
+.merge-tree { font-family: var(--bs-font-monospace); font-size: 0.875rem; min-width: 0; }
+.merge-inside { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--app-border); }
+.merge-entry { padding: 0.1rem 0; }
+.merge-entry .bi, .merge-tree .bi { color: var(--app-second-text); }
+@media (prefers-reduced-motion: reduce) {
+	.merge-preview { transition: none; }
+}

@@ -12,6 +12,7 @@ pub mod attempts;
 pub mod clients;
 pub mod credentials;
 pub mod login_tokens;
+pub mod merges;
 pub mod mirrors;
 pub mod owner;
 pub mod page;

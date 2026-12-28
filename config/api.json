@@ -18237,6 +18237,941 @@
       },
       "x-feature": "logs"
     },
+    "/api/owner/merges": {
+      "get": {
+        "description": "The merges, newest first, and how far each is.",
+        "operationId": "get_api_owner_merges",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "merges": {
+                      "items": {
+                        "properties": {
+                          "bytes_per_second": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "check": {
+                            "type": "boolean"
+                          },
+                          "combined": {
+                            "description": "The snapshot that holds the newest state of everything, once it is made.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "done_bytes": {
+                            "type": "integer"
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "file": {
+                            "description": "The file it reads now.",
+                            "type": "string"
+                          },
+                          "folders": {
+                            "description": "Folder lists read so far, while it counts.",
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "into": {
+                            "description": "The name of the new repo.",
+                            "type": "string"
+                          },
+                          "layout": {
+                            "type": "string"
+                          },
+                          "parts": {
+                            "items": {
+                              "properties": {
+                                "checked": {
+                                  "description": "How many were compared with the old ones.",
+                                  "type": "integer"
+                                },
+                                "copied": {
+                                  "description": "How many of them are in the new repo.",
+                                  "type": "integer"
+                                },
+                                "damaged": {
+                                  "description": "Files that could not be read.",
+                                  "items": {
+                                    "properties": {
+                                      "path": {
+                                        "description": "Where it would be in the new repo.",
+                                        "type": "string"
+                                      },
+                                      "problem": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "path",
+                                      "problem"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "done_bytes": {
+                                  "type": "integer"
+                                },
+                                "files": {
+                                  "type": "integer"
+                                },
+                                "left_out": {
+                                  "description": "Such files that the merge goes on without.",
+                                  "items": {
+                                    "properties": {
+                                      "path": {
+                                        "description": "Where it would be in the new repo.",
+                                        "type": "string"
+                                      },
+                                      "problem": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "path",
+                                      "problem"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "snapshots": {
+                                  "type": "integer"
+                                },
+                                "state": {
+                                  "description": "queued, reading, copying, checking or done.",
+                                  "type": "string"
+                                },
+                                "total_bytes": {
+                                  "description": "How much there is to read, and to read back where that was asked for. 0 until it was counted.",
+                                  "type": "integer"
+                                },
+                                "volume": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "checked",
+                                "copied",
+                                "damaged",
+                                "done_bytes",
+                                "files",
+                                "left_out",
+                                "repo",
+                                "snapshots",
+                                "state",
+                                "total_bytes",
+                                "volume"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "phase": {
+                            "description": "What it does while it runs: reading, copying, checking, combining or closing.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "problem": {
+                            "description": "Why it waits or failed.",
+                            "type": "string"
+                          },
+                          "saved_bytes": {
+                            "description": "How much did not have to be written, as it was there already.",
+                            "type": "integer"
+                          },
+                          "seconds_left": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, waiting, stopped, failed or done.",
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "description": "It was asked to stop and is about to.",
+                            "type": "boolean"
+                          },
+                          "total_bytes": {
+                            "type": "integer"
+                          },
+                          "written_bytes": {
+                            "description": "How much was written to the new repo.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "bytes_per_second",
+                          "check",
+                          "combined",
+                          "done_bytes",
+                          "ended_at",
+                          "file",
+                          "folders",
+                          "id",
+                          "into",
+                          "layout",
+                          "parts",
+                          "phase",
+                          "problem",
+                          "saved_bytes",
+                          "seconds_left",
+                          "started_at",
+                          "state",
+                          "stopping",
+                          "total_bytes",
+                          "written_bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "merges"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The merges of repos",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      },
+      "post": {
+        "description": "Make a new repo and merge others into it. Every snapshot is copied, and one more holds the newest state of all. The old repos are only read. One merge runs at a time, and it goes on after a restart.",
+        "operationId": "post_api_owner_merges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "default": true,
+                    "description": "Read every file back at the end and compare it.",
+                    "type": "boolean"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "folder": {
+                    "default": "",
+                    "description": "The folder on the drive to put it in, such as backups. Empty for the top of the drive.",
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  "layout": {
+                    "default": "clean",
+                    "description": "clean: a folder for each repo, without the old path above its files. full: a folder for each repo, with the whole old path in it. blended: the old paths of all repos in one tree.",
+                    "enum": [
+                      "clean",
+                      "full",
+                      "blended"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The new repo's name: 1 to 40 letters, digits, - or _. Its folder gets this name too.",
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "password": {
+                    "default": "",
+                    "description": "The new repo's password. Empty makes one.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "repos": {
+                    "items": {
+                      "properties": {
+                        "repo": {
+                          "type": "string"
+                        },
+                        "volume": {
+                          "default": "",
+                          "description": "The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty.",
+                          "maxLength": 450,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "repo"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "slot": {
+                    "description": "The slot of the drive to make it on. The drive has to be mounted writable.",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "repos",
+                  "slot"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "password": {
+                      "description": "Of the new repo. Without it nobody can ever read that repo. This is the only time it is shown.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "password"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Merge repos into a new one",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/merges/preview": {
+      "post": {
+        "description": "What a merge would look like. Nothing is written.",
+        "operationId": "post_api_owner_merges_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "layout": {
+                    "default": "clean",
+                    "enum": [
+                      "clean",
+                      "full",
+                      "blended"
+                    ],
+                    "type": "string"
+                  },
+                  "repos": {
+                    "items": {
+                      "properties": {
+                        "repo": {
+                          "type": "string"
+                        },
+                        "volume": {
+                          "default": "",
+                          "description": "The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty.",
+                          "maxLength": 450,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "repo"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "repos"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "clashes": {
+                      "description": "Files of a blended tree that differ between repos. The newer one is in the combined snapshot.",
+                      "type": "integer"
+                    },
+                    "clashes_cut": {
+                      "description": "There were too many files to compare all of them.",
+                      "type": "boolean"
+                    },
+                    "needed_bytes": {
+                      "description": "The most room the new repo can take, with what has to stay free on its drive.",
+                      "type": "integer"
+                    },
+                    "volumes": {
+                      "items": {
+                        "properties": {
+                          "bytes": {
+                            "description": "How large the repo is on its drive.",
+                            "type": "integer"
+                          },
+                          "inside": {
+                            "description": "What is right in the volume, some of it.",
+                            "items": {
+                              "properties": {
+                                "bytes": {
+                                  "type": "integer"
+                                },
+                                "files": {
+                                  "type": "integer"
+                                },
+                                "folder": {
+                                  "type": "boolean"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "bytes",
+                                "files",
+                                "folder",
+                                "name"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "more": {
+                            "description": "How much there is that `inside` leaves out.",
+                            "type": "integer"
+                          },
+                          "problem": {
+                            "description": "Why it cannot be merged now: unknown, not_connected, no_snapshots or not_read. Not set when it can.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "snapshots": {
+                            "type": "integer"
+                          },
+                          "taken_from": {
+                            "description": "The old folders whose contents are taken.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "volume": {
+                            "description": "Its folder in the new repo; empty in a blended tree.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "bytes",
+                          "inside",
+                          "more",
+                          "problem",
+                          "repo",
+                          "snapshots",
+                          "taken_from",
+                          "volume"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "clashes",
+                    "clashes_cut",
+                    "needed_bytes",
+                    "volumes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview a merge of repos",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/merges/{id}/add": {
+      "post": {
+        "description": "Merge more repos into the new repo of a merge that is done. It gets one more combined snapshot; the one before stays.",
+        "operationId": "post_api_owner_merges_id_add",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "repos": {
+                    "items": {
+                      "properties": {
+                        "repo": {
+                          "type": "string"
+                        },
+                        "volume": {
+                          "default": "",
+                          "description": "The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty.",
+                          "maxLength": 450,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "repo"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "repos"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add repos to a merge",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/merges/{id}/continue": {
+      "post": {
+        "description": "Have a stopped or failed merge go on from where it was. Files that could not be read are tried again, unless they are to be left out.",
+        "operationId": "post_api_owner_merges_id_continue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "leave_out_damaged": {
+                    "default": false,
+                    "description": "Go on without the files that could not be read. The merge keeps a list of them.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Continue a merge",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/merges/{id}/delete": {
+      "post": {
+        "description": "Remove a merge from the list. The new repo stays with all that is in it, and so do the old ones. One that is not done cannot go on afterwards.",
+        "operationId": "post_api_owner_merges_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a merge from the list",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/merges/{id}/stop": {
+      "post": {
+        "description": "Stop a merge. What it copied stays, and it can go on from there.",
+        "operationId": "post_api_owner_merges_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a merge",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/portal": {
       "get": {
         "description": "The service accounts ProjectPortal works through, each with its live keys and when they expire.",

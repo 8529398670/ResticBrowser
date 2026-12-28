@@ -1,6 +1,6 @@
 //! A restic repo in a local folder, for reading only. rustic_core asks for a
-//! backend that can write as well; this one refuses, so nothing in this
-//! program can change a repo.
+//! backend that can write as well, and this one refuses. The repo a merge makes
+//! is the only one opened by a backend that adds files.
 
 use std::fs::{ self , File };
 use std::io::{ self , Read , Seek , SeekFrom };
@@ -47,7 +47,7 @@ fn failed( what: &str , path: &Path , err: io::Error ) -> Box<RusticError> {
 }
 
 fn refused() -> Box<RusticError> {
-	RusticError::new( ErrorKind::Unsupported , "this program never writes to a repo" )
+	RusticError::new( ErrorKind::Unsupported , "this repo is only read" )
 }
 
 impl ReadBackend for ReadOnlyFolder {

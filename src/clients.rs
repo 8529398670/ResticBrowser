@@ -11,7 +11,7 @@ use wire::{ About , Listing , Look , Progress , State };
 
 use crate::app::App;
 use crate::encryption;
-use crate::errors::{ Result , refuse };
+use crate::errors::{ Result , unavailable };
 use crate::models::clients::{ self , Run };
 use crate::restic::store::{ self , Name };
 
@@ -125,7 +125,7 @@ impl Hub {
 	/// Asks a computer what is in one of its folders.
 	pub fn look( &self , client: &str , path: &str ) -> Result<Listing> {
 		if !self.is_online( client ) {
-			return Err( refuse( 503 , "this computer is not connected" ).into() );
+			return Err( unavailable( "this computer is not connected" ).into() );
 		}
 		let look = Look { id: encryption::random_token::<9>() , path: path.to_string() };
 		let id = look.id.clone();
@@ -141,7 +141,7 @@ impl Hub {
 			.unwrap_or_else( |err| err.into_inner() );
 		let looks = &mut inside.client( client ).looks;
 		let answer = looks.iter().position( |( look , _ )| look.id == id ).and_then( |at| looks.remove( at ).1 );
-		answer.ok_or_else( || refuse( 503 , "this computer did not answer in time" ).into() )
+		answer.ok_or_else( || unavailable( "this computer did not answer in time" ).into() )
 	}
 
 	pub fn answer( &self , client: &str , id: &str , listing: Listing ) {

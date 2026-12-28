@@ -11,7 +11,7 @@ use super::paging::Page;
 use super::restic::library;
 use crate::backup::pipe;
 use crate::encryption;
-use crate::errors::{ Result , conflict , refuse };
+use crate::errors::{ Result , conflict , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
 use crate::models::files::content_disposition;
@@ -183,7 +183,7 @@ fn create_repo( c: &Ctx , input: CreateRepoIn ) -> Result<CreateRepoOut> {
 	let password =
 		if input.password.is_empty() { encryption::random_token::<24>() } else { input.password.clone() };
 	let fresh =
-		FreshRepo { name: &input.name , slot: input.slot , folder: &input.folder , password: &password };
+		FreshRepo { name: &input.name , slot: input.slot , folder: &input.folder , password: &password , accepts_backups: true };
 	let repo = library( c )?.create( &fresh )?;
 	c.audit( Kind::Admin , "repo made" , json!( { "repo": input.name , "path": repo.entry.path } ) );
 	c.app.repos_changed();
@@ -340,7 +340,7 @@ pub struct MakeMapOut {
 fn make_map( c: &Ctx , input: MakeMapIn ) -> Result<MakeMapOut> {
 	let repo = library( c )?.get( &input.repo )?;
 	if !repo.is_connected() {
-		return Err( refuse( 503 , "the drive with this repo is not connected" ).into() );
+		return Err( unavailable( "the drive with this repo is not connected" ).into() );
 	}
 	if repo.is_mapping() {
 		return Err( conflict( "a map of this repo is being made now" ).into() );

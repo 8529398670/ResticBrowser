@@ -8,6 +8,7 @@ use std::sync::{ Arc , Mutex , MutexGuard };
 use arc_swap::ArcSwap;
 
 use super::map::{ Kept , Maps };
+use super::merge::Merger;
 use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
 use super::settings::{ self , RepoEntry };
@@ -16,9 +17,10 @@ use crate::config::{ Config , IN_CONTAINER };
 use crate::db::Store;
 use crate::disk;
 use crate::encryption::Key;
-use crate::errors::{ Result , conflict , invalid_field , not_found , refuse };
+use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
+use crate::models::merges;
 use crate::models::restic_repos::{ self , SavedRepo };
 use crate::time::Time;
 
@@ -78,6 +80,12 @@ impl Repo {
 			&& self.folder().is_some_and( |folder| disk::is_read_only( &folder ) == Some( false ) )
 	}
 
+	/// It does not have as many snapshots as were read: `ready` of them.
+	pub fn is_behind( &self , ready: usize ) -> bool {
+		let there = self.folder().and_then( |folder| super::store::list( &folder , super::store::Kind::Snapshot ).ok() );
+		there.is_some_and( |there| there.len() != ready )
+	}
+
 	/// The owner lets linked computers add snapshots to it.
 	pub fn accepts_backups( &self ) -> bool {
 		self.accepts_backups.load( Ordering::Relaxed )
@@ -89,7 +97,7 @@ impl Repo {
 			return Err( conflict( format!( "{} does not accept backups" , self.entry.name ) ).into() );
 		}
 		let folder =
-			self.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+			self.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
 		writable( &folder )?;
 		Ok( folder )
 	}
@@ -155,21 +163,24 @@ pub struct FreshRepo<'a> {
 	/// top of the drive.
 	pub folder: &'a str,
 	pub password: &'a str,
+	/// Linked computers may back up to it at once.
+	pub accepts_backups: bool,
 }
 
 pub struct Library {
 	repos: ArcSwap<Vec<Arc<Repo>>>,
 	/// Held while the list of repos changes.
 	changing: Mutex<()>,
-	store: Arc<Store>,
-	folder: PathBuf,
-	root: Key,
-	encrypt: bool,
+	pub(super) store: Arc<Store>,
+	pub(super) folder: PathBuf,
+	pub(super) root: Key,
+	pub(super) encrypt: bool,
 	slots: Option<PathBuf>,
 	/// The mounts at the last look in the slots.
 	mounts: Mutex<Option<String>>,
 	pub maps: Maps,
 	pub runner: Runner,
+	pub merges: Merger,
 	stop: AtomicBool,
 }
 
@@ -209,6 +220,7 @@ impl Library {
 			mounts: Mutex::default(),
 			maps: Maps::new( folder.join( "maps" ) ),
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
+			merges: Merger::default(),
 			stop: AtomicBool::new( false ),
 			folder,
 		};
@@ -295,14 +307,20 @@ impl Library {
 		Ok( repo )
 	}
 
-	/// Ends the running scans and maps soon. What scans wrote stays.
+	/// Ends the running scans, maps and merge soon. What they wrote stays.
 	pub fn stop( &self ) {
 		self.stop.store( true , Ordering::Relaxed );
+		self.merges.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
 
 	// -----------------------------------------------------------------------
 	// Slots
+
+	/// The folder of the slots, if there is one.
+	pub fn slots( &self ) -> Option<&Path> {
+		self.slots.as_deref()
+	}
 
 	pub fn has_slots( &self ) -> bool {
 		self.slots.is_some()
@@ -355,8 +373,7 @@ impl Library {
 		self.add_in_turn( new , false )
 	}
 
-	/// Makes a new, empty repo on a drive in a slot, for linked computers to
-	/// back up to.
+	/// Makes a new, empty repo on a drive in a slot.
 	pub fn create( &self , fresh: &FreshRepo ) -> Result<Arc<Repo>> {
 		check_name( fresh.name )?;
 		check_password( fresh.password )?;
@@ -367,7 +384,7 @@ impl Library {
 		}
 		let root = self.slots.as_ref().ok_or_else( || conflict( "docker.slots_dir is not set" ) )?;
 		let slot = slots::look( root ).slots.into_iter().find( |slot| slot.number == fresh.slot );
-		let slot = slot.ok_or_else( || refuse( 503 , "there is no drive in this slot" ) )?.number.to_string();
+		let slot = slot.ok_or_else( || unavailable( "there is no drive in this slot" ) )?.number.to_string();
 		let mut path = vec![ slot.as_str() ];
 		path.extend( below.iter().copied() );
 		// Down one folder at a time, so no link leads off the drive.
@@ -395,7 +412,7 @@ impl Library {
 			view: "merged",
 			missing_files: "grey",
 		};
-		self.add_in_turn( &new , true )
+		self.add_in_turn( &new , fresh.accepts_backups )
 	}
 
 	/// Lets linked computers add to a repo, or no longer.
@@ -403,8 +420,9 @@ impl Library {
 		let _turn = lock( &self.changing );
 		let repo = self.get_added( name )?;
 		if accepts {
+			self.store.read( |tx| merges::check_free( tx , name ) )?;
 			let folder =
-				repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+				repo.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
 			writable( &folder )?;
 		}
 		self.store.write( |tx| restic_repos::set_accepts_backups( tx , name , accepts ) )?;
@@ -449,7 +467,7 @@ impl Library {
 		let _turn = lock( &self.changing );
 		let repo = self.get_added( name )?;
 		let folder =
-			repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+			repo.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
 		opens( &folder , password )?;
 		self.store.write( |tx| restic_repos::set_password( tx , name , password ) )?;
 		*lock( &repo.password ) = Password::Text( password.to_string() );
@@ -461,7 +479,10 @@ impl Library {
 	pub fn remove( &self , name: &str ) -> Result<()> {
 		let _turn = lock( &self.changing );
 		let repo = self.get_added( name )?;
-		self.store.write( |tx| restic_repos::remove( tx , name ) )?;
+		self.store.write( |tx| {
+			merges::check_free( tx , name )?;
+			restic_repos::remove( tx , name )
+		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();
 		self.repos.store( Arc::new( rest ) );
 		repo.stop.store( true , Ordering::Relaxed );

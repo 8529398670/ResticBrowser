@@ -233,6 +233,15 @@ impl App {
 		self.changes.publish_everywhere( crate::restic::library::TOPIC );
 	}
 
+	/// Runs the merge that is to run, to its end.
+	pub fn run_merge( &self ) -> crate::errors::Result<String> {
+		let changes = self.changes.clone();
+		let changed = move || changes.publish_everywhere( crate::restic::merge::TOPIC );
+		let state = self.restic.run_merge( Box::new( changed ) )?;
+		self.repos_changed();
+		Ok( state.name().to_string() )
+	}
+
 	/// Tells the open pages that a linked computer or a backup of one changed.
 	pub fn clients_changed( &self ) {
 		self.changes.publish_everywhere( crate::clients::TOPIC );

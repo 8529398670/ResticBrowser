@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::{ Context , bail };
 use rustic_core::{
 	Credentials , IndexedIdsStatus , OpenStatus , Repository , RepositoryBackends,
-	RepositoryOptions , TreeId,
+	RepositoryOptions , TreeId , WriteBackend,
 };
 
 use super::backend::ReadOnlyFolder;
@@ -65,6 +65,12 @@ pub fn open( folder: &Path , password: &Password ) -> Result<Opened> {
 	if !is_connected( folder ) {
 		bail!( "the repo is not there: is the drive connected?" );
 	}
+	Ok( Opened { repo: unlock( Arc::new( ReadOnlyFolder::new( folder ) ) , password , None )? } )
+}
+
+/// Opens a repo by whatever reads its files. `cache` is a folder to keep its
+/// indexes and folder listings in.
+pub fn unlock( files: Arc<dyn WriteBackend> , password: &Password , cache: Option<&Path> ) -> Result<Repository<OpenStatus>> {
 	let password = match password {
 		// restic itself leaves out the space around the password in such a file.
 		Password::File( path ) => std::fs::read_to_string( path )
@@ -73,18 +79,14 @@ pub fn open( folder: &Path , password: &Password ) -> Result<Opened> {
 			.to_string(),
 		Password::Text( text ) => text.clone(),
 	};
-	let backends = RepositoryBackends::new( Arc::new( ReadOnlyFolder::new( folder ) ) , None );
-	let options = RepositoryOptions::default().no_cache( true );
-	let repo = Repository::new( &options , &backends )?
-		.open( &Credentials::password( password ) )
-		.map_err( |err| {
-			if err.is_incorrect_password() {
-				anyhow::Error::new( WrongPassword )
-			} else {
-				anyhow::Error::new( err )
-			}
-		})?;
-	Ok( Opened { repo } )
+	let backends = RepositoryBackends::new( files , None );
+	let options = match cache {
+		Some( folder ) => RepositoryOptions::default().cache_dir( folder.to_path_buf() ),
+		None => RepositoryOptions::default().no_cache( true ),
+	};
+	Repository::new( &options , &backends )?.open( &Credentials::password( password ) ).map_err( |err| {
+		if err.is_incorrect_password() { anyhow::Error::new( WrongPassword ) } else { anyhow::Error::new( err ) }
+	})
 }
 
 impl Opened {

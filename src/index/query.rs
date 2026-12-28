@@ -323,6 +323,19 @@ impl Eye<'_> {
 	}
 }
 
+/// The backed-up folders, without those inside another one: they show there.
+fn outermost<'a>( paths: impl Iterator<Item = &'a String> ) -> BTreeSet<String> {
+	let all: BTreeSet<String> = paths
+		.filter( |path| path.starts_with( '/' ) )
+		.map( |path| if path.len() > 1 { path.trim_end_matches( '/' ).to_string() } else { path.clone() } )
+		.collect();
+	let is_inside = |path: &str| {
+		path != "/"
+			&& path.match_indices( '/' ).any( |( end , _ )| all.contains( if end == 0 { "/" } else { &path[ ..end ] } ) )
+	};
+	all.iter().filter( |path| !is_inside( path ) ).cloned().collect()
+}
+
 /// Runs `work` with every source open at one moment.
 fn look<R>(
 	sources: &[ Source ],
@@ -345,12 +358,7 @@ fn look<R>(
 				.filter( |snapshot| snapshot.ready && shown.contains( &snapshot.number ) )
 				.map( |snapshot| ( snapshot.number , snapshot ) )
 				.collect();
-			let tops = shown
-				.values()
-				.flat_map( |snapshot| &snapshot.paths )
-				.map( |path| if path.len() > 1 { path.trim_end_matches( '/' ).to_string() } else { path.clone() } )
-				.filter( |path| path.starts_with( '/' ) )
-				.collect();
+			let tops = outermost( shown.values().flat_map( |snapshot| &snapshot.paths ) );
 			let mut more: Vec<Eye> = Vec::with_capacity( at + 1 );
 			more.extend( eyes );
 			more.push( Eye {
@@ -769,4 +777,19 @@ pub fn differences( before: ( &Source , u32 ) , after: ( &Source , u32 ) , paths
 		}
 		Ok( found )
 	})
+}
+
+#[cfg( test )]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_folder_inside_another_backed_up_one_is_not_a_top() {
+		let tops = |paths: &[ &str ]| {
+			let paths: Vec<String> = paths.iter().map( |path| path.to_string() ).collect();
+			outermost( paths.iter() ).into_iter().collect::<Vec<_>>()
+		};
+		assert_eq!( tops( &[ "/a/b" , "/a/bc" , "/a/b/c/" , "/d/" , "relative" ] ) , [ "/a/b" , "/a/bc" , "/d" ] );
+		assert_eq!( tops( &[ "/a/b" , "/" , "/d" ] ) , [ "/" ] );
+	}
 }

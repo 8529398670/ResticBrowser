@@ -16,6 +16,7 @@ mod jobs;
 mod join;
 pub mod live_reload;
 mod logs;
+mod merges;
 mod meta;
 mod metrics;
 mod mirrors;

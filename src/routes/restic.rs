@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::paging::{ Page , SortKey , sort_rows };
 use super::repos::MapRow;
-use crate::errors::{ Result , code , conflict , forbidden , invalid_field , not_found , refuse };
+use crate::errors::{ Result , code , conflict , forbidden , invalid_field , not_found , refuse , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::index::query::{ self , Ask , Copy , Difference , Paths , Row , Source , VersionRow , View };
 use crate::index::{ Index , Kind as Is , latest };
@@ -46,7 +46,7 @@ pub( super ) fn library( c: &Ctx ) -> Result<&Library> {
 }
 
 fn index( repo: &Repo ) -> Result<&Arc<Index>> {
-	repo.index.as_ref().ok_or_else( || refuse( 503 , "this repo's index could not be opened" ).into() )
+	repo.index.as_ref().ok_or_else( || unavailable( "this repo's index could not be opened" ).into() )
 }
 
 /// The named repos, or all of them.
@@ -420,7 +420,7 @@ fn locate( c: &Ctx , place: &Place ) -> Result<( Arc<Repo> , query::Located )> {
 
 fn dump( c: &Ctx , repo: &Repo , found: &query::Located , archive: Option<Archive> ) -> Result<Dump> {
 	let folder =
-		repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+		repo.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
 	c.app.restic.runner.dump( &Wanted {
 		repo: &folder,
 		password: &repo.password(),

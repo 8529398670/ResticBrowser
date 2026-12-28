@@ -31,7 +31,10 @@ const Repos = {
 		Compare.init();
 		Duplicates.init();
 		ReposScreen.init();
-		if ( this.isOwner ) await Clients.init();
+		if ( this.isOwner ) {
+			await Clients.init();
+			await MergeScreen.init();
+		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
 	},
 
@@ -64,6 +67,13 @@ const Repos = {
 		const changed = before !== stamp( this.list );
 		if ( changed ) await this.loadSnapshots();
 		window.dispatchEvent( new CustomEvent( "repos" , { detail: { changed: changed } } ) );
+	},
+
+	// A password for a repo that is made here, so it is known even if the
+	// answer to making it never comes.
+	newPassword() {
+		const random = crypto.getRandomValues( new Uint8Array( 24 ) );
+		return btoa( String.fromCharCode( ...random ) ).replace( /\+/g , "-" ).replace( /\//g , "_" );
 	},
 
 	named( name ) {

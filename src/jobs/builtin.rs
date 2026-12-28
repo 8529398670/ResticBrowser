@@ -15,6 +15,8 @@ use crate::models::{ api_keys , login_tokens , mirrors , sessions , users , view
 pub const REPOS: &str = "repos";
 /// How soon a drive that was put in a slot is noticed.
 const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
+/// The job that runs a merge of repos.
+pub const MERGE: &str = "merge";
 /// How soon a backup is given up whose computer went away.
 const CLIENTS_EVERY: Duration = Duration::from_secs( 5 * 60 );
 const HOURLY: Duration = Duration::from_secs( 60 * 60 );
@@ -27,6 +29,7 @@ pub fn start( app: &Arc<App> ) {
 	let host = Arc::new( AppHost { app: Arc::downgrade( app ) } );
 	app.jobs.start( host , definitions( app ) );
 	let _ = app.jobs.run_now( REPOS );
+	let _ = app.jobs.run_now( MERGE );
 }
 
 /// Stops the registry, waiting a little for what is running (JOB-8, JOB-9).
@@ -54,6 +57,8 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 	defs.push( def( "maps" , HOURLY , blocking( app , make_maps ) ) );
 	if app.restic.has_slots() {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
+		// This often, as one that waits goes on once its drive is back.
+		defs.push( def( MERGE , SLOTS_EVERY , blocking( app , run_merge ) ) );
 	}
 	defs.push( def( "clients" , CLIENTS_EVERY , blocking( app , crate::clients::end_silent_runs ) ) );
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
@@ -75,6 +80,10 @@ fn refresh_repos( app: &App ) -> Result<String> {
 
 fn follow_slots( app: &App ) -> Result<String> {
 	app.restic.follow_mounts( &|| app.repos_changed() )
+}
+
+fn run_merge( app: &App ) -> Result<String> {
+	app.run_merge()
 }
 
 /// Looks every hour, and makes a map only where one is due.

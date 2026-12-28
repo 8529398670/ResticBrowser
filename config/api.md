@@ -69,6 +69,13 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
 | GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
+| GET | [`/api/owner/merges`](#get-apiownermerges) | The merges of repos | browser session only, the owner |
+| POST | [`/api/owner/merges`](#post-apiownermerges) | Merge repos into a new one | browser session only, the owner |
+| POST | [`/api/owner/merges/preview`](#post-apiownermergespreview) | Preview a merge of repos | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/add`](#post-apiownermergesidadd) | Add repos to a merge | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/continue`](#post-apiownermergesidcontinue) | Continue a merge | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/delete`](#post-apiownermergesiddelete) | Remove a merge from the list | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/stop`](#post-apiownermergesidstop) | Stop a merge | browser session only, the owner |
 | POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
@@ -697,6 +704,253 @@ The drives in the slots, and the restic repos found on them.
 | `slots[].number` | integer | yes |  |  |
 | `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
 | `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
+
+### GET /api/owner/merges
+
+The merges of repos
+
+The merges, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `merges` | array of object | yes |  |  |
+| `merges[].bytes_per_second` | integer or null | yes |  |  |
+| `merges[].check` | boolean | yes |  |  |
+| `merges[].combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
+| `merges[].done_bytes` | integer | yes |  |  |
+| `merges[].ended_at` | string (date-time) or null | yes |  |  |
+| `merges[].file` | string | yes |  | The file it reads now. |
+| `merges[].folders` | integer | yes |  | Folder lists read so far, while it counts. |
+| `merges[].id` | string | yes |  |  |
+| `merges[].into` | string | yes |  | The name of the new repo. |
+| `merges[].layout` | string | yes |  |  |
+| `merges[].parts` | array of object | yes |  |  |
+| `merges[].parts[].checked` | integer | yes |  | How many were compared with the old ones. |
+| `merges[].parts[].copied` | integer | yes |  | How many of them are in the new repo. |
+| `merges[].parts[].damaged` | array of object | yes |  | Files that could not be read. |
+| `merges[].parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
+| `merges[].parts[].damaged[].problem` | string | yes |  |  |
+| `merges[].parts[].done_bytes` | integer | yes |  |  |
+| `merges[].parts[].files` | integer | yes |  |  |
+| `merges[].parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
+| `merges[].parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
+| `merges[].parts[].left_out[].problem` | string | yes |  |  |
+| `merges[].parts[].repo` | string | yes |  |  |
+| `merges[].parts[].snapshots` | integer | yes |  |  |
+| `merges[].parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
+| `merges[].parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
+| `merges[].parts[].volume` | string | yes |  |  |
+| `merges[].phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
+| `merges[].problem` | string | yes |  | Why it waits or failed. |
+| `merges[].saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
+| `merges[].seconds_left` | integer or null | yes |  |  |
+| `merges[].started_at` | string (date-time) or null | yes |  |  |
+| `merges[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `merges[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `merges[].total_bytes` | integer | yes |  |  |
+| `merges[].written_bytes` | integer | yes |  | How much was written to the new repo. |
+
+### POST /api/owner/merges
+
+Merge repos into a new one
+
+Make a new repo and merge others into it. Every snapshot is copied, and one more holds the newest state of all. The old repos are only read. One merge runs at a time, and it goes on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | no | at most 400 characters; default `` | The folder on the drive to put it in, such as backups. Empty for the top of the drive. |
+| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` | clean: a folder for each repo, without the old path above its files. full: a folder for each repo, with the whole old path in it. blended: the old paths of all repos in one tree. |
+| `name` | string | yes | at most 40 characters | The new repo's name: 1 to 40 letters, digits, - or _. Its folder gets this name too. |
+| `password` | string | no | at most 1000 characters; default `` | The new repo's password. Empty makes one. |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+| `slot` | integer | yes | 1 to 10 | The slot of the drive to make it on. The drive has to be mounted writable. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+| `password` | string | yes |  | Of the new repo. Without it nobody can ever read that repo. This is the only time it is shown. |
+
+### POST /api/owner/merges/preview
+
+Preview a merge of repos
+
+What a merge would look like. Nothing is written.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clashes` | integer | yes |  | Files of a blended tree that differ between repos. The newer one is in the combined snapshot. |
+| `clashes_cut` | boolean | yes |  | There were too many files to compare all of them. |
+| `needed_bytes` | integer | yes |  | The most room the new repo can take, with what has to stay free on its drive. |
+| `volumes` | array of object | yes |  |  |
+| `volumes[].bytes` | integer | yes |  | How large the repo is on its drive. |
+| `volumes[].inside` | array of object | yes |  | What is right in the volume, some of it. |
+| `volumes[].inside[].bytes` | integer | yes |  |  |
+| `volumes[].inside[].files` | integer | yes |  |  |
+| `volumes[].inside[].folder` | boolean | yes |  |  |
+| `volumes[].inside[].name` | string | yes |  |  |
+| `volumes[].more` | integer | yes |  | How much there is that `inside` leaves out. |
+| `volumes[].problem` | string or null | yes |  | Why it cannot be merged now: unknown, not_connected, no_snapshots or not_read. Not set when it can. |
+| `volumes[].repo` | string | yes |  |  |
+| `volumes[].snapshots` | integer | yes |  |  |
+| `volumes[].taken_from` | array of string | yes |  | The old folders whose contents are taken. |
+| `volumes[].volume` | string | yes |  | Its folder in the new repo; empty in a blended tree. |
+
+### POST /api/owner/merges/{id}/add
+
+Add repos to a merge
+
+Merge more repos into the new repo of a merge that is done. It gets one more combined snapshot; the one before stays.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/continue
+
+Continue a merge
+
+Have a stopped or failed merge go on from where it was. Files that could not be read are tried again, unless they are to be left out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/delete
+
+Remove a merge from the list
+
+Remove a merge from the list. The new repo stays with all that is in it, and so do the old ones. One that is not done cannot go on afterwards.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/stop
+
+Stop a merge
+
+Stop a merge. What it copied stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
 
 ### POST /api/owner/repos
 

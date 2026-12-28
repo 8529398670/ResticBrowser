@@ -1,0 +1,351 @@
+//! Merges of the repos `scripts/make_test_repos.sh` makes:
+//! `cargo test restic:: -- --ignored`.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::process::{ Command , Stdio };
+
+use sha2::{ Digest , Sha256 };
+
+use super::super::library::{ FreshRepo , NewRepo };
+use super::super::map::tests::clone;
+use super::*;
+use crate::config::Config;
+use crate::db::{ CONTROL_MIGRATIONS , Options , Store };
+use crate::encryption::Key;
+use crate::models::merges::{ Layout , Part };
+
+struct Place {
+	folder: tempfile::TempDir,
+	key: Key,
+	store: Arc<Store>,
+	config: Config,
+}
+
+impl Place {
+	fn new() -> Place {
+		let folder = tempfile::tempdir().unwrap();
+		let key = Key::random();
+		let options = Options { root: key.clone() , encrypt: true , migrations: CONTROL_MIGRATIONS };
+		let store = Arc::new( Store::open( &folder.path().join( "control.db" ) , &options ).unwrap() );
+		let mut config = Config::defaults();
+		config.docker.slots_dir = folder.path().join( "slots" ).display().to_string();
+		fs::create_dir_all( folder.path().join( "slots/2/x" ) ).unwrap();
+		Place { folder , key , store , config }
+	}
+
+	fn slot( &self , below: &str ) -> PathBuf {
+		self.folder.path().join( "slots" ).join( below )
+	}
+
+	fn library( &self ) -> Arc<Library> {
+		let app = self.folder.path().join( "app" );
+		Arc::new( Library::open( &self.config , &app , &self.key , self.store.clone() ) )
+	}
+
+	/// Adds the repos of slot 1 and starts a merge record for them.
+	fn begin( &self , library: &Library , names: &[ &str ] , layout: Layout ) -> String {
+		let mut parts = Vec::new();
+		for name in names {
+			let path = format!( "1/{name}" );
+			let new = NewRepo { name , path: &path , password: "test-only" , view: "merged" , missing_files: "grey" };
+			let repo = library.add( &new ).unwrap();
+			library.refresh( &repo , &|| {} ).unwrap();
+			let snapshots = layout::plan_of( layout , name , repo.index.as_ref().unwrap() ).unwrap();
+			parts.push( Part { repo: name.to_string() , volume: name.to_string() , snapshots } );
+		}
+		let fresh = FreshRepo { name: "All" , slot: 2 , folder: "" , password: "test-only" , accepts_backups: false };
+		library.create( &fresh ).unwrap();
+		let merge = Merge { target: "All".into() , layout , check: true , parts , ..Merge::default() };
+		self.store.write( |tx| merges::add( tx , merge ) ).unwrap().id
+	}
+
+	fn merge( &self , id: &str ) -> Merge {
+		self.store.read( |tx| merges::get( tx , id ) ).unwrap()
+	}
+
+	fn again( &self , id: &str , change: impl Fn( &mut Merge ) ) {
+		let change = |merge: &mut Merge| {
+			change( merge );
+			Ok( () )
+		};
+		self.store.write( |tx| merges::go_on( tx , id , change ) ).unwrap();
+	}
+}
+
+fn restic( repo: &Path , arguments: &[ &str ] , input: Option<&[ u8 ]> ) -> String {
+	let mut child = Command::new( "restic" )
+		.args( [ "-q" , "--no-cache" , "--password-command" , "echo test-only" , "-r" ] )
+		.arg( repo )
+		.args( arguments )
+		.stdin( Stdio::piped() )
+		.stdout( Stdio::piped() )
+		.stderr( Stdio::piped() )
+		.spawn()
+		.unwrap();
+	child.stdin.take().unwrap().write_all( input.unwrap_or_default() ).unwrap();
+	let ended = child.wait_with_output().unwrap();
+	assert!( ended.status.success() , "{}" , String::from_utf8_lossy( &ended.stderr ) );
+	String::from_utf8( ended.stdout ).unwrap()
+}
+
+fn count_snapshots( repo: &Path ) -> usize {
+	fs::read_dir( repo.join( "snapshots" ) ).unwrap().count()
+}
+
+fn walk( folder: &Path , see: &mut dyn FnMut( &Path ) ) {
+	for entry in fs::read_dir( folder ).unwrap() {
+		let path = entry.unwrap().path();
+		see( &path );
+		if path.symlink_metadata().unwrap().is_dir() {
+			walk( &path , see );
+		}
+	}
+}
+
+/// All there is to know of what is in a folder.
+fn contents( folder: &Path ) -> BTreeMap<PathBuf , String> {
+	use std::os::unix::fs::MetadataExt;
+
+	let mut all = BTreeMap::new();
+	walk( folder , &mut |path| {
+		let facts = path.symlink_metadata().unwrap();
+		let inside = if facts.is_symlink() {
+			fs::read_link( path ).unwrap().display().to_string()
+		} else if facts.is_file() {
+			hex::encode( Sha256::digest( fs::read( path ).unwrap() ) )
+		} else {
+			String::new()
+		};
+		// restic does not set the date of a link everywhere.
+		let date = if facts.is_symlink() { ( 0 , 0 ) } else { ( facts.mtime() , facts.mtime_nsec() ) };
+		let known = format!( "{:o} {}.{} {inside}" , facts.mode() , date.0 , date.1 );
+		all.insert( path.strip_prefix( folder ).unwrap().to_path_buf() , known );
+	});
+	assert!( !all.is_empty() );
+	all
+}
+
+/// Restores a snapshot, and says what is in one folder of it.
+fn restored( place: &Place , repo: &Path , id: &str , below: &str ) -> BTreeMap<PathBuf , String> {
+	let out = tempfile::tempdir_in( place.folder.path() ).unwrap();
+	restic( repo , &[ "restore" , "--no-lock" , id , "--target" , out.path().to_str().unwrap() ] , None );
+	contents( &out.path().join( below.trim_start_matches( '/' ) ) )
+}
+
+fn assert_same( new: &BTreeMap<PathBuf , String> , old: &BTreeMap<PathBuf , String> ) {
+	let paths: std::collections::BTreeSet<_> = new.keys().chain( old.keys() ).collect();
+	let others: Vec<_> = paths.into_iter().filter( |path| new.get( *path ) != old.get( *path ) ).collect();
+	let shown: Vec<_> = others.iter().take( 5 ).map( |path| ( path , new.get( *path ) , old.get( *path ) ) ).collect();
+	assert!( others.is_empty() , "{} differ: {shown:#?}" , others.len() );
+}
+
+fn quiet() -> Box<dyn Fn() + Send + Sync> {
+	Box::new( || {} )
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn repos_are_merged_whole_and_left_as_they_were() {
+	let place = Place::new();
+	clone( "alpha" , &place.slot( "1/Alpha" ) );
+	clone( "beta" , &place.slot( "1/Beta" ) );
+	let before = contents( &place.slot( "1" ) );
+	let library = place.library();
+	let id = place.begin( &library , &[ "Alpha" , "Beta" ] , Layout::Clean );
+	assert!( library.remove( "Alpha" ).is_err() && library.set_accepts_backups( "All" , true ).is_err() );
+	library.run_merge_by( 1_000_000 , quiet() ).unwrap();
+	let merge = place.merge( &id );
+	assert_eq!( ( merge.state , merge.problem.as_str() ) , ( State::Done , "" ) );
+	assert_eq!( contents( &place.slot( "1" ) ) , before );
+	assert!( !library.merge_folder( &id ).exists() );
+
+	let all = place.slot( "2/All" );
+	restic( &all , &[ "check" , "--read-data" ] , None );
+	let made: usize = merge.parts.iter().map( |part| part.snapshots.len() ).sum();
+	assert_eq!( count_snapshots( &all ) , made + 1 );
+	let latest: serde_json::Value = serde_json::from_str( &restic( &all , &[ "snapshots" , "--json" , "latest" ] , None ) ).unwrap();
+	let latest = latest.as_array().unwrap().iter().map( |one| one[ "time" ].as_str().unwrap().to_string() ).max();
+	assert!( latest.is_some() );
+	for part in &merge.parts {
+		let old = place.slot( &format!( "1/{}" , part.repo ) );
+		for one in [ part.snapshots.first().unwrap() , part.snapshots.last().unwrap() ] {
+			assert!( one.checked && one.counted && one.damaged.is_empty() );
+			assert!( one.put.starts_with( &format!( "/{}" , part.volume ) ) );
+			assert_same(
+				&restored( &place , &all , &one.made , &one.put ),
+				&restored( &place , &old , &one.id , &one.strip ),
+			);
+		}
+		let last = layout::newest( std::slice::from_ref( part ) )[ 0 ].clone();
+		let combined = restored( &place , &all , &merge.combined , &last.put );
+		for ( path , known ) in restored( &place , &old , &last.id , &last.strip ) {
+			if !known.ends_with( ' ' ) {
+				assert_eq!( combined.get( &path ) , Some( &known ) , "{}" , path.display() );
+			}
+		}
+	}
+	// What is in both repos is there once.
+	let large = merge.parts[ 1 ].snapshots[ 0 ].added;
+	assert!( large < 1_000_000 , "{large} bytes were added again" );
+
+	// As if this program had ended before it could note what it had made.
+	place.again( &id , |merge| {
+		merge.combined.clear();
+		let last = merge.parts[ 1 ].snapshots.last_mut().unwrap();
+		( last.made , last.checked ) = ( String::new() , false );
+	});
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( place.merge( &id ).state , State::Done );
+	assert_eq!( count_snapshots( &all ) , made + 1 );
+	assert_eq!( place.merge( &id ).combined , merge.combined );
+	library.remove( "Alpha" ).unwrap();
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_stopped_merge_goes_on_to_the_same_end() {
+	let place = Place::new();
+	clone( "alpha" , &place.slot( "1/Alpha" ) );
+	let library = place.library();
+	let id = place.begin( &library , &[ "Alpha" ] , Layout::Full );
+	// Stops it once it has read so much of one snapshot.
+	let run_a_while = |step: u64 , by_owner: bool| {
+		std::thread::scope( |scope| {
+			let run = scope.spawn( || library.run_merge_by( step , quiet() ).unwrap() );
+			while !run.is_finished() {
+				let live = library.merges.live( &id );
+				if live.is_some_and( |live| live.now().phase == Phase::Copying && live.just_read() > 200_000 ) {
+					if by_owner {
+						library.stop_merge( &id ).unwrap();
+					} else {
+						library.merges.stop();
+					}
+				}
+				std::thread::sleep( Duration::from_millis( 1 ) );
+			}
+		})
+	};
+	run_a_while( 1_000_000 , true );
+	let merge = place.merge( &id );
+	assert_eq!( merge.state , State::Stopped );
+	assert_eq!( count_snapshots( &place.slot( "2/All" ) ) , merge.parts[ 0 ].snapshots.iter().filter( |one| !one.made.is_empty() ).count() );
+	// Stopped ones do not go on by themselves.
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( place.merge( &id ).state , State::Stopped );
+
+	// The end of this program is no stop.
+	place.again( &id , |_| {} );
+	run_a_while( 500_000 , false );
+	assert_eq!( place.merge( &id ).state , State::Running );
+	drop( library );
+	let library = place.library();
+	library.run_merge( quiet() ).unwrap();
+	let merge = place.merge( &id );
+	assert_eq!( ( merge.state , merge.problem.as_str() ) , ( State::Done , "" ) );
+	let one = merge.parts[ 0 ].snapshots.last().unwrap();
+	assert_eq!( ( one.strip.as_str() , one.put.as_str() ) , ( "/" , "/Alpha" ) );
+	let old = restored( &place , &place.slot( "1/Alpha" ) , &one.id , "/" );
+	assert_same( &restored( &place , &place.slot( "2/All" ) , &one.made , "/Alpha" ) , &old );
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_damaged_file_stops_the_merge_until_it_is_left_out() {
+	let place = Place::new();
+	clone( "alpha" , &place.slot( "1/Alpha" ) );
+	let mut packs = Vec::new();
+	walk( &place.slot( "1/Alpha/data" ) , &mut |path| {
+		if path.is_file() {
+			packs.push( ( path.metadata().unwrap().len() , path.to_path_buf() ) );
+		}
+	});
+	let ( size , pack ) = packs.into_iter().max().unwrap();
+	let library = place.library();
+	let id = place.begin( &library , &[ "Alpha" ] , Layout::Clean );
+	let mut bytes = fs::read( &pack ).unwrap();
+	let middle = usize::try_from( size / 2 ).unwrap();
+	bytes[ middle ] ^= 0xff;
+	fs::set_permissions( &pack , std::os::unix::fs::PermissionsExt::from_mode( 0o600 ) ).unwrap();
+	fs::write( &pack , &bytes ).unwrap();
+
+	assert!( library.run_merge( quiet() ).is_err() );
+	let merge = place.merge( &id );
+	assert_eq!( merge.state , State::Failed );
+	let damaged = merge.parts[ 0 ].snapshots[ 0 ].damaged.clone();
+	assert_eq!( damaged.len() , 1 , "{damaged:?}" );
+	assert!( damaged[ 0 ].path.starts_with( "/Alpha/" ) && damaged[ 0 ].path.ends_with( "large.bin" ) , "{damaged:?}" );
+	assert!( merge.problem.contains( "Alpha" ) );
+	assert_eq!( count_snapshots( &place.slot( "2/All" ) ) , 0 );
+
+	// It is damaged still.
+	place.again( &id , |_| {} );
+	let _ = library.run_merge( quiet() );
+	assert_eq!( place.merge( &id ).parts[ 0 ].snapshots[ 0 ].damaged , damaged );
+	// The file is in other snapshots too, by other names in some.
+	for _ in 0..10 {
+		place.again( &id , |merge| merge.leave_out_damaged() );
+		let _ = library.run_merge( quiet() );
+		if place.merge( &id ).state == State::Done {
+			break;
+		}
+	}
+	let merge = place.merge( &id );
+	assert_eq!( ( merge.state , merge.problem.as_str() ) , ( State::Done , "" ) );
+	let one = &merge.parts[ 0 ].snapshots[ 0 ];
+	assert_eq!( one.left_out , damaged );
+	let listing = restic( &place.slot( "2/All" ) , &[ "ls" , &one.made ] , None );
+	assert!( !listing.contains( "large.bin" ) && listing.contains( "report.txt" ) );
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_merge_waits_for_its_drive() {
+	let place = Place::new();
+	clone( "beta" , &place.slot( "1/Beta" ) );
+	let library = place.library();
+	let id = place.begin( &library , &[ "Beta" ] , Layout::Blended );
+	fs::rename( place.slot( "1" ) , place.folder.path().join( "unplugged" ) ).unwrap();
+	library.run_merge( quiet() ).unwrap();
+	let merge = place.merge( &id );
+	assert_eq!( merge.state , State::Waiting );
+	assert!( merge.problem.contains( "Beta" ) );
+	library.stop_merge( &id ).unwrap();
+	assert_eq!( place.merge( &id ).state , State::Stopped );
+	assert!( library.stop_merge( &id ).is_err() );
+	place.again( &id , |_| {} );
+	fs::rename( place.folder.path().join( "unplugged" ) , place.slot( "1" ) ).unwrap();
+	library.drives();
+	library.run_merge( quiet() ).unwrap();
+	let merge = place.merge( &id );
+	assert_eq!( ( merge.state , merge.problem.as_str() ) , ( State::Done , "" ) );
+	let one = &merge.parts[ 0 ].snapshots[ 0 ];
+	assert_eq!( ( one.strip.as_str() , one.put.as_str() ) , ( "/" , "/" ) );
+	let old = restored( &place , &place.slot( "1/Beta" ) , &one.id , "/" );
+	assert_same( &restored( &place , &place.slot( "2/All" ) , &one.made , "/" ) , &old );
+}
+
+#[test]
+#[ignore = "needs restic"]
+fn a_file_that_only_changed_inside_is_read_again() {
+	let place = Place::new();
+	let quietly = place.slot( "1/Quiet" );
+	restic( &quietly , &[ "init" ] , None );
+	for text in [ "one" , "two" ] {
+		let backup = [ "backup" , "--stdin" , "--stdin-filename" , "/same.txt" , "--time" , "2025-01-01 10:00:00" ];
+		restic( &quietly , &backup , Some( text.as_bytes() ) );
+	}
+	let library = place.library();
+	let id = place.begin( &library , &[ "Quiet" ] , Layout::Clean );
+	library.run_merge( quiet() ).unwrap();
+	let merge = place.merge( &id );
+	assert_eq!( ( merge.state , merge.problem.as_str() ) , ( State::Done , "" ) );
+	let snapshots = &merge.parts[ 0 ].snapshots;
+	assert!( snapshots.iter().any( |one| one.alone ) , "restic gave the two different dates" );
+	let texts: std::collections::BTreeSet<String> = snapshots
+		.iter()
+		.map( |one| restic( &place.slot( "2/All" ) , &[ "dump" , &one.made , &one.paths[ 0 ] ] , None ) )
+		.collect();
+	assert_eq!( texts.into_iter().collect::<Vec<_>>() , [ "one" , "two" ] );
+}

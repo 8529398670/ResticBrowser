@@ -15,7 +15,7 @@ use sha2::{ Digest , Sha256 };
 
 use crate::disk;
 use crate::encryption;
-use crate::errors::{ Result , conflict , invalid , not_found , refuse };
+use crate::errors::{ Result , conflict , invalid , not_found , refuse , unavailable };
 
 /// restic's largest pack is 128 MiB, and it can go a little over.
 pub const MOST_BYTES: u64 = 144 << 20;
@@ -236,7 +236,7 @@ fn add_with(
 	// restic makes all of a repo's folders at its start, but for a drive that
 	// was copied without its empty ones. The repo itself has to be there.
 	if !repo.join( "config" ).is_file() {
-		return Err( refuse( 503 , "the drive with this repo is not connected" ).into() );
+		return Err( unavailable( "the drive with this repo is not connected" ).into() );
 	}
 	fs::create_dir_all( &folder ).with_context( || format!( "making {}" , folder.display() ) )?;
 	let aside = folder.join( format!( "{}{UNFINISHED}{}" , name.id , encryption::random_token::<6>() ) );

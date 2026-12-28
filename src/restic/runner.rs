@@ -1,10 +1,11 @@
-//! Runs `restic dump` for downloads and previews, and `restic init` for a new
-//! repo.
+//! Runs `restic dump` for downloads and previews, `restic init` for a new repo
+//! and `restic check` for a merged one.
 
 use std::io::{ self , Read , Write };
 use std::path::{ Path , PathBuf };
 use std::process::{ Child , ChildStdout , Command , Stdio };
 use std::sync::{ Arc , Condvar , Mutex };
+use std::sync::atomic::{ AtomicBool , Ordering };
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -136,6 +137,53 @@ impl Runner {
 		if !done.status.success() {
 			let complaint = String::from_utf8_lossy( &done.stderr ).trim().to_string();
 			anyhow::bail!( "restic init failed ({}): {complaint}" , done.status );
+		}
+		Ok( () )
+	}
+
+	/// Has restic look for anything wrong with how a repo fits together. It
+	/// does not read the contents of files.
+	pub fn check( &self , folder: &Path , password: &Password , stop: &AtomicBool ) -> Result<()> {
+		let mut command = Command::new( &self.binary );
+		command.env_clear().args( [ "--quiet" , "--no-lock" , "--repo" ] ).arg( folder );
+		command.arg( "--cache-dir" ).arg( &self.cache );
+		if let Password::File( path ) = password {
+			command.arg( "--password-file" ).arg( path );
+		}
+		command.arg( "check" );
+		if let Some( path ) = std::env::var_os( "PATH" ) {
+			command.env( "PATH" , path );
+		}
+		let mut child = command
+			.stdin( Stdio::piped() )
+			.stdout( Stdio::null() )
+			.stderr( Stdio::piped() )
+			.spawn()
+			.with_context( || format!( "starting {}: is restic installed?" , self.binary ) )?;
+		if let ( Password::Text( text ) , Some( mut input ) ) = ( password , child.stdin.take() ) {
+			let _ = writeln!( input , "{text}" );
+		}
+		let mut errors = child.stderr.take().context( "restic has no error output" )?;
+		let complaint = std::thread::spawn( move || {
+			let mut text = Vec::new();
+			let _ = ( &mut errors ).take( COMPLAINT ).read_to_end( &mut text );
+			let _ = io::copy( &mut errors , &mut io::sink() );
+			String::from_utf8_lossy( &text ).trim().to_string()
+		});
+		let status = loop {
+			if let Some( status ) = child.try_wait()? {
+				break status;
+			}
+			if stop.load( Ordering::Relaxed ) {
+				let _ = child.kill();
+				let _ = child.wait();
+				anyhow::bail!( "restic check was stopped" );
+			}
+			std::thread::sleep( Duration::from_millis( 200 ) );
+		};
+		let complaint = complaint.join().unwrap_or_default();
+		if !status.success() {
+			anyhow::bail!( "restic check found something wrong ({status}): {complaint}" );
 		}
 		Ok( () )
 	}

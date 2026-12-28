@@ -95,8 +95,7 @@ const ReposScreen = {
 	// Only a plain refusal means there is no repo; after anything else there may
 	// be one, and what went wrong is answered with the password.
 	async create( name , slot ) {
-		const random = crypto.getRandomValues( new Uint8Array( 24 ) );
-		const password = btoa( String.fromCharCode( ...random ) ).replace( /\+/g , "-" ).replace( /\//g , "_" );
+		const password = Repos.newPassword();
 		const made = { name: name , password: password , problem: "" };
 		try {
 			await Api.post( "/api/owner/repos/create" , { name: name , slot: Number( slot ) , password: password } );

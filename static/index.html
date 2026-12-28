@@ -73,6 +73,7 @@
 					<a class="nav-link" href="/duplicates" data-nav="duplicates"><i class="bi bi-files" aria-hidden="true"></i><span data-i18n="nav.duplicates"></span></a>
 					<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
 					<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
+					<a class="nav-link" href="/merge" data-nav="merge"><i class="bi bi-union" aria-hidden="true"></i><span data-i18n="nav.merge"></span></a>
 					<!-- Account, first: its second line names who is signed in (App.labelAccount). -->
 					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
 					<a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
@@ -878,6 +879,93 @@
 									<tbody></tbody>
 								</table>
 							</div>
+						</div>
+					</section>
+				</section>
+
+				<!-- Merge: repos into a new one (restic_merge.js). -->
+				<section class="view view-wide" data-view="merge" data-path="/merge" id="merge-panel" hidden>
+					<p class="view-description" data-i18n="merge.description"></p>
+
+					<!-- A card for each merge that is not finished. -->
+					<div id="merge-running" class="merge-stack" hidden></div>
+
+					<section class="card" aria-labelledby="merge-new-heading" data-write>
+						<div class="card-body">
+							<h3 id="merge-new-heading" class="card-title" data-i18n="merge.new_heading"></h3>
+							<p id="merge-one-at-a-time" class="mb-0" data-i18n="merge.one_at_a_time" hidden></p>
+							<form id="merge-form">
+								<fieldset class="mb-4">
+									<legend class="fs-6 fw-semibold" data-i18n="merge.picks_legend"></legend>
+									<p id="merge-volume-help" class="form-text mt-0" data-i18n="merge.pick_help"></p>
+									<p id="merge-picks-empty" class="text-body-secondary" data-i18n="merge.picks_none" hidden></p>
+									<div id="merge-picks" class="merge-picks"></div>
+								</fieldset>
+
+								<fieldset class="mb-4">
+									<legend class="fs-6 fw-semibold" data-i18n="merge.layout_legend"></legend>
+									<div class="form-check mb-2">
+										<input id="merge-layout-clean" class="form-check-input" type="radio" name="merge-layout" value="clean" aria-describedby="merge-layout-clean-help" checked />
+										<label class="form-check-label" for="merge-layout-clean" data-i18n="merge.layout_clean"></label>
+										<div id="merge-layout-clean-help" class="form-text mt-0"><span data-i18n="merge.layout_clean_help"></span> <code class="text-break" data-i18n="merge.layout_clean_example"></code></div>
+									</div>
+									<div class="form-check mb-2">
+										<input id="merge-layout-full" class="form-check-input" type="radio" name="merge-layout" value="full" aria-describedby="merge-layout-full-help" />
+										<label class="form-check-label" for="merge-layout-full" data-i18n="merge.layout_full"></label>
+										<div id="merge-layout-full-help" class="form-text mt-0"><span data-i18n="merge.layout_full_help"></span> <code class="text-break" data-i18n="merge.layout_full_example"></code></div>
+									</div>
+									<div class="form-check mb-2">
+										<input id="merge-layout-blended" class="form-check-input" type="radio" name="merge-layout" value="blended" aria-describedby="merge-layout-blended-help" />
+										<label class="form-check-label" for="merge-layout-blended" data-i18n="merge.layout_blended"></label>
+										<div id="merge-layout-blended-help" class="form-text mt-0"><span data-i18n="merge.layout_blended_help"></span> <code class="text-break" data-i18n="merge.layout_blended_example"></code></div>
+									</div>
+								</fieldset>
+
+								<section class="mb-4" aria-labelledby="merge-preview-heading">
+									<h4 id="merge-preview-heading" class="fs-6 fw-semibold" data-i18n="merge.preview_heading"></h4>
+									<div id="merge-preview" class="merge-preview" aria-live="polite" aria-busy="false">
+										<div id="merge-preview-body"></div>
+									</div>
+								</section>
+
+								<fieldset class="mb-3">
+									<legend class="fs-6 fw-semibold" data-i18n="merge.target_legend"></legend>
+									<div class="row g-3">
+										<div class="col-md-6 col-xl-4">
+											<label for="merge-name" class="form-label" data-i18n="merge.target_name"></label>
+											<input id="merge-name" class="form-control" type="text" required maxlength="40" pattern="[A-Za-z0-9_\-]{1,40}" autocomplete="off" spellcheck="false" aria-describedby="merge-name-help" />
+											<div id="merge-name-help" class="form-text" data-i18n="merge.target_name_help"></div>
+										</div>
+										<div id="merge-drive-field" class="col-md-6 col-xl-4" hidden>
+											<label for="merge-drive" class="form-label" data-i18n="merge.target_drive"></label>
+											<select id="merge-drive" class="form-select"></select>
+										</div>
+										<div class="col-md-6 col-xl-4">
+											<label for="merge-folder" class="form-label" data-i18n="merge.target_folder"></label>
+											<input id="merge-folder" class="form-control" type="text" maxlength="400" autocomplete="off" spellcheck="false" aria-describedby="merge-folder-help" />
+											<div id="merge-folder-help" class="form-text" data-i18n="merge.target_folder_help"></div>
+										</div>
+									</div>
+									<p id="merge-no-drive" class="text-danger mt-3 mb-0" hidden></p>
+									<div class="form-check mt-3">
+										<input id="merge-check" class="form-check-input" type="checkbox" checked aria-describedby="merge-check-help" />
+										<label class="form-check-label" for="merge-check" data-i18n="merge.target_check"></label>
+										<div id="merge-check-help" class="form-text mt-0" data-i18n="merge.target_check_help"></div>
+									</div>
+								</fieldset>
+
+								<p id="merge-room" class="mb-3" aria-live="polite" hidden></p>
+								<button id="merge-start" type="submit" class="btn btn-primary" data-i18n="merge.start" disabled></button>
+							</form>
+						</div>
+					</section>
+
+					<section class="card" aria-labelledby="merge-done-heading">
+						<div class="card-body">
+							<h3 id="merge-done-heading" class="card-title" data-i18n="merge.done_heading"></h3>
+							<p class="text-body-secondary" data-i18n="merge.done_note"></p>
+							<p id="merge-done-empty" class="mb-0" data-i18n="merge.done_none"></p>
+							<div id="merge-done-list" class="merge-stack" hidden></div>
 						</div>
 					</section>
 				</section>
@@ -1760,6 +1848,7 @@
 	<script src="/js/restic_compare.js"></script>
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
+	<script src="/js/restic_merge.js"></script>
 	<script src="/js/clients.js"></script>
 	<script src="/js/app.js"></script>
 </body>

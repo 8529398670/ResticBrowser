@@ -130,7 +130,7 @@ fn a_repo_of_the_config_is_changed_there_only() {
 }
 
 fn fresh<'a>( name: &'a str , slot: u32 , folder: &'a str ) -> FreshRepo<'a> {
-	FreshRepo { name , slot , folder , password: "made here" }
+	FreshRepo { name , slot , folder , password: "made here" , accepts_backups: true }
 }
 
 #[test]

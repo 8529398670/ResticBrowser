@@ -13,7 +13,7 @@ use wire::{ About , Listing , Orders , Poll , Progress , Registered , Start , St
 
 use crate::clients::{ clear , finish };
 use crate::config::IN_CONTAINER;
-use crate::errors::{ Result , invalid , not_found , refuse };
+use crate::errors::{ Result , invalid , not_found , refuse , unavailable };
 use crate::http::{ Ctx , Response , Sent };
 use crate::models::clients::{ self , Run };
 use crate::restic::library::Repo;
@@ -419,7 +419,7 @@ fn finish_aside( c: &Ctx , run: String , progress: Progress ) -> Result<()> {
 		}
 	};
 	std::thread::spawn( work );
-	ended.recv().map_err( |_| refuse( 503 , "the run was not ended: try again" ).into() )
+	ended.recv().map_err( |_| unavailable( "the run was not ended: try again" ).into() )
 }
 
 // ---------------------------------------------------------------------------

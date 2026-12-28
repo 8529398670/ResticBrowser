@@ -1,6 +1,6 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It only reads a repo until its owner lets it accept backups, and then it only adds: it never changes, prunes or deletes one.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes, prunes or deletes one.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
@@ -8,6 +8,7 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 - **Compare**: what differs between two snapshots, also of two repos.
 - **Duplicates**: files that are in the latest snapshots more than once.
 - **Repos**: how each repo's scan went, and every snapshot. The owner adds repos here.
+- **Merge**: several repos copied into one new repo, with one folder structure.
 - **Clients**: other computers that back their folders up here, when asked or every day.
 - **Reconstruction maps**: a small daily copy of everything in a repo but the file contents, to repair it with.
 
@@ -95,6 +96,31 @@ By default each computer gets a repo of its own. Its password is shown once: sav
 
 Without Docker, `scripts/build_client.sh` builds the program that the server hands out.
 
+## Merge repos
+
+The **Merge** screen makes a new repo and copies the snapshots of others into it. The old repos are only read. Every file is read out of its old repo and cut again for the new one, so what the repos have in common is stored once.
+
+1. The new repo needs a drive that can be written to (`docker/slots.sh mount ... --writable`, as above), with room for the old repos together and 5 GB to spare. It can be the drive the old repos are on.
+2. On the **Merge** screen, pick the repos and how their folders are laid out. The page shows a preview.
+
+   | Layout | `/F/Dropbox/School/notes.txt` in the repo School becomes |
+   |---|---|
+   | Clean volumes | `/School/notes.txt` |
+   | Volumes with full old paths | `/School/F/Dropbox/School/notes.txt` |
+   | One blended tree | `/F/Dropbox/School/notes.txt` |
+
+   A volume can have another name, or be inside a folder: `Dropbox/School`.
+3. Name the new repo and start. Its password is shown once: save it.
+
+The new repo gets every old snapshot, with its date, computer and tags, and its old ID as `original`. One more, tagged `combined`, holds the newest state of everything. In a blended tree the newer of two files with one path is in it; the old snapshots stay whole.
+
+- **Progress.** The page can be closed. A merge that is stopped, or cut off by a restart, goes on from about where it was: it repeats at most about 25 GB. If a drive is unplugged it waits for it.
+- **Checks.** The names, sizes, dates and rights of all files are compared with the old repo, and `restic check` runs over the new one. With **Read every file back**, which is on unless you turn it off, the contents of every file are read from the new repo and compared too.
+- **Damaged files.** If a file cannot be read from an old repo, the merge stops and lists it. Try again, or go on without exactly the files listed.
+- **More repos** can be added to a merge that is done. That makes one more combined snapshot.
+
+One merge runs at a time. Until it is done, the new repo accepts no backups and none of its repos can be removed from the app. The old repos are never deleted: do that yourself, once you are happy with the new one.
+
 ## Reconstruction maps
 
 A map is a copy of a repo's config, keys, snapshots and index, and of the packs that hold folder listings. That is the file tree, the ordered chunk hashes of every file, and where each chunk is. If those parts of a repo are damaged, its file contents can survive and still be nearly impossible to put back together. A map puts them back. It cannot bring back file contents that are lost.
@@ -121,7 +147,7 @@ restic can open an unpacked map as a repo, so `restic snapshots`, `restic ls` an
 
 ### Repair a repo with a map
 
-Work on a copy of the repo, never on the only one. This app never writes to a repo, so these steps are by hand.
+Work on a copy of the repo, never on the only one. This app never changes the files of a repo, so these steps are by hand.
 
 1. Unpack the map:
 

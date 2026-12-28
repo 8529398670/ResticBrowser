@@ -103,6 +103,12 @@ fn looks_like_a_repo( folder: &Path ) -> bool {
 		&& [ "keys" , "snapshots" , "index" , "data" ].iter().all( |name| is_real_folder( &folder.join( name ) ) )
 }
 
+/// An empty folder is a slot without a drive, unless docker/slots.sh mounted a
+/// new one there to be written to. Only in the container is there a mark of it.
+fn has_drive( is_empty: bool , takes_repos: bool , in_container: bool ) -> bool {
+	!is_empty || ( in_container && takes_repos )
+}
+
 /// Looks for repos in every slot. Links are not followed, so nothing outside
 /// the slots folder is ever found.
 pub fn look( root: &Path ) -> Drives {
@@ -110,15 +116,21 @@ pub fn look( root: &Path ) -> Drives {
 	let mut waiting: VecDeque<( u32 , usize , PathBuf , String )> = VecDeque::new();
 	for number in 1..=COUNT {
 		let folder = root.join( number.to_string() );
-		if !is_real_folder( &folder ) || fs::read_dir( &folder ).map_or( true , |mut inside| inside.next().is_none() ) {
+		if !is_real_folder( &folder ) {
+			continue;
+		}
+		let Ok( mut inside ) = fs::read_dir( &folder ) else { continue };
+		let read_only = disk::is_read_only( &folder );
+		let takes_repos = read_only != Some( true ) && may_write( &folder );
+		if !has_drive( inside.next().is_none() , takes_repos , IN_CONTAINER ) {
 			continue;
 		}
 		// Outside the container the drive is the user's own, writable as ever.
-		let writable = IN_CONTAINER && disk::is_read_only( &folder ) == Some( false );
+		let writable = IN_CONTAINER && read_only == Some( false );
 		found.slots.push( Slot {
 			number,
 			writable,
-			takes_repos: disk::is_read_only( &folder ) != Some( true ) && may_write( &folder ),
+			takes_repos,
 			free_bytes: disk::space( &folder ).map( |space| space.free_bytes ),
 		});
 		waiting.push_back( ( number , 0 , folder , number.to_string() ) );
@@ -194,6 +206,14 @@ mod tests {
 		repo( &root.join( "2/.Trashes/x" ) , "g" );
 		assert_eq!( paths( root ) , [ "1/RESTIC/Notes" , "1/RESTIC/School" , "10" ] );
 		assert_eq!( look( root ).slots.iter().map( |slot| slot.number ).collect::<Vec<_>>() , [ 1 , 2 , 10 ] );
+	}
+
+	#[test]
+	fn an_empty_slot_counts_when_a_new_drive_was_mounted_to_be_written_to() {
+		assert!( has_drive( true , true , true ) );
+		assert!( !has_drive( true , false , true ) );
+		assert!( !has_drive( true , true , false ) );
+		assert!( has_drive( false , false , true ) && has_drive( false , false , false ) );
 	}
 
 	#[cfg( unix )]

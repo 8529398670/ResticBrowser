@@ -22,6 +22,8 @@ pub mod code {
 	pub const RATE_LIMITED: &str = "rate_limited";
 	pub const FORBIDDEN: &str = "forbidden";
 	pub const MAINTENANCE: &str = "maintenance";
+	/// Something this needs is not there now, such as a drive.
+	pub const UNAVAILABLE: &str = "unavailable";
 	// Instances (INST).
 	pub const OWNER_SEAT: &str = "owner_seat";
 	pub const INSTANCE_FULL: &str = "instance_full";
@@ -63,6 +65,12 @@ pub fn refuse( status: u16 , message: impl Into<String> ) -> Refusal {
 		retry_after: None,
 		malformed: false,
 	}
+}
+
+/// Something this needs is not there now. The words reach the caller, which
+/// those of a 503 without a code do not.
+pub fn unavailable( message: impl Into<String> ) -> Refusal {
+	refuse( 503 , message ).code( code::UNAVAILABLE )
 }
 
 pub fn invalid( message: impl Into<String> ) -> Refusal {
@@ -148,6 +156,7 @@ mod tests {
 		assert_eq!( refuse( 409 , "x" ).body() , json!( { "error": "x" , "code": "conflict" } ) );
 		assert_eq!( refuse( 413 , "x" ).body()[ "code" ] , "invalid" );
 		assert_eq!( refuse( 503 , "x" ).body() , json!( { "error": "x" } ) );
+		assert_eq!( unavailable( "x" ).body() , json!( { "error": "x" , "code": "unavailable" } ) );
 		assert_eq!(
 			invalid_field( "name" , "name is required" ).with( "n" , 3 ).body(),
 			json!( { "error": "name is required" , "code": "invalid" , "field": "name" , "n": 3 } )
