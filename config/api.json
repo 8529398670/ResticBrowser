@@ -16223,6 +16223,10 @@
                             "description": "The whole path on the server.",
                             "type": "string"
                           },
+                          "old_copy": {
+                            "description": "It is not that repo, but the copy a move left at its old place.",
+                            "type": "boolean"
+                          },
                           "path": {
                             "description": "Below the slots folder, such as 1/backups/photos.",
                             "type": "string"
@@ -16234,6 +16238,7 @@
                         "required": [
                           "added_as",
                           "full_path",
+                          "old_copy",
                           "path",
                           "slot"
                         ],
@@ -19240,6 +19245,526 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/moves": {
+      "get": {
+        "description": "The moves of repos, newest first, and how far each is.",
+        "operationId": "get_api_owner_moves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "moves": {
+                      "items": {
+                        "properties": {
+                          "bytes": {
+                            "description": "How large the repo is.",
+                            "type": "integer"
+                          },
+                          "bytes_per_second": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "done_bytes": {
+                            "type": "integer"
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "files_left": {
+                            "description": "Files in the old folder that are not restic's, and stayed.",
+                            "type": "integer"
+                          },
+                          "from": {
+                            "description": "Null when the folder was renamed, which leaves nothing at the old place.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "connection": {
+                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "type": "string"
+                                  },
+                                  "device": {
+                                    "description": "The partition, such as /dev/sdb2.",
+                                    "type": "string"
+                                  },
+                                  "filesystem": {
+                                    "type": "string"
+                                  },
+                                  "free_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "description": "The name the drive was given.",
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "description": "The whole path on the server.",
+                                    "type": "string"
+                                  },
+                                  "slot": {
+                                    "description": "Null for a repo listed in config.yaml.",
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "total_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "device",
+                                  "filesystem",
+                                  "free_bytes",
+                                  "label",
+                                  "model",
+                                  "path",
+                                  "slot",
+                                  "total_bytes"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "keep_old": {
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "description": "move; delete, when only an old copy goes; or undo, when an unfinished new copy goes.",
+                            "type": "string"
+                          },
+                          "moved": {
+                            "description": "The repo is at its new place.",
+                            "type": "boolean"
+                          },
+                          "phase": {
+                            "description": "What it does while it runs: copying, checking, waiting (for a backup to the repo to end), switching or deleting. Null while another move goes first.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "problem": {
+                            "description": "Why it waits or failed.",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "seconds_left": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, waiting, stopped, failed or done.",
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "description": "It was asked to stop and is about to.",
+                            "type": "boolean"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "connection": {
+                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "type": "string"
+                                  },
+                                  "device": {
+                                    "description": "The partition, such as /dev/sdb2.",
+                                    "type": "string"
+                                  },
+                                  "filesystem": {
+                                    "type": "string"
+                                  },
+                                  "free_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "description": "The name the drive was given.",
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "description": "The whole path on the server.",
+                                    "type": "string"
+                                  },
+                                  "slot": {
+                                    "description": "Null for a repo listed in config.yaml.",
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "total_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "device",
+                                  "filesystem",
+                                  "free_bytes",
+                                  "label",
+                                  "model",
+                                  "path",
+                                  "slot",
+                                  "total_bytes"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "total_bytes": {
+                            "description": "Of this phase.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "bytes",
+                          "bytes_per_second",
+                          "done_bytes",
+                          "ended_at",
+                          "files_left",
+                          "from",
+                          "id",
+                          "keep_old",
+                          "kind",
+                          "moved",
+                          "phase",
+                          "problem",
+                          "repo",
+                          "seconds_left",
+                          "started_at",
+                          "state",
+                          "stopping",
+                          "to",
+                          "total_bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "moves"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The moves of repos",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/moves/{id}/continue": {
+      "post": {
+        "description": "Have a stopped or failed move go on from where it was.",
+        "operationId": "post_api_owner_moves_id_continue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Continue a move",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/moves/{id}/delete": {
+      "post": {
+        "description": "Take a move off the list. An unfinished new copy is deleted; the repo stays where it is.",
+        "operationId": "post_api_owner_moves_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a move from the list",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/moves/{id}/stop": {
+      "post": {
+        "description": "Stop a move. What it copied stays, and it can go on from there. The repo is used where it was.",
+        "operationId": "post_api_owner_moves_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a move",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/portal": {
       "get": {
         "description": "The service accounts ProjectPortal works through, each with its live keys and when they expire.",
@@ -19911,6 +20436,200 @@
           }
         ],
         "summary": "Remove a repo from this app",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/move": {
+      "post": {
+        "description": "Move an added repo to another drive or folder. Every file is copied and read back from the new place before the app uses that, and before anything is deleted. Moves run one after the other, and go on after a restart.",
+        "operationId": "post_api_owner_repos_name_move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "folder": {
+                    "description": "The whole folder on that drive, such as backups/photos. It must not be there yet.",
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "keep_old": {
+                    "default": false,
+                    "description": "Leave the old copy where it is. By default it is deleted once every file of the new one was read back.",
+                    "type": "boolean"
+                  },
+                  "slot": {
+                    "description": "The slot of the drive to move it to. The drive has to be mounted writable.",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "folder",
+                  "slot"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/old-copy/delete": {
+      "post": {
+        "description": "Delete the copy a move left at the old place. Only restic's own files go, and only when the repo has every one of them.",
+        "operationId": "post_api_owner_repos_name_old_copy_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "As GET /api/owner/drives gave it.",
+                    "maxLength": 4000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete an old copy of a repo",
         "tags": [
           "Backups"
         ],

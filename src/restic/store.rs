@@ -2,6 +2,9 @@
 //! restic sends, and never changes or removes one, but for the lock files the
 //! same run made. A file counts only once all of it is on the drive and it has
 //! the hash it is named by.
+//!
+//! A move (`moving`) makes a whole copy of a repo with it, and is the only one
+//! to delete: a copy that is not the repo, or not any more.
 
 use std::collections::HashSet;
 use std::fs::{ self , File };
@@ -51,7 +54,7 @@ impl Kind {
 		})
 	}
 
-	fn folder( self ) -> &'static str {
+	pub fn folder( self ) -> &'static str {
 		match self {
 			Kind::Config => "config",
 			Kind::Key => "keys",
@@ -61,6 +64,10 @@ impl Kind {
 			Kind::Lock => "locks",
 		}
 	}
+
+	/// All but the config and the locks. In this order, what a file needs is
+	/// there before it is.
+	pub const COPIED: [ Kind; 4 ] = [ Kind::Data , Kind::Index , Kind::Snapshot , Kind::Key ];
 
 	/// A backup adds nothing else. A new key would be another way into the repo.
 	fn may_be_added( self ) -> bool {
@@ -221,7 +228,7 @@ pub fn add( repo: &Path , name: &Name , from: impl Read , allow: impl FnOnce() -
 fn add_with(
 	repo: &Path,
 	name: &Name,
-	mut from: impl Read,
+	from: impl Read,
 	free: Option<u64>,
 	allow: impl FnOnce() -> Result<()>,
 ) -> Result<Added> {
@@ -232,12 +239,22 @@ fn add_with(
 	if name.kind != Kind::Lock && free.is_some_and( |free| free < HEADROOM ) {
 		return Err( refuse( 413 , "the drive with this repo is almost full" ).into() );
 	}
-	let folder = name.folder( repo );
 	// restic makes all of a repo's folders at its start, but for a drive that
 	// was copied without its empty ones. The repo itself has to be there.
 	if !repo.join( "config" ).is_file() {
 		return Err( unavailable( "the drive with this repo is not connected" ).into() );
 	}
+	receive( repo , name , from , MOST_BYTES , allow )
+}
+
+fn receive(
+	repo: &Path,
+	name: &Name,
+	mut from: impl Read,
+	most: u64,
+	allow: impl FnOnce() -> Result<()>,
+) -> Result<Added> {
+	let folder = name.folder( repo );
 	fs::create_dir_all( &folder ).with_context( || format!( "making {}" , folder.display() ) )?;
 	let aside = folder.join( format!( "{}{UNFINISHED}{}" , name.id , encryption::random_token::<6>() ) );
 	let mut file = File::options()
@@ -256,7 +273,7 @@ fn add_with(
 			Err( _ ) => return Err( invalid( "the upload was cut short" ).into() ),
 		};
 		size += read as u64;
-		if size > MOST_BYTES {
+		if size > most {
 			return Err( refuse( 413 , "the file is larger than any in a repo" ).into() );
 		}
 		hash.update( &piece[ ..read ] );
@@ -283,6 +300,105 @@ fn add_with(
 	#[cfg( unix )]
 	let _ = File::open( &folder ).and_then( |folder| folder.sync_all() );
 	Ok( Added::New( size ) )
+}
+
+// ---------------------------------------------------------------------------
+// Whole copies
+
+/// The content of a file, or `None` when it does not have the hash of its name.
+pub fn whole( repo: &Path , name: &Name ) -> Result<Option<Vec<u8>>> {
+	let path = name.path( repo );
+	let content = fs::read( &path ).with_context( || format!( "reading {}" , path.display() ) )?;
+	Ok( ( hex::encode( Sha256::digest( &content ) ) == name.id ).then_some( content ) )
+}
+
+/// Reads a file back from the drive, and says whether it has the hash of its
+/// name.
+pub fn is_sound( repo: &Path , name: &Name ) -> Result<bool> {
+	let path = name.path( repo );
+	let mut file = File::open( &path ).with_context( || format!( "reading {}" , path.display() ) )?;
+	disk::forget_cached( &file );
+	let ( mut hash , mut piece ) = ( Sha256::new() , vec![ 0; PIECE ] );
+	loop {
+		match file.read( &mut piece ).with_context( || format!( "reading {}" , path.display() ) )? {
+			0 => break,
+			read => hash.update( &piece[ ..read ] ),
+		}
+	}
+	Ok( hex::encode( hash.finalize() ) == name.id )
+}
+
+/// Adds a file to a copy that has no config yet, so is no repo to anyone.
+pub fn add_to_copy( copy: &Path , name: &Name , content: &[ u8 ] ) -> Result<()> {
+	// Never made here: with its drive gone, it would be on whatever is below.
+	if !copy.is_dir() {
+		return Err( unavailable( "the new drive is not connected" ).into() );
+	}
+	if disk::space( copy ).is_some_and( |space| space.free_bytes < HEADROOM ) {
+		return Err( refuse( 413 , "the new drive is almost full" ).into() );
+	}
+	receive( copy , name , content , u64::MAX , || Ok( () ) ).map( |_| () )
+}
+
+/// Makes a repo of a copy that has all of its files.
+pub fn add_config( copy: &Path , content: &[ u8 ] ) -> Result<()> {
+	for kind in [ Kind::Data , Kind::Index , Kind::Snapshot , Kind::Key , Kind::Lock ] {
+		fs::create_dir_all( copy.join( kind.folder() ) )?;
+	}
+	let ( aside , path ) = ( copy.join( format!( "config{UNFINISHED}" ) ) , copy.join( "config" ) );
+	let mut file = File::create( &aside ).with_context( || format!( "writing {}" , aside.display() ) )?;
+	file.write_all( content )?;
+	file.sync_all()?;
+	disk::forget_cached( &file );
+	if fs::read( &aside )? != content {
+		anyhow::bail!( "the config did not read back as it was written" );
+	}
+	fs::rename( &aside , &path )?;
+	#[cfg( unix )]
+	let _ = File::open( copy ).and_then( |folder| folder.sync_all() );
+	Ok( () )
+}
+
+/// Removes one file of a copy that is not the repo.
+pub fn remove_from_copy( copy: &Path , name: &Name ) -> Result<()> {
+	let path = name.path( copy );
+	match fs::remove_file( &path ) {
+		Err( err ) if err.kind() != io::ErrorKind::NotFound => {
+			Err( err ).with_context( || format!( "deleting {}" , path.display() ) )
+		}
+		_ => Ok( () ),
+	}
+}
+
+/// Removes the folders of a copy whose files are gone, and what uploads left in
+/// them. A folder with anything else in it stays: answers how many such files
+/// there are.
+pub fn remove_folders( copy: &Path ) -> Result<u64> {
+	let mut folders = vec![ copy.to_path_buf() ];
+	let below = |folder: &Path| fs::read_dir( folder ).into_iter().flatten().flatten();
+	folders.extend( [ "keys" , "snapshots" , "index" , "locks" , "data" ].map( |name| copy.join( name ) ) );
+	for entry in below( &copy.join( "data" ) ) {
+		let name = entry.file_name().into_string().unwrap_or_default();
+		if name.len() == 2 && name.bytes().all( |byte| byte.is_ascii_hexdigit() ) && entry.file_type()?.is_dir() {
+			folders.push( entry.path() );
+		}
+	}
+	for folder in folders.iter().rev() {
+		for entry in below( folder ) {
+			let name = entry.file_name().into_string().unwrap_or_default();
+			if name.split_once( UNFINISHED ).is_some_and( |( id , _ )| is_id( id ) || id == "config" ) {
+				fs::remove_file( entry.path() )?;
+			}
+		}
+		// It fails for one that is not empty.
+		let _ = fs::remove_dir( folder );
+	}
+	Ok( count_files( copy ) )
+}
+
+fn count_files( folder: &Path ) -> u64 {
+	let entries = fs::read_dir( folder ).into_iter().flatten().flatten();
+	entries.map( |entry| if entry.file_type().is_ok_and( |kind| kind.is_dir() ) { count_files( &entry.path() ) } else { 1 } ).sum()
 }
 
 /// Removes a lock. The caller has checked that this run made it.

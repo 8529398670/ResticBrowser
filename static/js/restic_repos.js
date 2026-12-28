@@ -193,6 +193,7 @@ const ReposScreen = {
 		}
 		if ( Repos.isOwner && repo.added ) {
 			buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
+			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) );
 			buttons.push( button( "password_button" , () => this.onPassword( repo ) ) , button( "remove_button" , () => this.onRemove( repo ) , "danger" ) );
 		}
 		// The table is wide as it is, so only the first button shows.
@@ -243,6 +244,10 @@ const ReposScreen = {
 			inside.map( ( repo ) => Dom.el( "div" , { children: [
 				Dom.el( "span" , { class: "text-break" , text: repo.added_as || repo.path.split( "/" ).pop() } ),
 				...( repo.added_as ? [] : [ document.createTextNode( " " ) , Dom.badge( I18n.get( "backups.not_added" ) ) ] ),
+				...( repo.old_copy ? [
+					document.createTextNode( " " ) , Dom.badge( I18n.get( "moves.old_copy" ) , "warning" ) , document.createTextNode( " " ),
+					Dom.el( "button" , { class: "btn btn-sm btn-outline-danger my-1" , text: I18n.get( "moves.delete_old" ) , attrs: { type: "button" , "aria-label": I18n.get( "moves.delete_old_label" ).replace( "{name}" , () => repo.added_as ) } , on: { click: () => Moves.onDeleteOld( repo , slot ) } } ),
+				] : [] ),
 			] , attrs: { title: repo.full_path } } ) ),
 		];
 	},

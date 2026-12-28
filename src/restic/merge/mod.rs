@@ -13,11 +13,10 @@ pub mod layout;
 mod source;
 mod target;
 
-use std::collections::{ HashMap , VecDeque };
+use std::collections::HashMap;
 use std::path::{ Path , PathBuf };
 use std::sync::atomic::{ AtomicBool , AtomicU64 , Ordering };
 use std::sync::{ Arc , Mutex , MutexGuard };
-use std::time::{ Duration , Instant };
 
 use anyhow::{ Context , bail };
 use rustic_core::repofile::{ Node , SnapshotFile };
@@ -28,6 +27,7 @@ use self::source::{ Source , Step };
 use self::target::Target;
 use super::library::{ Library , Repo };
 use super::names;
+use super::pace::Pace;
 use super::reader;
 use crate::db::Store;
 use crate::errors::{ Result , conflict };
@@ -38,9 +38,6 @@ use crate::time::Time;
 pub const TOPIC: &str = "merges";
 /// About how many bytes of files one step copies.
 const STEP: u64 = 25_000_000_000;
-const TELL_EVERY: Duration = Duration::from_secs( 1 );
-/// Speed is how fast it went this long.
-const SPEED_OVER: Duration = Duration::from_secs( 60 );
 /// A folder can be thousands deep, and each level is one call.
 const STACK: usize = 256 << 20;
 
@@ -92,12 +89,9 @@ pub struct Live {
 	now: Mutex<Now>,
 	/// Bytes of files since the record was last saved.
 	read: AtomicU64,
-	/// Bytes of files since the start, for the speed.
-	all_read: AtomicU64,
 	written: AtomicU64,
 	folders: AtomicU64,
-	speeds: Mutex<VecDeque<( Instant , u64 )>>,
-	told: Mutex<Option<Instant>>,
+	pace: Pace,
 	changed: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -109,11 +103,9 @@ impl Live {
 			by_owner: AtomicBool::new( false ),
 			now: Mutex::default(),
 			read: AtomicU64::new( 0 ),
-			all_read: AtomicU64::new( 0 ),
 			written: AtomicU64::new( 0 ),
 			folders: AtomicU64::new( 0 ),
-			speeds: Mutex::default(),
-			told: Mutex::default(),
+			pace: Pace::default(),
 			changed,
 		}
 	}
@@ -124,26 +116,16 @@ impl Live {
 
 	/// Tells the pages, but not at every file.
 	fn tell( &self ) {
-		let mut told = lock( &self.told );
-		if told.is_some_and( |at| at.elapsed() < TELL_EVERY ) {
-			return;
+		if self.pace.is_due() {
+			( self.changed )();
 		}
-		*told = Some( Instant::now() );
-		drop( told );
-		let mut speeds = lock( &self.speeds );
-		speeds.push_back( ( Instant::now() , self.all_read.load( Ordering::Relaxed ) ) );
-		while speeds.len() > 2 && speeds.front().is_some_and( |( at , _ )| at.elapsed() > SPEED_OVER ) {
-			speeds.pop_front();
-		}
-		drop( speeds );
-		( self.changed )();
 	}
 
 	fn enter( &self , phase: Phase , part: usize , snapshot: usize ) {
 		let before = std::mem::replace( &mut *lock( &self.now ) , Now { phase , part , snapshot , file: String::new() } );
 		self.read.store( 0 , Ordering::Relaxed );
 		if before.phase != phase {
-			lock( &self.speeds ).clear();
+			self.pace.restart();
 		}
 		( self.changed )();
 	}
@@ -154,7 +136,7 @@ impl Live {
 
 	fn read( &self , bytes: u64 ) {
 		self.read.fetch_add( bytes , Ordering::Relaxed );
-		self.all_read.fetch_add( bytes , Ordering::Relaxed );
+		self.pace.add( bytes );
 		self.tell();
 	}
 
@@ -181,10 +163,7 @@ impl Live {
 
 	/// Bytes of files in a second.
 	pub fn speed( &self ) -> Option<u64> {
-		let speeds = lock( &self.speeds );
-		let ( ( first , before ) , ( last , after ) ) = ( speeds.front()? , speeds.back()? );
-		let seconds = last.duration_since( *first ).as_secs_f64();
-		( seconds >= 1.0 ).then( || ( ( after - before ) as f64 / seconds ) as u64 )
+		self.pace.speed()
 	}
 }
 

@@ -242,6 +242,16 @@ impl App {
 		Ok( state.name().to_string() )
 	}
 
+	/// Does the moves of repos that are to be done.
+	pub fn run_moves( &self ) -> crate::errors::Result<String> {
+		let changes = self.changes.clone();
+		let result = self.restic.run_moves( Arc::new( move || changes.publish_everywhere( crate::restic::moving::TOPIC ) ) );
+		if !result.as_ref().is_ok_and( |note| note == "nothing to move" ) {
+			self.repos_changed();
+		}
+		result
+	}
+
 	/// Tells the open pages that a linked computer or a backup of one changed.
 	pub fn clients_changed( &self ) {
 		self.changes.publish_everywhere( crate::clients::TOPIC );

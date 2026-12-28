@@ -1,5 +1,5 @@
 //! Free and total space of the filesystem holding a path (FILE-23). The one
-//! place that needs `unsafe`: `statvfs` has no safe wrapper in the standard
+//! place that needs `unsafe`: these calls have no safe wrapper in the standard
 //! library.
 
 use std::path::Path;
@@ -34,6 +34,20 @@ pub fn is_read_only( path: &Path ) -> Option<bool> {
 pub fn is_read_only( _path: &Path ) -> Option<bool> {
 	None
 }
+
+/// Has the system forget what it holds of a file in memory, so that reading it
+/// reads the drive. The file has to be synced. Only Linux can, and may decline.
+#[cfg( target_os = "linux" )]
+pub fn forget_cached( file: &std::fs::File ) {
+	use std::os::fd::AsRawFd;
+
+	// SAFETY: the descriptor is open for as long as `file` is borrowed, and the
+	// call only gives advice.
+	unsafe { libc::posix_fadvise( file.as_raw_fd() , 0 , 0 , libc::POSIX_FADV_DONTNEED ) };
+}
+
+#[cfg( not( target_os = "linux" ) )]
+pub fn forget_cached( _file: &std::fs::File ) {}
 
 #[cfg( unix )]
 fn stats( path: &Path ) -> Option<libc::statvfs> {

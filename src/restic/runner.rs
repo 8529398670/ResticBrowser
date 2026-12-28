@@ -188,6 +188,15 @@ impl Runner {
 		Ok( () )
 	}
 
+	/// Waits until no download runs, or it is told to stop.
+	pub fn wait_idle( &self , stop: &AtomicBool ) {
+		let mut running = self.running.count.lock().unwrap_or_else( |err| err.into_inner() );
+		while *running > 0 && !stop.load( Ordering::Relaxed ) {
+			let waited = self.running.left.wait_timeout( running , Duration::from_secs( 1 ) );
+			running = waited.unwrap_or_else( |err| err.into_inner() ).0;
+		}
+	}
+
 	fn sit( &self ) -> Result<Seat> {
 		let running = self.running.count.lock().unwrap_or_else( |err| err.into_inner() );
 		let ( mut running , waited ) = self

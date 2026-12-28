@@ -9,7 +9,8 @@ use arc_swap::ArcSwap;
 
 use super::map::{ Kept , Maps };
 use super::merge::Merger;
-use super::places::{ self , Drive };
+use super::moving::Mover;
+use super::places::{ self , Drive , Place };
 use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
 use super::settings::{ self , RepoEntry };
@@ -21,7 +22,7 @@ use crate::encryption::Key;
 use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
-use crate::models::merges;
+use crate::models::{ merges , moves };
 use crate::models::restic_repos::{ self , SavedRepo };
 use crate::time::Time;
 
@@ -35,7 +36,14 @@ enum Spot {
 	/// Where its entry in config.yaml says.
 	Fixed( PathBuf ),
 	/// On whatever slot its drive is in now, if it is in one.
-	Slot { fingerprint: String , now: Mutex<Option<PathBuf>> , drive: Mutex<Drive> },
+	Slot {
+		fingerprint: String,
+		slots: PathBuf,
+		now: Mutex<Option<PathBuf>>,
+		drive: Mutex<Drive>,
+		/// Copies that are not the repo, though they look it.
+		kept: Mutex<Vec<Place>>,
+	},
 }
 
 pub struct Repo {
@@ -45,6 +53,10 @@ pub struct Repo {
 	spot: Spot,
 	password: Mutex<Password>,
 	accepts_backups: AtomicBool,
+	/// It is about to change places: no backup to it may start.
+	pub(super) closing: AtomicBool,
+	/// It changes places now: nothing may be added.
+	pub(super) moving: AtomicBool,
 	problem: Mutex<Option<String>>,
 	map_problem: Mutex<Option<String>>,
 	/// Held for the length of a scan.
@@ -63,10 +75,56 @@ impl Repo {
 		match &self.spot {
 			Spot::Fixed( folder ) => reader::is_connected( folder ).then( || folder.clone() ),
 			// Another drive can be in the slot by now.
-			Spot::Slot { fingerprint , now , .. } => {
-				lock( now ).clone().filter( |folder| slots::fingerprint( folder ).as_ref() == Some( fingerprint ) )
-			}
+			Spot::Slot { fingerprint , now , .. } => lock( now ).clone().filter( |folder| {
+				slots::fingerprint( folder ).as_ref() == Some( fingerprint ) && !self.is_kept_copy( folder )
+			}),
 		}
+	}
+
+	/// The copies that moves left behind.
+	pub fn kept( &self ) -> Vec<Place> {
+		match &self.spot {
+			Spot::Fixed( _ ) => Vec::new(),
+			Spot::Slot { kept , .. } => lock( kept ).clone(),
+		}
+	}
+
+	/// A copy that a move left behind, which is not the repo.
+	pub fn is_kept_copy( &self , folder: &Path ) -> bool {
+		let Spot::Slot { slots , kept , .. } = &self.spot else { return false };
+		let kept = lock( kept );
+		if kept.is_empty() {
+			return false;
+		}
+		let Some( path ) = folder.strip_prefix( slots ).ok() else { return false };
+		let place = Place::at( slots , &path.to_string_lossy() );
+		kept.iter().any( |copy| copy.is( &place ) )
+	}
+
+	/// Its new place, once it is there whole.
+	pub(super) fn now_at( &self , folder: PathBuf , place: &Place , all_kept: Vec<Place> ) {
+		if let Spot::Slot { now , drive , kept , .. } = &self.spot {
+			// In this order, or the new place could count as a kept copy.
+			*lock( kept ) = all_kept;
+			*lock( now ) = Some( folder );
+			*lock( drive ) = place.drive.clone();
+		}
+	}
+
+	pub(super) fn set_kept( &self , all: Vec<Place> ) {
+		if let Spot::Slot { kept , .. } = &self.spot {
+			*lock( kept ) = all;
+		}
+	}
+
+	/// Waits for the scan and the map that run. None starts while these are held.
+	pub(super) fn quiet( &self ) -> ( MutexGuard<'_ , ()> , MutexGuard<'_ , ()> ) {
+		( lock( &self.turn ) , lock( &self.map_turn ) )
+	}
+
+	/// No backup to it may start now. One that is refused is tried again later.
+	pub fn is_closing( &self ) -> bool {
+		self.closing.load( Ordering::SeqCst )
 	}
 
 	pub fn is_connected( &self ) -> bool {
@@ -113,6 +171,9 @@ impl Repo {
 	pub fn folder_to_add_to( &self ) -> Result<PathBuf> {
 		if !self.accepts_backups() {
 			return Err( conflict( format!( "{} does not accept backups" , self.entry.name ) ).into() );
+		}
+		if self.moving.load( Ordering::SeqCst ) {
+			return Err( unavailable( format!( "{} is on its way to another drive" , self.entry.name ) ).into() );
 		}
 		let folder =
 			self.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
@@ -201,7 +262,8 @@ pub struct Library {
 	pub maps: Maps,
 	pub runner: Runner,
 	pub merges: Merger,
-	stop: AtomicBool,
+	pub moves: Mover,
+	pub(super) stop: AtomicBool,
 }
 
 fn lock<T>( mutex: &Mutex<T> ) -> MutexGuard<'_ , T> {
@@ -242,6 +304,7 @@ impl Library {
 			maps: Maps::new( folder.join( "maps" ) ),
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
 			merges: Merger::default(),
+			moves: Mover::default(),
 			stop: AtomicBool::new( false ),
 			folder,
 		};
@@ -285,6 +348,8 @@ impl Library {
 			spot,
 			password: Mutex::new( password ),
 			accepts_backups: AtomicBool::new( false ),
+			closing: AtomicBool::new( false ),
+			moving: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
 			turn: Mutex::default(),
@@ -298,7 +363,13 @@ impl Library {
 
 	fn added( &self , saved: SavedRepo , password: String ) -> Arc<Repo> {
 		let now = self.slots.as_ref().map( |slots| slots.join( &saved.path ) );
-		let spot = Spot::Slot { fingerprint: saved.fingerprint , now: Mutex::new( now ) , drive: Mutex::new( saved.drive ) };
+		let spot = Spot::Slot {
+			fingerprint: saved.fingerprint,
+			slots: self.slots.clone().unwrap_or_default(),
+			now: Mutex::new( now ),
+			drive: Mutex::new( saved.drive ),
+			kept: Mutex::new( saved.kept ),
+		};
 		let entry = RepoEntry {
 			name: saved.name,
 			path: saved.path,
@@ -320,7 +391,7 @@ impl Library {
 		found.ok_or_else( || not_found( "no such repo" ).into() )
 	}
 
-	fn get_added( &self , name: &str ) -> Result<Arc<Repo>> {
+	pub(super) fn get_added( &self , name: &str ) -> Result<Arc<Repo>> {
 		let repo = self.get( name )?;
 		if !repo.is_added() {
 			return Err( conflict( "this repo is listed in config.yaml: change it there" ).into() );
@@ -332,6 +403,7 @@ impl Library {
 	pub fn stop( &self ) {
 		self.stop.store( true , Ordering::Relaxed );
 		self.merges.stop();
+		self.moves.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
 
@@ -372,11 +444,12 @@ impl Library {
 		*lock( &self.mounts ) = Some( slots::mounts( root ) );
 		let drives = slots::look( root );
 		for repo in self.repos().iter() {
-			let Spot::Slot { fingerprint , now , drive } = &repo.spot else { continue };
+			let Spot::Slot { fingerprint , now , drive , .. } = &repo.spot else { continue };
 			// Where it was, unless it is only somewhere else: a drive and its
 			// copy can both be in.
 			let old = lock( now ).clone();
-			let mut places = drives.repos.iter().filter( |found| found.fingerprint == *fingerprint );
+			let mut places =
+				drives.repos.iter().filter( |found| found.fingerprint == *fingerprint && !repo.is_kept_copy( &found.folder ) );
 			let there = places.clone().find( |found| Some( &found.folder ) == old.as_ref() );
 			let Some( found ) = there.or_else( || places.next() ) else { continue };
 			let found_on = places::drive_of( &found.folder ).unwrap_or_default();
@@ -423,8 +496,23 @@ impl Library {
 		if is_taken( &self.repos() , fresh.name ) {
 			return Err( name_taken() );
 		}
+		let ( path , folder ) = self.free_place( fresh.slot , &below , fresh.name )?;
+		self.runner.init( &folder , fresh.password )?;
+		let new = NewRepo {
+			name: fresh.name,
+			path: &path,
+			password: fresh.password,
+			view: "merged",
+			missing_files: "grey",
+		};
+		self.add_in_turn( &new , fresh.accepts_backups )
+	}
+
+	/// A folder on a drive in a slot that a repo can be put in: not there yet,
+	/// and with no link on the way to it.
+	pub(super) fn free_place( &self , slot: u32 , below: &[ &str ] , name: &str ) -> Result<( String , PathBuf )> {
 		let root = self.slots.as_ref().ok_or_else( || conflict( "docker.slots_dir is not set" ) )?;
-		let slot = slots::look( root ).slots.into_iter().find( |slot| slot.number == fresh.slot );
+		let slot = slots::look( root ).slots.into_iter().find( |one| one.number == slot );
 		let slot = slot.ok_or_else( || unavailable( "there is no drive in this slot" ) )?.number.to_string();
 		let mut path = vec![ slot.as_str() ];
 		path.extend( below.iter().copied() );
@@ -440,20 +528,12 @@ impl Library {
 			}
 		}
 		writable( &root.join( &slot ) )?;
-		path.push( fresh.name );
+		path.push( name );
 		let ( path , folder ) = ( path.join( "/" ) , path.iter().fold( root.clone() , |folder , part| folder.join( part ) ) );
 		if folder.symlink_metadata().is_ok() {
 			return Err( conflict( format!( "there is a folder {path} already" ) ).field( "name" ).into() );
 		}
-		self.runner.init( &folder , fresh.password )?;
-		let new = NewRepo {
-			name: fresh.name,
-			path: &path,
-			password: fresh.password,
-			view: "merged",
-			missing_files: "grey",
-		};
-		self.add_in_turn( &new , fresh.accepts_backups )
+		Ok( ( path , folder ) )
 	}
 
 	/// Lets linked computers add to a repo, or no longer.
@@ -494,6 +574,7 @@ impl Library {
 			password: String::new(),
 			accepts_backups,
 			drive: places::drive_of( &found.folder ).unwrap_or_default(),
+			kept: Vec::new(),
 			created_at: Some( Time::now() ),
 		};
 		self.store.write( |tx| restic_repos::save( tx , saved.clone() , new.password ) )?;
@@ -523,6 +604,7 @@ impl Library {
 		let repo = self.get_added( name )?;
 		self.store.write( |tx| {
 			merges::check_free( tx , name )?;
+			moves::check_free( tx , name )?;
 			restic_repos::remove( tx , name )
 		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();
@@ -678,7 +760,7 @@ fn check_name( name: &str ) -> Result<()> {
 }
 
 /// The parts of a folder on a drive. Only as deep as a repo is looked for.
-fn folder_below( text: &str ) -> Result<Vec<&str>> {
+pub(super) fn folder_below( text: &str ) -> Result<Vec<&str>> {
 	let parts: Vec<&str> = text.split( '/' ).map( str::trim ).filter( |part| !part.is_empty() ).collect();
 	let is_sound = |part: &&str| {
 		part.len() <= 100 && !part.starts_with( [ '.' , '$' ] ) && !part.contains( |c: char| c.is_control() || "\\:*?\"<>|".contains( c ) )
@@ -689,7 +771,7 @@ fn folder_below( text: &str ) -> Result<Vec<&str>> {
 	Ok( parts )
 }
 
-fn writable( folder: &Path ) -> Result<()> {
+pub(super) fn writable( folder: &Path ) -> Result<()> {
 	if disk::is_read_only( folder ) == Some( true ) || !slots::may_write( folder ) {
 		return Err( conflict( "this drive is mounted read-only: docker/slots.sh mounts it with --writable" ).into() );
 	}

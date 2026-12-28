@@ -76,10 +76,16 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/merges/{id}/continue`](#post-apiownermergesidcontinue) | Continue a merge | browser session only, the owner |
 | POST | [`/api/owner/merges/{id}/delete`](#post-apiownermergesiddelete) | Remove a merge from the list | browser session only, the owner |
 | POST | [`/api/owner/merges/{id}/stop`](#post-apiownermergesidstop) | Stop a merge | browser session only, the owner |
+| GET | [`/api/owner/moves`](#get-apiownermoves) | The moves of repos | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/continue`](#post-apiownermovesidcontinue) | Continue a move | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/delete`](#post-apiownermovesiddelete) | Remove a move from the list | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/stop`](#post-apiownermovesidstop) | Stop a move | browser session only, the owner |
 | POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
 | GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
 | POST | [`/api/refresh`](#post-apirefresh) | Look for new snapshots | browser session or API key, admins |
@@ -699,6 +705,7 @@ The drives in the slots, and the restic repos found on them.
 | `repos` | array of object | yes |  |  |
 | `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
 | `repos[].full_path` | string | yes |  | The whole path on the server. |
+| `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
 | `slots` | array of object | yes |  | The slots with something in them. |
@@ -964,6 +971,147 @@ Stop a merge. What it copied stays, and it can go on from there.
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### GET /api/owner/moves
+
+The moves of repos
+
+The moves of repos, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moves` | array of object | yes |  |  |
+| `moves[].bytes` | integer | yes |  | How large the repo is. |
+| `moves[].bytes_per_second` | integer or null | yes |  |  |
+| `moves[].done_bytes` | integer | yes |  |  |
+| `moves[].ended_at` | string (date-time) or null | yes |  |  |
+| `moves[].files_left` | integer | yes |  | Files in the old folder that are not restic's, and stayed. |
+| `moves[].from` | object or null | yes |  | Null when the folder was renamed, which leaves nothing at the old place. |
+| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `moves[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `moves[].from.filesystem` | string | yes |  |  |
+| `moves[].from.free_bytes` | integer or null | yes |  |  |
+| `moves[].from.label` | string | yes |  | The name the drive was given. |
+| `moves[].from.model` | string | yes |  |  |
+| `moves[].from.path` | string | yes |  | The whole path on the server. |
+| `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `moves[].from.total_bytes` | integer or null | yes |  |  |
+| `moves[].id` | string | yes |  |  |
+| `moves[].keep_old` | boolean | yes |  |  |
+| `moves[].kind` | string | yes |  | move; delete, when only an old copy goes; or undo, when an unfinished new copy goes. |
+| `moves[].moved` | boolean | yes |  | The repo is at its new place. |
+| `moves[].phase` | string or null | yes |  | What it does while it runs: copying, checking, waiting (for a backup to the repo to end), switching or deleting. Null while another move goes first. |
+| `moves[].problem` | string | yes |  | Why it waits or failed. |
+| `moves[].repo` | string | yes |  |  |
+| `moves[].seconds_left` | integer or null | yes |  |  |
+| `moves[].started_at` | string (date-time) or null | yes |  |  |
+| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `moves[].to` | object or null | yes |  |  |
+| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `moves[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `moves[].to.filesystem` | string | yes |  |  |
+| `moves[].to.free_bytes` | integer or null | yes |  |  |
+| `moves[].to.label` | string | yes |  | The name the drive was given. |
+| `moves[].to.model` | string | yes |  |  |
+| `moves[].to.path` | string | yes |  | The whole path on the server. |
+| `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `moves[].to.total_bytes` | integer or null | yes |  |  |
+| `moves[].total_bytes` | integer | yes |  | Of this phase. |
+
+### POST /api/owner/moves/{id}/continue
+
+Continue a move
+
+Have a stopped or failed move go on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/moves/{id}/delete
+
+Remove a move from the list
+
+Take a move off the list. An unfinished new copy is deleted; the repo stays where it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/moves/{id}/stop
+
+Stop a move
+
+Stop a move. What it copied stays, and it can go on from there. The repo is used where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### POST /api/owner/repos
 
 Add a repo
@@ -1077,6 +1225,68 @@ Remove an added repo from this app, with its saved password and its index. Its m
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/move
+
+Move a repo
+
+Move an added repo to another drive or folder. Every file is copied and read back from the new place before the app uses that, and before anything is deleted. Moves run one after the other, and go on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive, such as backups/photos. It must not be there yet. |
+| `keep_old` | boolean | no | default `false` | Leave the old copy where it is. By default it is deleted once every file of the new one was read back. |
+| `slot` | integer | yes | 1 to 10 | The slot of the drive to move it to. The drive has to be mounted writable. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/repos/{name}/old-copy/delete
+
+Delete an old copy of a repo
+
+Delete the copy a move left at the old place. Only restic's own files go, and only when the repo has every one of them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
 
 ### POST /api/owner/repos/{name}/password
 

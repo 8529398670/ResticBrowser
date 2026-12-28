@@ -1,13 +1,16 @@
 //! Everything that touches a restic repo. Only `store` can add to one: for
-//! repos the owner lets linked computers back up to, and for the new repo of a
-//! merge.
+//! repos the owner lets linked computers back up to, for the new repo of a merge
+//! and for the copy a move makes. Only a move deletes: the old copy, once every
+//! file of the new one was read back.
 
 pub mod backend;
 pub mod library;
 pub mod map;
 pub mod map_command;
 pub mod merge;
+pub mod moving;
 pub mod names;
+pub mod pace;
 pub mod places;
 pub mod reader;
 pub mod runner;

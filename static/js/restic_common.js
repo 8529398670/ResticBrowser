@@ -34,6 +34,7 @@ const Repos = {
 		if ( this.isOwner ) {
 			await Clients.init();
 			await MergeScreen.init();
+			await Moves.init();
 		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
 	},

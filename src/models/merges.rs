@@ -3,6 +3,7 @@
 
 use serde::{ Deserialize , Serialize };
 
+use super::moves;
 use crate::db::{ MERGES , Tx };
 use crate::encryption;
 use crate::errors::{ Result , conflict , not_found };
@@ -150,6 +151,12 @@ pub struct Merge {
 }
 
 impl Merge {
+	/// Refuses while a repo it needs is on its way to another place.
+	fn check_none_moves( &self , tx: &Tx ) -> Result<()> {
+		let open = self.parts.iter().filter( |part| !part.is_done() ).map( |part| &part.repo );
+		std::iter::once( &self.target ).chain( open ).try_for_each( |repo| moves::check_free( tx , repo ) )
+	}
+
 	/// The files that could not be read are no longer asked for.
 	pub fn leave_out_damaged( &mut self ) {
 		for one in self.parts.iter_mut().flat_map( |part| &mut part.snapshots ) {
@@ -184,6 +191,7 @@ pub fn check_none_active( tx: &Tx ) -> Result<()> {
 
 pub fn add( tx: &Tx , merge: Merge ) -> Result<Merge> {
 	check_none_active( tx )?;
+	merge.check_none_moves( tx )?;
 	let merge = Merge {
 		id: encryption::random_token::<9>(),
 		state: State::Running,
@@ -203,6 +211,7 @@ pub fn go_on( tx: &Tx , id: &str , change: impl FnOnce( &mut Merge ) -> Result<(
 	let mut merge = get( tx , id )?;
 	check_none_active( tx )?;
 	change( &mut merge )?;
+	merge.check_none_moves( tx )?;
 	merge.state = State::Running;
 	merge.problem.clear();
 	merge.ended_at = None;

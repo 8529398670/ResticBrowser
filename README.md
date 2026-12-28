@@ -1,6 +1,6 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes, prunes or deletes one.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is an old copy, after a repo was moved and the new copy was checked.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
@@ -43,6 +43,26 @@ The **Drives** card on the Repos screen shows the same: each slot with the label
 The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are mounted read-only, unless you add `--writable` (see below). New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
 
 Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.
+
+## Move a repo
+
+On the Repos screen, choose **Move** in the row of a repo, then a writable drive and the folder it is to be in. It keeps its name, password, index, maps and backups.
+
+1. **Copy.** Every file is compared with its hash as it is read. A damaged one stops the move, and nothing is deleted.
+2. **Check.** Every file is read back from the new drive. Backups to the repo go on during both steps.
+3. **Switch.** New backups are held up for the last look at what came in since. The computers try again by themselves.
+4. **Delete.** The old copy goes, unless you choose **Keep the old copy**. Only restic's own files are deleted, and only while the repo has every one of them. Other files in the folder stay.
+
+Within one drive the folder is only renamed. A move goes on after a restart, waits for a drive that was unplugged, and can be stopped. Several can be queued; they run one after the other. Removing a stopped one from the list deletes its unfinished copy.
+
+An old copy on a drive that is mounted read-only cannot be deleted. It stays, and the **Drives** card lists it as an old copy, with a button to delete it once the drive is writable:
+
+```bash
+docker/slots.sh unmount 1
+docker/slots.sh mount 1 /dev/sdb1 --writable --keep
+```
+
+An old copy is never used in place of the repo, not even while the drive of the repo is away. A repo listed in `config.yaml` is moved by hand.
 
 ## Or list a repo in config.yaml
 
@@ -149,7 +169,7 @@ restic can open an unpacked map as a repo, so `restic snapshots`, `restic ls` an
 
 ### Repair a repo with a map
 
-Work on a copy of the repo, never on the only one. This app never changes the files of a repo, so these steps are by hand.
+Work on a copy of the repo, never on the only one. This app never changes the files of a repo in place, so these steps are by hand.
 
 1. Unpack the map:
 

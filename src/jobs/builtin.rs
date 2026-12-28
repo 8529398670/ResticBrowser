@@ -17,6 +17,8 @@ pub const REPOS: &str = "repos";
 const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
 /// The job that runs a merge of repos.
 pub const MERGE: &str = "merge";
+/// The job that moves repos to another place.
+pub const MOVES: &str = "moves";
 /// How soon a backup is given up whose computer went away.
 const CLIENTS_EVERY: Duration = Duration::from_secs( 5 * 60 );
 const HOURLY: Duration = Duration::from_secs( 60 * 60 );
@@ -30,6 +32,7 @@ pub fn start( app: &Arc<App> ) {
 	app.jobs.start( host , definitions( app ) );
 	let _ = app.jobs.run_now( REPOS );
 	let _ = app.jobs.run_now( MERGE );
+	let _ = app.jobs.run_now( MOVES );
 }
 
 /// Stops the registry, waiting a little for what is running (JOB-8, JOB-9).
@@ -59,6 +62,7 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
 		// This often, as one that waits goes on once its drive is back.
 		defs.push( def( MERGE , SLOTS_EVERY , blocking( app , run_merge ) ) );
+		defs.push( def( MOVES , SLOTS_EVERY , blocking( app , run_moves ) ) );
 	}
 	defs.push( def( "clients" , CLIENTS_EVERY , blocking( app , crate::clients::end_silent_runs ) ) );
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
@@ -84,6 +88,10 @@ fn follow_slots( app: &App ) -> Result<String> {
 
 fn run_merge( app: &App ) -> Result<String> {
 	app.run_merge()
+}
+
+fn run_moves( app: &App ) -> Result<String> {
+	app.run_moves()
 }
 
 /// Looks every hour, and makes a map only where one is due.

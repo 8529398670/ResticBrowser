@@ -5,7 +5,7 @@ use serde::{ Deserialize , Serialize };
 
 use crate::db::{ RESTIC_REPOS , SealedField , Tx };
 use crate::errors::{ Result , not_found };
-use crate::restic::places::Drive;
+use crate::restic::places::{ Drive , Place };
 use crate::time::Time;
 
 const PURPOSE: &str = "restic-repos";
@@ -30,6 +30,8 @@ pub struct SavedRepo {
 	pub accepts_backups: bool,
 	/// The drive it was on last, to say which one is missing.
 	pub drive: Drive,
+	/// Copies that moves left behind. They have its fingerprint and are not it.
+	pub kept: Vec<Place>,
 	pub created_at: Option<Time>,
 }
 
@@ -77,6 +79,15 @@ pub fn set_place( tx: &Tx , name: &str , path: &str , drive: &Drive ) -> Result<
 	tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
 		repo.path = path.to_string();
 		repo.drive = drive.clone();
+		Ok( () )
+	})?;
+	Ok( () )
+}
+
+/// Changes the copies that are known not to be the repo.
+pub fn change_kept( tx: &Tx , name: &str , change: impl FnOnce( &mut Vec<Place> ) ) -> Result<()> {
+	tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
+		change( &mut repo.kept );
 		Ok( () )
 	})?;
 	Ok( () )

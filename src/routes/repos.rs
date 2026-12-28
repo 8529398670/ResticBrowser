@@ -51,7 +51,7 @@ pub struct Location {
 }
 
 impl Location {
-	fn new( slot: Option<u32> , path: String , drive: Drive , folder: Option<&std::path::Path> ) -> Location {
+	pub fn new( slot: Option<u32> , path: String , drive: Drive , folder: Option<&std::path::Path> ) -> Location {
 		let space = folder.and_then( disk::space );
 		Location {
 			slot,
@@ -94,6 +94,8 @@ pub struct DriveRepo {
 	pub full_path: String,
 	/// The name it was added under, if it was.
 	pub added_as: Option<String>,
+	/// It is not that repo, but the copy a move left at its old place.
+	pub old_copy: bool,
 }
 
 #[schema]
@@ -121,9 +123,9 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 	let library = library( c )?;
 	let drives = library.drives();
 	let known = library.repos();
-	let added_as = |fingerprint: &str| {
+	let added = |fingerprint: &str| {
 		let mut added = known.iter().filter( |repo| repo.is_added() );
-		added.find( |repo| repo.fingerprint().as_deref() == Some( fingerprint ) ).map( |repo| repo.entry.name.clone() )
+		added.find( |repo| repo.fingerprint().as_deref() == Some( fingerprint ) )
 	};
 	Ok( ListDrivesOut {
 		enabled: library.has_slots(),
@@ -146,11 +148,15 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 		repos: drives
 			.repos
 			.into_iter()
-			.map( |found| DriveRepo {
-				slot: found.slot,
-				added_as: added_as( &found.fingerprint ),
-				full_path: library.on_host( &found.path ),
-				path: found.path,
+			.map( |found| {
+				let own = added( &found.fingerprint );
+				DriveRepo {
+					slot: found.slot,
+					added_as: own.map( |repo| repo.entry.name.clone() ),
+					old_copy: own.is_some_and( |repo| repo.is_kept_copy( &found.folder ) ),
+					full_path: library.on_host( &found.path ),
+					path: found.path,
+				}
 			})
 			.collect(),
 		cut: drives.cut,

@@ -327,7 +327,15 @@ fn want_task( c: &Ctx , input: WantTaskIn ) -> Result<()> {
 fn start_run( c: &Ctx ) -> Result<Response> {
 	let sent: Start = message( c )?;
 	let client = c.client()?.clone();
-	let ( task , run , before ) = control( c ).write( |tx| clients::start_run( tx , &client.id , &sent.task ) )?;
+	let ( task , run , before ) = control( c ).write( |tx| {
+		// Looked at in the same turn as a move looks for open runs. The client tries
+		// again in a while, and the run does not count as one that went wrong.
+		let task = clients::task( tx , &client.id , &sent.task )?;
+		if c.app.restic.get( &task.repo ).is_ok_and( |repo| repo.is_closing() ) {
+			return Err( unavailable( "the repo is on its way to another drive" ).into() );
+		}
+		clients::start_run( tx , &client.id , &sent.task )
+	})?;
 	if let Some( before ) = &before {
 		clear( &c.app , before );
 	}

@@ -27,6 +27,45 @@ pub struct Drive {
 	pub uuid: String,
 }
 
+/// Where a copy of a repo is.
+#[derive( Debug , Clone , Default , PartialEq , Eq , Serialize , Deserialize )]
+#[serde( default )]
+pub struct Place {
+	/// Below the slots folder: `1/backups/photos`.
+	pub path: String,
+	/// Its path on the drive itself, which stays when the drive goes to another
+	/// slot. Only known on Linux.
+	pub inside: String,
+	pub drive: Drive,
+}
+
+impl Place {
+	/// Below `slots`, whether something is there or not.
+	pub fn at( slots: &Path , path: &str ) -> Place {
+		let folder = slots.join( path );
+		let mount = fs::read_to_string( MOUNTS ).ok().and_then( |all| mount_of( &all , &folder ) );
+		let inside = mount.as_ref().and_then( |mount| inside( mount , &folder ) ).unwrap_or_default();
+		Place { path: path.to_string() , inside , drive: mount.as_ref().map( drive ).unwrap_or_default() }
+	}
+
+	/// The same place on the same drive, whatever slot that is in.
+	pub fn is( &self , other: &Place ) -> bool {
+		if self.is_known() && other.is_known() {
+			return self.drive.uuid == other.drive.uuid && self.inside == other.inside;
+		}
+		self.path == other.path
+	}
+
+	/// The drive can be told from any other.
+	pub fn is_known( &self ) -> bool {
+		!self.drive.uuid.is_empty() && !self.inside.is_empty()
+	}
+}
+
+fn inside( mount: &Mount , folder: &Path ) -> Option<String> {
+	Some( mount.top.join( folder.strip_prefix( &mount.at ).ok()? ).to_string_lossy().trim_end_matches( '/' ).to_string() + "/" )
+}
+
 /// One line of mountinfo.
 #[derive( Debug , Clone , PartialEq , Eq )]
 struct Mount {
@@ -98,10 +137,13 @@ fn connection( way: &str ) -> &'static str {
 
 /// The drive of a folder as it is now.
 pub fn drive_of( folder: &Path ) -> Option<Drive> {
-	let mount = mount_of( &fs::read_to_string( MOUNTS ).ok()? , folder )?;
+	Some( drive( &mount_of( &fs::read_to_string( MOUNTS ).ok()? , folder )? ) )
+}
+
+fn drive( mount: &Mount ) -> Drive {
 	let udev = fs::read_to_string( format!( "{UDEV}/b{}" , mount.number ) ).unwrap_or_default();
 	let way = fs::canonicalize( format!( "{SYSTEM}/dev/block/{}" , mount.number ) ).unwrap_or_default();
-	Some( describe( &mount , &udev , &way.to_string_lossy() ) )
+	describe( mount , &udev , &way.to_string_lossy() )
 }
 
 fn describe( mount: &Mount , udev: &str , way: &str ) -> Drive {
@@ -197,6 +239,27 @@ E:ID_FS_TYPE=exfat
 		assert_eq!( connection( "/sys/devices/pci0000:00/0000:00:1b.0/0000:01:00.0/nvme/nvme0/nvme0n1/nvme0n1p1" ) , "nvme" );
 		assert_eq!( connection( "/sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda2" ) , "sata" );
 		assert_eq!( connection( "" ) , "" );
+	}
+
+	#[test]
+	fn a_place_is_known_in_any_slot() {
+		let place = |path: &str , uuid: &str| {
+			let folder = Path::new( "/slots" ).join( path );
+			let mount = mount_of( MOUNTINFO , &folder ).unwrap();
+			let drive = Drive { uuid: uuid.into() , ..Drive::default() };
+			Place { path: path.into() , inside: inside( &mount , &folder ).unwrap() , drive }
+		};
+		assert_eq!( place( "1/RESTIC/School" , "" ).inside , "/RESTIC/School/" );
+		assert_eq!( place( "2/x" , "" ).inside , "/restic-clients/x/" );
+		assert_eq!( place( "2" , "" ).inside , "/restic-clients/" );
+		assert_eq!( place( "1" , "" ).inside , "/" );
+		let moved = Place { path: "7/RESTIC/School".into() , ..place( "1/RESTIC/School" , "a" ) };
+		assert!( moved.is( &place( "1/RESTIC/School" , "a" ) ) );
+		// Another drive in the same slot, or another folder of the same one.
+		assert!( !place( "1/x" , "a" ).is( &place( "1/x" , "b" ) ) );
+		assert!( !place( "1/x" , "a" ).is( &place( "1/a/x" , "a" ) ) );
+		// With no drive known, the path has to do.
+		assert!( place( "1/x" , "" ).is( &place( "1/x" , "a" ) ) );
 	}
 
 	#[test]

@@ -76,6 +76,8 @@ pub const CLIENT_TASKS: Bucket = Bucket( "client_tasks" );
 pub const CLIENT_RUNS: Bucket = Bucket( "client_runs" );
 /// Merges of repos. Only `control.db` uses it.
 pub const MERGES: Bucket = Bucket( "merges" );
+/// Moves of repos to another place. Only `control.db` uses it.
+pub const MOVES: Bucket = Bucket( "moves" );
 // What a merge keeps of its files (src/restic/merge/hashes.rs), in a database
 // of its own.
 pub const MERGE_HASHES: Bucket = Bucket( "merge_hashes" );
@@ -116,6 +118,7 @@ pub const BUCKETS: &[ Bucket ] = &[
 	CLIENT_TASKS,
 	CLIENT_RUNS,
 	MERGES,
+	MOVES,
 	MERGE_HASHES,
 	MERGE_CHECKED,
 	RESTIC_FACTS,
