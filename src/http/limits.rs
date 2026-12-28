@@ -73,6 +73,9 @@ pub enum Budget {
 	General,
 	SignIn,
 	Upload,
+	/// Linked computers. A backup is thousands of requests, and all that come
+	/// over SSH have one address.
+	Client,
 }
 
 impl Budget {
@@ -81,6 +84,7 @@ impl Budget {
 			Budget::General => "general",
 			Budget::SignIn => "sign-in",
 			Budget::Upload => "upload",
+			Budget::Client => "client",
 		}
 	}
 }
@@ -93,6 +97,7 @@ const SIGN_IN: &[ &str ] = &[
 	"/api/join/match",
 	"/api/join/claim",
 	"/api/join/create",
+	"/api/client/register",
 ];
 
 /// The budget a request counts against, or none for a static asset. `path` is
@@ -104,6 +109,9 @@ pub fn budget_of( method: &str , path: &str ) -> Option<Budget> {
 	let parts: Vec<_> = path.split( '/' ).collect();
 	if method == "POST" && matches!( parts[ .. ] , [ "" , "api" , "files" , _ , "chunks" , _ ] ) {
 		return Some( Budget::Upload );
+	}
+	if path.starts_with( "/api/client/" ) {
+		return Some( Budget::Client );
 	}
 	( !is_static_asset( method , path ) ).then_some( Budget::General )
 }

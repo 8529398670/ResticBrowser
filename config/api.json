@@ -2320,6 +2320,12 @@
         "scheme": "bearer",
         "type": "http"
       },
+      "clientToken": {
+        "description": "The token a linked computer got when it was installed. It is good for its own backups and nothing else.",
+        "in": "header",
+        "name": "X-Restic-Client",
+        "type": "apiKey"
+      },
       "sessionCookie": {
         "description": "A browser session. Its POSTs carry csrf_token in the body. The cookie's name is server.cookie_name, with the __Host- prefix while server.secure_cookies is on.",
         "in": "cookie",
@@ -10332,6 +10338,846 @@
         ]
       }
     },
+    "/api/client/install.ps1": {
+      "get": {
+        "description": "The script for PowerShell on Windows. It holds nothing secret.",
+        "operationId": "get_api_client_install_ps1",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "The install script for Windows",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/install.sh": {
+      "get": {
+        "description": "The script for the terminal of a Mac or a Linux computer. It holds nothing secret.",
+        "operationId": "get_api_client_install_sh",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "The install script for macOS and Linux",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/leave": {
+      "post": {
+        "description": "Unlink this computer, as its uninstall does. Its backups stay.",
+        "operationId": "post_api_client_leave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Empty",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Unlink this computer",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/looks/{look}": {
+      "post": {
+        "description": "Answer what is in a folder someone is looking at to pick one.",
+        "operationId": "post_api_client_looks_look",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "look",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "wire::Listing: folders, cut, problem",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Answer what is in a folder",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/poll": {
+      "post": {
+        "description": "Say how this computer is, and get what it should do. The reply waits up to 25 seconds for something new.",
+        "operationId": "post_api_client_poll",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "wire::Poll: seen, about",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Ask for work",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/programs/{system}": {
+      "get": {
+        "description": "The program for a computer. It takes the token of an install command, which stays good, or of a linked computer, in X-Restic-Client.",
+        "operationId": "get_api_client_programs_system",
+        "parameters": [
+          {
+            "description": "The computer's system: macos-arm64, macos-intel, windows, linux or linux-arm64.",
+            "in": "path",
+            "name": "system",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "client is this app's own program, restic the official restic, compressed with gzip.",
+            "in": "query",
+            "name": "what",
+            "schema": {
+              "default": "client",
+              "enum": [
+                "client",
+                "restic"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "Download the client",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/register": {
+      "post": {
+        "description": "Use up the token of an install command, sent in X-Restic-Client, and get this computer's own.",
+        "operationId": "post_api_client_register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "wire::Register: hostname, system, replaces",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "Link a computer",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/runs": {
+      "post": {
+        "description": "Start a backup, and get what restic needs for it: the repo's password among it, which the client keeps in memory only.",
+        "operationId": "post_api_client_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "wire::Start: task",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Start a backup",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/runs/{run}/files/{kind}": {
+      "get": {
+        "description": "The names and sizes of the files of one kind in the repo of a run.",
+        "operationId": "get_api_client_runs_run_files_kind",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keys, snapshots, index, data or locks.",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "List files of a repo",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/runs/{run}/files/{kind}/{name}": {
+      "get": {
+        "description": "A file of the repo of a run, or a part of one. HEAD answers its size in X-File-Size.",
+        "operationId": "get_api_client_runs_run_files_kind_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's hash, or config.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Default the rest of the file.",
+            "in": "query",
+            "name": "length",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Read a file of a repo",
+        "tags": [
+          "Linked computers"
+        ]
+      },
+      "post": {
+        "description": "Add a file to the repo of a run. The body is the raw bytes. A file that is there already is never replaced.",
+        "operationId": "post_api_client_runs_run_files_kind_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "snapshots, index, data or locks.",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The SHA-256 of the body.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Add a file to a repo",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/runs/{run}/locks/{name}/delete": {
+      "post": {
+        "description": "Remove a lock this run made. Nothing else in a repo can be removed.",
+        "operationId": "post_api_client_runs_run_locks_name_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Empty",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Remove a run's own lock",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/runs/{run}/progress": {
+      "post": {
+        "description": "Say how a backup is going, or how it ended.",
+        "operationId": "post_api_client_runs_run_progress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "wire::Progress: state, the counts, snapshot, problem",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Say how a backup is going",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/ssh": {
+      "post": {
+        "description": "Reach this server through a host of the computer's own ssh config, or over HTTPS with an empty one.",
+        "operationId": "post_api_client_ssh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "host",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Choose how to reach the server",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
+    "/api/client/tasks/{task}/run": {
+      "post": {
+        "description": "Run one of this computer's own backups now.",
+        "operationId": "post_api_client_tasks_task_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Empty",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "clientToken": []
+          }
+        ],
+        "summary": "Ask for a backup now",
+        "tags": [
+          "Linked computers"
+        ]
+      }
+    },
     "/api/compare": {
       "get": {
         "description": "What differs between two snapshots in one folder. A folder is listed as changed when anything below it differs: open it to see what.",
@@ -14006,6 +14852,1250 @@
         ]
       }
     },
+    "/api/owner/clients": {
+      "get": {
+        "description": "The linked computers, and what each backs up.",
+        "operationId": "get_api_owner_clients",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "clients": {
+                      "items": {
+                        "properties": {
+                          "drives": {
+                            "items": {
+                              "properties": {
+                                "free_bytes": {
+                                  "type": "integer"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "total_bytes": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "free_bytes",
+                                "name",
+                                "path",
+                                "total_bytes"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "home": {
+                            "type": "string"
+                          },
+                          "hostname": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_seen": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "online": {
+                            "type": "boolean"
+                          },
+                          "ssh_host": {
+                            "description": "The chosen host of its ssh config. Empty for HTTPS.",
+                            "type": "string"
+                          },
+                          "ssh_hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "ssh_problem": {
+                            "description": "Why the chosen host does not work.",
+                            "type": "string"
+                          },
+                          "system": {
+                            "type": "string"
+                          },
+                          "tasks": {
+                            "items": {
+                              "properties": {
+                                "at": {
+                                  "description": "HH:MM by the computer's own clock. Null runs only when asked.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "drive_name": {
+                                  "type": "string"
+                                },
+                                "excludes": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "last_run": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "bytes_added": {
+                                          "description": "What the repo grew by.",
+                                          "type": "integer"
+                                        },
+                                        "bytes_done": {
+                                          "type": "integer"
+                                        },
+                                        "bytes_total": {
+                                          "type": "integer"
+                                        },
+                                        "ended_at": {
+                                          "format": "date-time",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "files_changed": {
+                                          "type": "integer"
+                                        },
+                                        "files_done": {
+                                          "type": "integer"
+                                        },
+                                        "files_new": {
+                                          "type": "integer"
+                                        },
+                                        "files_total": {
+                                          "type": "integer"
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "problem": {
+                                          "type": "string"
+                                        },
+                                        "snapshot": {
+                                          "description": "Empty when nothing had changed since the last one.",
+                                          "type": "string"
+                                        },
+                                        "started_at": {
+                                          "format": "date-time",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "description": "running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read.",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "bytes_added",
+                                        "bytes_done",
+                                        "bytes_total",
+                                        "ended_at",
+                                        "files_changed",
+                                        "files_done",
+                                        "files_new",
+                                        "files_total",
+                                        "id",
+                                        "problem",
+                                        "snapshot",
+                                        "started_at",
+                                        "state"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "last_success": {
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "missing": {
+                                  "description": "It is due, and its drive or folder is not there.",
+                                  "type": "boolean"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "next": {
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "paused": {
+                                  "type": "boolean"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "wanted": {
+                                  "description": "A run was asked for and has not started yet.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "drive_name",
+                                "excludes",
+                                "id",
+                                "last_run",
+                                "last_success",
+                                "missing",
+                                "name",
+                                "next",
+                                "path",
+                                "paused",
+                                "repo",
+                                "wanted"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "via": {
+                            "description": "ssh or https.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "drives",
+                          "home",
+                          "hostname",
+                          "id",
+                          "last_seen",
+                          "name",
+                          "online",
+                          "ssh_host",
+                          "ssh_hosts",
+                          "ssh_problem",
+                          "system",
+                          "tasks",
+                          "via"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "systems": {
+                      "description": "The systems this server has a client for.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "clients",
+                    "systems"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The linked computers",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/install": {
+      "post": {
+        "description": "Make the token of an install command. It links one computer, within 15 minutes.",
+        "operationId": "post_api_owner_clients_install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "default": "",
+                    "description": "What to call the computer. Empty takes the name it has itself.",
+                    "maxLength": 60,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "token": {
+                      "description": "For the install command. It works once.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "expires_at",
+                    "token"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Link a new computer",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}": {
+      "post": {
+        "description": "Rename a computer, or choose how it reaches this server.",
+        "operationId": "post_api_owner_clients_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Left out stays as it is.",
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "ssh_host": {
+                    "description": "A host of its ssh config to reach this server through, or empty for HTTPS. Left out stays as it is.",
+                    "maxLength": 255,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a linked computer",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/delete": {
+      "post": {
+        "description": "Unlink a computer. It can no longer reach this server. What it backed up stays.",
+        "operationId": "post_api_owner_clients_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Unlink a computer",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/folders": {
+      "get": {
+        "description": "The folders in a folder of a linked computer, asked of it now.",
+        "operationId": "get_api_owner_clients_id_folders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "maxLength": 4000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cut": {
+                      "description": "There are more than these.",
+                      "type": "boolean"
+                    },
+                    "folders": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "problem": {
+                      "description": "Why the computer could not open the folder.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cut",
+                    "folders",
+                    "problem"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Look in a computer's folder",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks": {
+      "post": {
+        "description": "Back up a folder of a linked computer. The files on the computer are only read.",
+        "operationId": "post_api_owner_clients_id_tasks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM by the computer's own clock, for a daily backup. Left out runs only when asked.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "excludes": {
+                    "default": [],
+                    "description": "Patterns of files to leave out, as restic's --exclude takes them.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "The whole path of the folder on that computer.",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "path",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "task": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "task"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a backup",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks/{task}": {
+      "post": {
+        "description": "Change a backup. What is left out stays as it is.",
+        "operationId": "post_api_owner_clients_id_tasks_task",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM, or empty for one that runs only when asked.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "excludes": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "repo": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a backup",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks/{task}/cancel": {
+      "post": {
+        "description": "Stop a backup that is running, or that waits for its computer. What was sent stays, so the next run goes on from there.",
+        "operationId": "post_api_owner_clients_id_tasks_task_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a backup",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks/{task}/delete": {
+      "post": {
+        "description": "Remove a backup and its history. Its snapshots stay in the repo.",
+        "operationId": "post_api_owner_clients_id_tasks_task_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a backup",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks/{task}/run": {
+      "post": {
+        "description": "Run a backup now, or as soon as its computer is connected.",
+        "operationId": "post_api_owner_clients_id_tasks_task_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Run a backup now",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clients/{id}/tasks/{task}/runs": {
+      "get": {
+        "description": "How a backup went, the newest run first. The last 50 are kept.",
+        "operationId": "get_api_owner_clients_id_tasks_task_runs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "runs": {
+                      "items": {
+                        "properties": {
+                          "bytes_added": {
+                            "description": "What the repo grew by.",
+                            "type": "integer"
+                          },
+                          "bytes_done": {
+                            "type": "integer"
+                          },
+                          "bytes_total": {
+                            "type": "integer"
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "files_changed": {
+                            "type": "integer"
+                          },
+                          "files_done": {
+                            "type": "integer"
+                          },
+                          "files_new": {
+                            "type": "integer"
+                          },
+                          "files_total": {
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "description": "Empty when nothing had changed since the last one.",
+                            "type": "string"
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "bytes_added",
+                          "bytes_done",
+                          "bytes_total",
+                          "ended_at",
+                          "files_changed",
+                          "files_done",
+                          "files_new",
+                          "files_total",
+                          "id",
+                          "problem",
+                          "snapshot",
+                          "started_at",
+                          "state"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "runs"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The runs of a backup",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/control": {
       "post": {
         "operationId": "post_api_owner_control",
@@ -14146,16 +16236,28 @@
                       "description": "The slots with something in them.",
                       "items": {
                         "properties": {
+                          "free_bytes": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
                           "number": {
                             "type": "integer"
                           },
+                          "takes_repos": {
+                            "description": "A new repo can be made on it.",
+                            "type": "boolean"
+                          },
                           "writable": {
-                            "description": "The drive is mounted so that this app could write to it. It never does, but read-only is safer.",
+                            "description": "The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer.",
                             "type": "boolean"
                           }
                         },
                         "required": [
+                          "free_bytes",
                           "number",
+                          "takes_repos",
                           "writable"
                         ],
                         "type": "object"
@@ -16545,6 +18647,192 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/repos/create": {
+      "post": {
+        "description": "Make a new, empty restic repo on a drive in a slot, for linked computers to back up to.",
+        "operationId": "post_api_owner_repos_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "folder": {
+                    "default": "",
+                    "description": "The folder on the drive to put it in, such as backups. Empty for the top of the drive.",
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too.",
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "password": {
+                    "default": "",
+                    "description": "The repo's password. Empty makes one.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "slot": {
+                    "description": "The slot of the drive to make it on. The drive has to be mounted writable.",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "slot"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "password": {
+                      "description": "Without it nobody can ever read the repo again. This is the only time it is shown.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "password"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Make a new repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/accepts-backups": {
+      "post": {
+        "description": "Let linked computers add snapshots to an added repo, or no longer. They can never change or remove what is in it.",
+        "operationId": "post_api_owner_repos_name_accepts_backups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accepts": {
+                    "type": "boolean"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "accepts"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Let computers back up to a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/repos/{name}/delete": {
       "post": {
         "description": "Remove an added repo from this app, with its saved password and its index. Its maps stay, and the repo itself is not touched.",
@@ -18373,6 +20661,10 @@
                     "repos": {
                       "items": {
                         "properties": {
+                          "accepts_backups": {
+                            "description": "Linked computers may add snapshots to it.",
+                            "type": "boolean"
+                          },
                           "added": {
                             "description": "Added on the Repos screen, where it can be changed. The others are listed in config.yaml.",
                             "type": "boolean"
@@ -18491,6 +20783,7 @@
                           }
                         },
                         "required": [
+                          "accepts_backups",
                           "added",
                           "connected",
                           "files",
@@ -20006,6 +22299,9 @@
     },
     {
       "name": "Instances"
+    },
+    {
+      "name": "Linked computers"
     }
   ]
 }

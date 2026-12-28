@@ -154,6 +154,11 @@ server:
   # [live]
   rate_limit_upload_max: 1200
 
+  # The requests of linked computers count against this budget instead, out of
+  # the same window. A backup sends about one for each 16 MB, and computers that
+  # come over SSH share one address. [live]
+  rate_limit_client_max: 6000
+
   # Lets `manage` and other processes reach the database through the running
   # server, over a unix socket in the app directory, or on the tmpfs inside
   # the container (redb allows only one process to open the file). Off means `manage` needs the server stopped.
@@ -332,7 +337,9 @@ transfer:
   # It is exempt from server.body_limit_bytes. 2147483648 is 2 GiB.
   max_bytes: 2147483648            # [live]
 
-# The restic repos this app shows, and how it reads them. It only ever reads.
+# The restic repos this app shows, and how it reads them. The ones listed
+# here are only read. Linked computers can add to those made or added on the
+# Repos screen that accept backups.
 restic:
   # The restic program, used for downloads. A name is looked up on the PATH; the
   # container always uses its own copy, /usr/local/bin/restic. [restart]
@@ -400,9 +407,10 @@ docker:
 
   # Folder on the host with the numbered folders 1 to 10, the slots. A drive
   # mounted in one of them (docker/slots.sh) is there for the running container
-  # at once, and its repos can be added on the Repos screen. Mounted read-only
-  # at /slots. Empty means no slots. It starts with / or ~/. Without Docker the
-  # server looks in the same folder.
+  # at once, and its repos can be added on the Repos screen. Mounted at /slots,
+  # read-only but for drives docker/slots.sh mounted with --writable. Empty
+  # means no slots. It starts with / or ~/. Without Docker the server looks in
+  # the same folder.
   slots_dir: "~/restic-slots"
 
   # The user and group the container runs as, such as "1000:1000". Empty keeps

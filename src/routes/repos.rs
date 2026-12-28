@@ -1,5 +1,5 @@
-//! Repos on the Repos screen: adding the ones on the drives in the slots, and
-//! reconstruction maps. Nothing here writes to a repo.
+//! Repos on the Repos screen: adding the ones on the drives in the slots,
+//! making a new one, and reconstruction maps.
 
 use std::sync::Arc;
 
@@ -10,11 +10,12 @@ use serde_json::json;
 use super::paging::Page;
 use super::restic::library;
 use crate::backup::pipe;
+use crate::encryption;
 use crate::errors::{ Result , conflict , refuse };
 use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
 use crate::models::files::content_disposition;
-use crate::restic::library::{ NewRepo , Repo };
+use crate::restic::library::{ FreshRepo , NewRepo , Repo };
 use crate::restic::map::{ self , Kept };
 use crate::time::Time;
 
@@ -30,9 +31,12 @@ fn scan( c: &Ctx , repo: Arc<Repo> ) {
 #[schema]
 pub struct DriveSlot {
 	pub number: u32,
-	/// The drive is mounted so that this app could write to it. It never does, but read-only is
-	/// safer.
+	/// The drive is mounted so that this app could write to it. It only does for repos that accept
+	/// backups, but read-only is safer.
 	pub writable: bool,
+	/// A new repo can be made on it.
+	pub takes_repos: bool,
+	pub free_bytes: Option<u64>,
 }
 
 #[schema]
@@ -76,7 +80,12 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 		slots: drives
 			.slots
 			.iter()
-			.map( |slot| DriveSlot { number: slot.number , writable: slot.writable } )
+			.map( |slot| DriveSlot {
+				number: slot.number,
+				writable: slot.writable,
+				takes_repos: slot.takes_repos,
+				free_bytes: slot.free_bytes,
+			})
 			.collect(),
 		repos: drives
 			.repos
@@ -135,6 +144,75 @@ fn add_repo( c: &Ctx , input: AddRepoIn ) -> Result<RepoChangedOut> {
 	c.audit( Kind::Admin , "repo added" , json!( { "repo": input.name , "path": input.path } ) );
 	c.app.repos_changed();
 	scan( c , repo );
+	Ok( RepoChangedOut { ok: true } )
+}
+
+#[schema]
+pub struct CreateRepoIn {
+	/// 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too.
+	#[field( max_length = 40 , error = "name must be 1 to 40 letters, digits, - or _, starting with a letter or digit" )]
+	pub name: String,
+	/// The slot of the drive to make it on. The drive has to be mounted writable.
+	#[field( minimum = 1 , maximum = 10 , error = "slot must be 1 to 10" )]
+	pub slot: u32,
+	/// The folder on the drive to put it in, such as backups. Empty for the top of the drive.
+	#[field( max_length = 400 , error = "folder is too long" , default = "" )]
+	pub folder: String,
+	/// The repo's password. Empty makes one.
+	#[field( max_length = 1000 , error = "password must be at most 1000 characters" , default = "" )]
+	pub password: String,
+}
+
+#[schema]
+pub struct CreateRepoOut {
+	/// Without it nobody can ever read the repo again. This is the only time it is shown.
+	pub password: String,
+}
+
+/// Make a new, empty restic repo on a drive in a slot, for linked computers to back up to.
+#[route(
+	"POST /api/owner/repos/create",
+	summary = "Make a new repo",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	status = 201,
+	errors = [ 409 , 503 ],
+)]
+fn create_repo( c: &Ctx , input: CreateRepoIn ) -> Result<CreateRepoOut> {
+	let password =
+		if input.password.is_empty() { encryption::random_token::<24>() } else { input.password.clone() };
+	let fresh =
+		FreshRepo { name: &input.name , slot: input.slot , folder: &input.folder , password: &password };
+	let repo = library( c )?.create( &fresh )?;
+	c.audit( Kind::Admin , "repo made" , json!( { "repo": input.name , "path": repo.entry.path } ) );
+	c.app.repos_changed();
+	scan( c , repo );
+	Ok( CreateRepoOut { password } )
+}
+
+#[schema]
+pub struct AcceptBackupsIn {
+	#[field( path )]
+	pub name: String,
+	pub accepts: bool,
+}
+
+/// Let linked computers add snapshots to an added repo, or no longer. They can never change or
+/// remove what is in it.
+#[route(
+	"POST /api/owner/repos/{name}/accepts-backups",
+	summary = "Let computers back up to a repo",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 , 409 , 503 ],
+)]
+fn accept_backups( c: &Ctx , input: AcceptBackupsIn ) -> Result<RepoChangedOut> {
+	library( c )?.set_accepts_backups( &input.name , input.accepts )?;
+	let what = if input.accepts { "repo accepts backups" } else { "repo no longer accepts backups" };
+	c.audit( Kind::Admin , what , json!( { "repo": input.name } ) );
+	c.app.repos_changed();
 	Ok( RepoChangedOut { ok: true } )
 }
 

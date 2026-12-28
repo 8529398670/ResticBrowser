@@ -245,18 +245,44 @@ find_slots_dir() {
 	SLOTS_DIR="${SLOTS_DIR%/}"
 }
 
+# unmarked_slots names the slots that can be written to from this host without
+# docker/slots.sh --writable having mounted them so. That script leaves a mark
+# with the drive's UUID. A mount below a slot counts too. A - means that it
+# cannot be told. A slot that is a plain folder is not named: the container gets
+# it read-only as part of the slots folder itself.
+unmarked_slots() {
+	local target uuid options number
+	case "$SLOTS_DIR" in *[[:space:]\\]*) echo "-"; return 0 ;; esac
+	if ! command -v findmnt >/dev/null 2>&1; then echo "-"; return 0; fi
+	local real
+	real="$( cd "$SLOTS_DIR" && pwd -P )"
+	findmnt -r -n -o TARGET,OPTIONS | while read -r target options; do
+		case "$target" in "${real}"/*) ;; *) continue ;; esac
+		case ",${options}," in *,ro,*) continue ;; esac
+		number="${target#"${real}"/}"
+		uuid="$( findmnt -n -o UUID --mountpoint "$target" | tail -n 1 )"
+		if [ -f "${real}/.writable-${number}" ] && [ "$( cat "${real}/.writable-${number}" )" = "$uuid" ]; then continue; fi
+		printf '%s ' "${number%%/*}"
+	done
+}
+
 # resolve_slots makes the slots folder, with 1 to 10 in it, and sets
-# SLOTS_MOUNT, the -v argument for it.
+# SLOTS_MOUNT, the argument for it.
 #
 # rslave is what lets a drive that is mounted in a slot later appear in the
 # running container. It takes a Linux host whose mounts are shared, as systemd
 # sets them up. Docker in a VM (Docker Desktop, colima) cannot do it; there the
 # folder is mounted as it is at the start.
+#
+# The slots folder itself is always read-only. Docker would also make every
+# drive that is in a slot at the start read-only, the writable ones included;
+# bind-recursive=writable (Docker 25) leaves each drive as docker/slots.sh
+# mounted it. It is only used while every writable drive has the script's mark.
 resolve_slots() {
 	SLOTS_MOUNT=()
 	find_slots_dir
 	[ -n "$SLOTS_DIR" ] || return 0
-	local number how
+	local number how marked unmarked arguments
 	for number in 1 2 3 4 5 6 7 8 9 10; do
 		if ! mkdir -p "${SLOTS_DIR}/${number}"; then
 			echo "ERROR: cannot make the slots folder ${SLOTS_DIR} (docker.slots_dir)." >&2
@@ -264,11 +290,25 @@ resolve_slots() {
 			exit 1
 		fi
 	done
-	for how in "ro,rslave" "ro"; do
-		if docker run --rm --network none -v "${SLOTS_DIR}:/slots:${how}" --entrypoint sh "$IMAGE_ID" \
+	unmarked="$( unmarked_slots )"
+	marked="$( find "$SLOTS_DIR" -maxdepth 1 -name '.writable-*' | sed 's/.*-//' | sort -n | tr '\n' ' ' )"
+	for how in "each" "ro,rslave" "ro"; do
+		if [ "$how" = "each" ]; then
+			[ -z "$unmarked" ] || continue
+			case "$SLOTS_DIR" in *,*) continue ;; esac
+			arguments=( --mount "type=bind,src=${SLOTS_DIR},dst=/slots,readonly,bind-propagation=rslave,bind-recursive=writable" )
+		else
+			arguments=( -v "${SLOTS_DIR}:/slots:${how}" )
+		fi
+		if docker run --rm --network none "${arguments[@]}" --entrypoint sh "$IMAGE_ID" \
 			-c 'test -d /slots/10' >/dev/null 2>&1; then
-			SLOTS_MOUNT=( -v "${SLOTS_DIR}:/slots:${how}" )
-			echo "  slots   ${SLOTS_DIR} (read-only)"
+			SLOTS_MOUNT=( "${arguments[@]}" )
+			if [ "$how" = "each" ] && [ -n "$marked" ]; then
+				echo "  slots   ${SLOTS_DIR} (read-only, but writable for slot ${marked% })"
+			else
+				echo "  slots   ${SLOTS_DIR} (read-only)"
+			fi
+			[ -n "${unmarked#-}" ] && echo "          Slot ${unmarked% } was not mounted by docker/slots.sh --writable, so every slot is read-only in the container."
 			[ "$how" = "ro" ] && echo "          Docker cannot show new drives to a running container here: run docker/restart.sh after a change."
 			return 0
 		fi

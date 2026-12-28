@@ -15,6 +15,8 @@ use crate::models::{ api_keys , login_tokens , mirrors , sessions , users , view
 pub const REPOS: &str = "repos";
 /// How soon a drive that was put in a slot is noticed.
 const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
+/// How soon a backup is given up whose computer went away.
+const CLIENTS_EVERY: Duration = Duration::from_secs( 5 * 60 );
 const HOURLY: Duration = Duration::from_secs( 60 * 60 );
 /// A change in one account reaches its mirror within about a minute (AUTH-75).
 const MIRRORS_EVERY: Duration = Duration::from_secs( 30 );
@@ -53,6 +55,7 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 	if app.restic.has_slots() {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
 	}
+	defs.push( def( "clients" , CLIENTS_EVERY , blocking( app , crate::clients::end_silent_runs ) ) );
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
 	defs.push( def( "files" , HOURLY , blocking( app , sweep_files ) ) );
 	let mut sender = def( "webhooks" , WEBHOOKS_EVERY , awaiting( app , send_webhooks ) );

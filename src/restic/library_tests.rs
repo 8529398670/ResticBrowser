@@ -128,3 +128,42 @@ fn a_repo_of_the_config_is_changed_there_only() {
 	assert_eq!( library.make_due_maps( 24 , 7 , &|| {} ).unwrap() , "nothing new" );
 	assert_eq!( library.make_due_maps( 0 , 7 , &|| {} ).unwrap() , "off" );
 }
+
+fn fresh<'a>( name: &'a str , slot: u32 , folder: &'a str ) -> FreshRepo<'a> {
+	FreshRepo { name , slot , folder , password: "made here" }
+}
+
+#[test]
+#[ignore = "needs restic"]
+fn a_new_repo_is_made_on_a_drive_and_accepts_backups() {
+	let place = Place::new();
+	fs::create_dir_all( place.slot( "2/Other" ) ).unwrap();
+	fs::write( place.slot( "2/file" ) , "" ).unwrap();
+	let library = place.library();
+
+	assert_eq!( status( library.create( &fresh( "Desk" , 3 , "" ) ) ) , 503 );
+	for folder in [ "../1" , ".hidden" , "a/b/c/d" , "file" ] {
+		assert_eq!( status( library.create( &fresh( "Desk" , 2 , folder ) ) ) , 400 , "{folder}" );
+	}
+	assert_eq!( status( library.create( &fresh( "Other" , 2 , "" ) ) ) , 409 );
+	assert_eq!( status( library.create( &fresh( "a/b" , 2 , "" ) ) ) , 400 );
+	#[cfg( unix )]
+	{
+		std::os::unix::fs::symlink( place.folder.path() , place.slot( "2/link" ) ).unwrap();
+		assert_eq!( status( library.create( &fresh( "Desk" , 2 , "link" ) ) ) , 400 );
+	}
+
+	let desk = library.create( &fresh( "Desk" , 2 , "backups/computers" ) ).unwrap();
+	assert_eq!( desk.folder_to_add_to().unwrap() , place.slot( "2/backups/computers/Desk" ) );
+	assert_eq!( status( library.create( &fresh( "desk" , 2 , "" ) ) ) , 409 );
+	assert!( library.refresh( &desk , &|| {} ).unwrap().is_some() );
+	library.set_accepts_backups( "Desk" , false ).unwrap();
+	assert_eq!( status( desk.folder_to_add_to() ) , 409 );
+	library.set_accepts_backups( "Desk" , true ).unwrap();
+	drop( ( desk , library ) );
+
+	// After a restart it is as it was.
+	let library = place.library();
+	assert!( library.get( "Desk" ).unwrap().accepts_backups() );
+	assert!( slots::look( &place.folder.path().join( "slots" ) ).slots[ 0 ].takes_repos );
+}

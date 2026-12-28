@@ -17,6 +17,9 @@ pub fn check( c: &Ctx , route: &Route ) -> Result<()> {
 	{
 		features::require( c , feature )?;
 	}
+	if op.access == Access::Client {
+		return c.identify_client();
+	}
 	let actor = c.actor.borrow();
 	who( op , actor.as_ref() , c.in_control() )?;
 	drop( actor );

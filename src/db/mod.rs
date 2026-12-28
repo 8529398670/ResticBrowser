@@ -69,6 +69,11 @@ pub const INSTANCES: Bucket = Bucket( "instances" );
 
 /// The restic repos added on the Repos screen. Only `control.db` uses it.
 pub const RESTIC_REPOS: Bucket = Bucket( "restic_repos" );
+/// The linked computers. Only `control.db` uses these.
+pub const CLIENTS: Bucket = Bucket( "clients" );
+pub const CLIENT_INSTALLS: Bucket = Bucket( "client_installs" );
+pub const CLIENT_TASKS: Bucket = Bucket( "client_tasks" );
+pub const CLIENT_RUNS: Bucket = Bucket( "client_runs" );
 /// The view options each account chose.
 pub const VIEW_SETTINGS: Bucket = Bucket( "view_settings" );
 // What a repo's own index holds (src/index/). Only those files use them.
@@ -100,6 +105,10 @@ pub const BUCKETS: &[ Bucket ] = &[
 	INSTANCES,
 	VIEW_SETTINGS,
 	RESTIC_REPOS,
+	CLIENTS,
+	CLIENT_INSTALLS,
+	CLIENT_TASKS,
+	CLIENT_RUNS,
 	RESTIC_FACTS,
 	RESTIC_SNAPSHOTS,
 	RESTIC_FOLDERS,

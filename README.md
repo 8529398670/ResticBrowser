@@ -1,6 +1,6 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. It only reads: it never makes, changes, prunes or unlocks a backup.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It only reads a repo until its owner lets it accept backups, and then it only adds: it never changes, prunes or deletes one.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
@@ -8,6 +8,7 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 - **Compare**: what differs between two snapshots, also of two repos.
 - **Duplicates**: files that are in the latest snapshots more than once.
 - **Repos**: how each repo's scan went, and every snapshot. The owner adds repos here.
+- **Clients**: other computers that back their folders up here, when asked or every day.
 - **Reconstruction maps**: a small daily copy of everything in a repo but the file contents, to repair it with.
 
 ## Start it
@@ -36,7 +37,7 @@ docker/slots.sh unmount 1
 
 `docker/slots.sh list` shows what is in each slot. A repo that moves to another slot is found again by itself, within half a minute. While its drive is away it can still be browsed, but nothing can be downloaded.
 
-The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are always mounted read-only. New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
+The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are mounted read-only, unless you add `--writable` (see below). New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
 
 Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.
 
@@ -67,6 +68,32 @@ Removing a repo on the Repos screen deletes its saved password and index. Its ma
 3. Start it again.
 
 In Docker, every repo and password file is mounted read-only. If only the owner of the repo files may read them, set `docker.user` to that owner, such as `"1000:1000"`. The container does not start while a drive listed here is missing.
+
+## Back up other computers
+
+A small program on each computer runs restic there. It cuts and encrypts the files on that computer and sends only what the repo does not have yet. Source files are only read.
+
+1. New repos need a drive that can be written to. A folder of a drive that is mounted already works too:
+
+   ```bash
+   docker/slots.sh mount 2 /mnt/storage/restic --writable --keep
+   ```
+
+   The user in `docker.user` must be allowed to write to it. ext4 is a safer choice than exFAT, which handles a cable pulled out in the middle of a write poorly.
+
+2. On the **Clients** screen, choose **Add a computer** and paste the command in a terminal on that computer: a Mac, Linux or Windows. It works once, for 15 minutes, needs no administrator, and starts the program whenever you sign in.
+
+3. Choose **New backup** on that computer's card. Pick a folder, and every day or only when asked. A backup that was missed, because the computer slept or its drive was away, runs as soon as it can.
+
+By default each computer gets a repo of its own. Its password is shown once: save it. Backups can also go to a shared repo, which stores what its computers have in common once, but every computer that uses it can read all of it. A repo that exists already can be shared too: turn on **Accept backups** for it on the Repos screen, if its drive is writable.
+
+**Connection.** Computers connect to the server over HTTPS and nothing connects to them. With **Connection** you can pick a host from the computer's own `~/.ssh/config` instead. It then goes through SSH, and back to HTTPS whenever that does not work.
+
+**On the computer**, the program is in `~/Library/Application Support/restic-client` (Mac), `~/.local/share/restic-client` (Linux) or `%LOCALAPPDATA%\restic-client` (Windows). `restic-client status`, `run`, `ssh` and `uninstall` are there for the terminal. macOS asks for permission the first time it reads a removable drive or a folder such as Documents.
+
+**What it cannot do.** A computer can only add to the repos its backups use. It cannot delete or replace anything in them, and **Unlink** ends its access at once. It does get the repo's password for each run, so it could read a copy of the repo it had some other way. Nothing here removes old snapshots, so repos only grow.
+
+Without Docker, `scripts/build_client.sh` builds the program that the server hands out.
 
 ## Reconstruction maps
 

@@ -31,6 +31,7 @@ const Repos = {
 		Compare.init();
 		Duplicates.init();
 		ReposScreen.init();
+		if ( this.isOwner ) await Clients.init();
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
 	},
 

@@ -71,6 +71,7 @@
 					<a class="nav-link" href="/browse" data-nav="browse"><i class="bi bi-folder2-open" aria-hidden="true"></i><span data-i18n="nav.browse"></span></a>
 					<a class="nav-link" href="/compare" data-nav="compare"><i class="bi bi-file-diff" aria-hidden="true"></i><span data-i18n="nav.compare"></span></a>
 					<a class="nav-link" href="/duplicates" data-nav="duplicates"><i class="bi bi-files" aria-hidden="true"></i><span data-i18n="nav.duplicates"></span></a>
+					<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
 					<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
 					<!-- Account, first: its second line names who is signed in (App.labelAccount). -->
 					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
@@ -835,6 +836,7 @@
 							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
 								<h3 class="card-title mb-0" data-i18n="backups.repos_heading"></h3>
 								<div class="d-flex flex-wrap gap-2">
+									<button id="repos-create" type="button" class="btn btn-sm btn-outline-secondary" data-write hidden><i class="bi bi-database-add" aria-hidden="true"></i> <span data-i18n="backups.create_repo"></span></button>
 									<button id="repos-add" type="button" class="btn btn-sm btn-primary" data-write hidden><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="backups.add_repo"></span></button>
 									<button id="repos-refresh" type="button" class="btn btn-sm btn-outline-secondary" data-write hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> <span data-i18n="backups.refresh"></span></button>
 								</div>
@@ -878,6 +880,31 @@
 							</div>
 						</div>
 					</section>
+				</section>
+
+				<!-- Clients: the linked computers and their backups (clients.js). -->
+				<section class="view view-wide" data-view="clients" data-path="/clients" id="clients-panel" hidden>
+					<section class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+								<h3 class="card-title mb-0" data-i18n="clients.heading"></h3>
+								<button id="clients-add" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="clients.add"></span></button>
+							</div>
+							<p class="text-body-secondary mt-2 mb-0" data-i18n="clients.description"></p>
+							<div id="clients-install" class="alert alert-info mt-3 mb-0" hidden>
+								<label for="clients-system" class="form-label fw-semibold" data-i18n="clients.install_heading"></label>
+								<select id="clients-system" class="form-select form-select-sm w-auto mb-2">
+									<option value="unix" data-i18n="clients.system_unix"></option>
+									<option value="windows" data-i18n="clients.system_windows"></option>
+								</select>
+								<code id="clients-command" class="d-block text-break mb-2" data-no-track></code>
+								<p id="clients-expires" class="small mb-2"></p>
+								<button id="clients-copy" type="button" class="btn btn-sm btn-primary" data-i18n="ui.copy"></button>
+								<button type="button" class="btn btn-sm btn-outline-secondary" data-box-close="clients-add" data-i18n="clients.close"></button>
+							</div>
+						</div>
+					</section>
+					<div id="clients-list"></div>
 				</section>
 
 				<section class="view view-wide" data-view="files" data-path="/files" id="files-panel" hidden>
@@ -1614,6 +1641,77 @@
 		</div>
 	</div>
 
+	<!-- A new or changed backup of a linked computer (clients.js). -->
+	<div id="backup-modal" class="modal fade" tabindex="-1" aria-labelledby="backup-title" aria-hidden="true" data-bs-backdrop="static">
+		<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+			<form id="backup-form" class="modal-content" autocomplete="off">
+				<div class="modal-header"><h2 id="backup-title" class="modal-title fs-5"></h2></div>
+				<div class="modal-body vstack gap-3">
+					<div id="backup-where">
+						<label for="backup-path" class="form-label" data-i18n="clients.folder"></label>
+						<div class="input-group">
+							<button id="backup-up" type="button" class="btn btn-outline-secondary" data-i18n-attr="aria-label:clients.up,title:clients.up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+							<input id="backup-path" class="form-control" type="text" maxlength="4000" spellcheck="false" autocapitalize="off" aria-describedby="backup-folder-problem" />
+						</div>
+						<div id="backup-drives" class="d-flex flex-wrap gap-2 my-2"></div>
+						<div id="backup-folders" class="list-group folder-picker"></div>
+						<div id="backup-folder-problem" class="form-text" role="status"></div>
+					</div>
+					<div>
+						<label for="backup-name" class="form-label" data-i18n="clients.backup_name"></label>
+						<input id="backup-name" class="form-control" type="text" maxlength="60" />
+					</div>
+					<div id="backup-into">
+						<label for="backup-repo" class="form-label" data-i18n="clients.repo"></label>
+						<select id="backup-repo" class="form-select" aria-describedby="backup-repo-help"></select>
+						<div id="backup-repo-help" class="form-text"></div>
+					</div>
+					<div id="backup-drive-field">
+						<label for="backup-slot" class="form-label" data-i18n="clients.slot"></label>
+						<select id="backup-slot" class="form-select"></select>
+					</div>
+					<div>
+						<div class="form-check">
+							<input id="backup-daily" class="form-check-input" type="checkbox" />
+							<label for="backup-daily" class="form-check-label" data-i18n="clients.daily"></label>
+						</div>
+						<div id="backup-time-field" class="mt-2">
+							<label for="backup-time" class="form-label" data-i18n="clients.time"></label>
+							<input id="backup-time" class="form-control w-auto" type="time" />
+						</div>
+					</div>
+					<div>
+						<label for="backup-excludes" class="form-label" data-i18n="clients.excludes"></label>
+						<textarea id="backup-excludes" class="form-control" rows="2" spellcheck="false" aria-describedby="backup-excludes-help"></textarea>
+						<div id="backup-excludes-help" class="form-text" data-i18n="clients.excludes_help"></div>
+					</div>
+					<div id="backup-problem" class="alert alert-danger mb-0" role="alert" hidden></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-i18n="ui.cancel"></button>
+					<button id="backup-save" type="submit" class="btn btn-primary" data-i18n="ui.save"></button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<!-- The password of a repo that was just made, shown once (restic_repos.js). -->
+	<div id="repo-password-modal" class="modal fade" tabindex="-1" aria-labelledby="repo-password-title" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="modal-header"><h2 id="repo-password-title" class="modal-title fs-5"></h2></div>
+				<div class="modal-body">
+					<p data-i18n="backups.new_password_help"></p>
+					<div class="d-flex align-items-center gap-2">
+						<code id="repo-password-value" class="text-break" data-no-track></code>
+						<button id="repo-password-copy" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="ui.copy"></button>
+					</div>
+				</div>
+				<div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal" data-i18n="backups.new_password_saved"></button></div>
+			</div>
+		</div>
+	</div>
+
 	<!--
 	  Plain scripts in dependency order. No bundler, no modules that need a
 	  build step: each file adds one global and the browser runs them as-is.
@@ -1662,6 +1760,7 @@
 	<script src="/js/restic_compare.js"></script>
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
+	<script src="/js/clients.js"></script>
 	<script src="/js/app.js"></script>
 </body>
 </html>

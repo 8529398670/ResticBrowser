@@ -902,3 +902,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 [data-viewing] [data-sign-in] {
 	display: none !important;
 }
+
+/* The folders of a linked computer, in the dialog of a new backup. */
+.folder-picker { max-height: 14rem; overflow-y: auto; }

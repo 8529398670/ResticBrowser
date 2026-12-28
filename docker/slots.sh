@@ -3,14 +3,15 @@
 # while it runs. The owner then adds the repos on them on the Repos screen.
 #
 #   docker/slots.sh list
-#   docker/slots.sh mount <1-10> <device or folder> [--keep]
+#   docker/slots.sh mount <1-10> <device or folder> [--keep] [--writable]
 #   docker/slots.sh unmount <1-10>
 #
-# A slot is a folder in docker.slots_dir. Everything is mounted read-only: a
-# read-only container mount does not make a drive that is mounted later
-# read-only, so it has to be done here. --keep adds a line to /etc/fstab, by the
-# drive's UUID, so it comes back to its slot after a restart or when it is
-# plugged in again. unmount takes that line out.
+# A slot is a folder in docker.slots_dir. Everything is mounted read-only,
+# unless --writable is given: then new repos can be made on it, for linked
+# computers to back up to. A read-only container mount does not make a drive that
+# is mounted later read-only, so it has to be done here. --keep adds a line to
+# /etc/fstab, by the drive's UUID, so it comes back to its slot after a restart
+# or when it is plugged in again. unmount takes that line out.
 #
 # Mounting needs root: the script runs sudo for those commands alone.
 set -euo pipefail
@@ -79,12 +80,12 @@ owner_options() {
 	printf 'uid=%s,gid=%s,umask=0077' "${user%%:*}" "${user##*:}"
 }
 
-mount_drive() { # mount_drive <folder> <device> <keep>
-	local folder="$1" device="$2" keep="$3" kind uuid options unit
+mount_drive() { # mount_drive <folder> <device> <keep> <ro or rw>
+	local folder="$1" device="$2" keep="$3" mode="$4" kind uuid options unit
 	kind="$( sudo blkid -o value -s TYPE "$device" || true )"
 	uuid="$( sudo blkid -o value -s UUID "$device" || true )"
 	[ -n "$kind" ] || fail "there is no file system on ${device}. Name its partition, such as ${device}1 (lsblk -f lists them)."
-	options="ro,nosuid,nodev,noexec"
+	options="${mode},nosuid,nodev,noexec"
 	case "$kind" in
 		exfat|vfat|ntfs|ntfs3) options="${options},$( owner_options )" ;;
 	esac
@@ -108,16 +109,33 @@ mount_drive() { # mount_drive <folder> <device> <keep>
 # The read-only flag of a bind mount is set after it is made, and a change to a
 # mount does not reach the container. So it is made and set to read-only aside,
 # and what goes in the slot is a copy that is read-only from the start.
-mount_folder() { # mount_folder <folder> <source>
-	local folder="$1" source="$2" aside is_done=true
+mount_folder() { # mount_folder <folder> <source> <ro or rw>
+	local folder="$1" source="$2" mode="$3" aside is_done=true
 	aside="$( mktemp -d )"
 	sudo mount --bind "$source" "$aside"
 	sudo mount --make-private "$aside" \
-		&& sudo mount -o remount,bind,ro,nosuid,nodev,noexec "$aside" \
+		&& sudo mount -o remount,bind,${mode},nosuid,nodev,noexec "$aside" \
 		&& sudo mount --bind "$aside" "$folder" || is_done=false
 	sudo umount "$aside"
 	rmdir "$aside"
 	[ "$is_done" = "true" ] || fail "${source} was not mounted (above)."
+}
+
+# A folder that is always there, in its slot after every start. Only for
+# --writable: read-only is set after such a mount is made, and for a moment the
+# container could write.
+keep_folder() { # keep_folder <folder> <source>
+	case "$1$2" in *[[:space:]\\]*) fail "--keep needs folders without spaces." ;; esac
+	backup_fstab
+	printf '%s %s none bind,rw,nosuid,nodev,noexec,nofail,x-systemd.requires-mounts-for=%s 0 0\n' "$2" "$1" "$2" \
+		| sudo tee -a "$FSTAB" >/dev/null
+	sudo systemctl daemon-reload
+}
+
+# The container's user has to be able to make a folder there.
+check_writable() { # check_writable <folder>
+	local user="${docker_user:-10001:10001}"
+	sudo setpriv --reuid "${user%%:*}" --regid "${user##*:}" --clear-groups test -w "$1"
 }
 
 # Takes a slot's line out of fstab.
@@ -141,21 +159,44 @@ case "$COMMAND" in
 		list
 		;;
 	mount)
-		KEEP=false
-		if [ $# -eq 4 ] && [ "$4" = "--keep" ]; then KEEP=true; elif [ $# -ne 3 ]; then usage; fi
-		FOLDER="$( slot_folder "$2" )"
+		[ $# -ge 3 ] || usage
+		SLOT="$2" SOURCE="$3" KEEP=false MODE=ro
+		shift 3
+		for OPTION in "$@"; do
+			case "$OPTION" in
+				--keep)     KEEP=true ;;
+				--writable) MODE=rw ;;
+				*) usage ;;
+			esac
+		done
+		FOLDER="$( slot_folder "$SLOT" )"
+		MARK="${SLOTS_DIR}/.writable-${SLOT}"
 		[ -d "$FOLDER" ] || fail "${FOLDER} is missing. docker/run.sh makes it."
-		if mountpoint -q "$FOLDER"; then fail "slot $2 is taken. See docker/slots.sh list."; fi
-		if is_kept "$FOLDER"; then fail "slot $2 is kept for a drive that is not connected. Free it with docker/slots.sh unmount $2."; fi
-		if [ -b "$3" ]; then
-			mount_drive "$FOLDER" "$3" "$KEEP"
-		elif [ -d "$3" ]; then
-			[ "$KEEP" = "false" ] || fail "--keep is for a drive: name its device (lsblk -f lists them), not a folder."
-			mount_folder "$FOLDER" "$3"
+		if mountpoint -q "$FOLDER"; then fail "slot ${SLOT} is taken. See docker/slots.sh list."; fi
+		if is_kept "$FOLDER"; then fail "slot ${SLOT} is kept for a drive that is not connected. Free it with docker/slots.sh unmount ${SLOT}."; fi
+		rm -f "$MARK"
+		if [ -b "$SOURCE" ]; then
+			mount_drive "$FOLDER" "$SOURCE" "$KEEP" "$MODE"
+		elif [ -d "$SOURCE" ]; then
+			SOURCE="$( cd "$SOURCE" && pwd -P )"
+			[ "$KEEP" = "false" ] || [ "$MODE" = "rw" ] || fail "--keep is for a drive: name its device (lsblk -f lists them), not a folder."
+			mount_folder "$FOLDER" "$SOURCE" "$MODE"
+			[ "$KEEP" = "false" ] || keep_folder "$FOLDER" "$SOURCE"
 		else
-			fail "$3 is neither a drive nor a folder."
+			fail "${SOURCE} is neither a drive nor a folder."
 		fi
-		echo "Slot $2 has $3, read-only. Add the repos on it on the Repos screen."
+		if [ "$MODE" = "ro" ]; then
+			echo "Slot ${SLOT} has ${SOURCE}, read-only. Add the repos on it on the Repos screen."
+			exit 0
+		fi
+		if ! check_writable "$FOLDER"; then
+			sudo umount "$FOLDER"
+			forget "$FOLDER"
+			fail "the container's user (${docker_user:-10001:10001}) may not write to ${SOURCE}. Give it a folder of its own there, and mount that."
+		fi
+		# The drive's UUID: the mark is for this drive, not for any in the slot.
+		findmnt -n -o UUID --mountpoint "$FOLDER" | tail -n 1 > "$MARK"
+		echo "Slot ${SLOT} has ${SOURCE}, writable. Make a repo on it on the Repos screen, or with a new backup on the Clients screen."
 		;;
 	unmount)
 		[ $# -eq 2 ] || usage
@@ -166,6 +207,7 @@ case "$COMMAND" in
 			fail "slot $2 is empty."
 		fi
 		forget "$FOLDER"
+		rm -f "${SLOTS_DIR}/.writable-$2"
 		echo "Slot $2 is empty."
 		;;
 	*) usage ;;

@@ -71,6 +71,7 @@ pub fn problems( config: &Config ) -> Vec<String> {
 		( "server.rate_limit_window_seconds" , server.rate_limit_window_seconds ),
 		( "server.rate_limit_signin_max" , server.rate_limit_signin_max ),
 		( "server.rate_limit_upload_max" , server.rate_limit_upload_max ),
+		( "server.rate_limit_client_max" , server.rate_limit_client_max ),
 	] {
 		if value <= 0 {
 			bad( path , "must be positive" );

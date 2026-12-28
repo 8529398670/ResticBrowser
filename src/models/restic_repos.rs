@@ -25,6 +25,8 @@ pub struct SavedRepo {
 	pub missing_files: String,
 	/// Sealed.
 	pub password: String,
+	/// Linked computers may add snapshots to it.
+	pub accepts_backups: bool,
 	pub created_at: Option<Time>,
 }
 
@@ -55,6 +57,14 @@ pub fn set_password( tx: &Tx , name: &str , password: &str ) -> Result<()> {
 	let sealed = tx.key( PURPOSE ).seal_text( password );
 	let changed = tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
 		repo.password = sealed;
+		Ok( () )
+	})?;
+	changed.map( |_| () ).ok_or_else( || not_found( "no such repo" ).into() )
+}
+
+pub fn set_accepts_backups( tx: &Tx , name: &str , accepts: bool ) -> Result<()> {
+	let changed = tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
+		repo.accepts_backups = accepts;
 		Ok( () )
 	})?;
 	changed.map( |_| () ).ok_or_else( || not_found( "no such repo" ).into() )

@@ -7,6 +7,9 @@ const ReposScreen = {
 		Dom.onPress( button , () => this.onRefresh() );
 		Dom.show( Dom.get( "repos-add" ) , Repos.isOwner );
 		Dom.onPress( Dom.get( "repos-add" ) , () => this.onAdd() );
+		Dom.show( Dom.get( "repos-create" ) , Repos.isOwner );
+		Dom.onPress( Dom.get( "repos-create" ) , () => this.onCreate() );
+		Dom.onPress( Dom.get( "repo-password-copy" ) , () => Dom.copy( Dom.get( "repo-password-value" ) ) );
 		this.render();
 		window.addEventListener( "repos" , ( event ) => {
 			this.render();
@@ -62,6 +65,72 @@ const ReposScreen = {
 		if ( added ) Dom.toast( Repos.fill( "repo_added" , { name: added } ) , "ok" );
 	},
 
+	// The drives a new repo can be made on, as options of a select.
+	async places() {
+		const drives = await Repos.get( "/api/owner/drives" );
+		return drives.slots.filter( ( slot ) => slot.takes_repos ).map( ( slot ) => ( {
+			value: String( slot.number ),
+			label: Repos.fill( "slot_option" , { slot: slot.number , size: Dom.size( slot.free_bytes || 0 ) } ),
+		} ) );
+	},
+
+	async onCreate() {
+		let places;
+		try { places = await this.places(); } catch ( error ) { return App.showError( error.message ); }
+		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_writable" ) );
+		const made = await Dom.form( {
+			title: I18n.get( "backups.create_repo" ),
+			fields: [
+				{ name: "name" , label: I18n.get( "backups.table_name" ) , required: true , maxLength: 40 , help: I18n.get( "backups.create_name_help" ) },
+				{ name: "slot" , label: I18n.get( "backups.create_slot" ) , type: "select" , options: places },
+			],
+			save: ( values ) => this.create( values.name , values.slot ),
+		});
+		if ( !made ) return;
+		if ( made.problem ) App.showError( made.problem );
+		await this.showPassword( made );
+	},
+
+	// The password is made here, so it is known even if the answer never comes.
+	// Only a plain refusal means there is no repo; after anything else there may
+	// be one, and what went wrong is answered with the password.
+	async create( name , slot ) {
+		const random = crypto.getRandomValues( new Uint8Array( 24 ) );
+		const password = btoa( String.fromCharCode( ...random ) ).replace( /\+/g , "-" ).replace( /\//g , "_" );
+		const made = { name: name , password: password , problem: "" };
+		try {
+			await Api.post( "/api/owner/repos/create" , { name: name , slot: Number( slot ) , password: password } );
+		} catch ( error ) {
+			if ( error.status >= 400 && error.status < 500 ) throw error;
+			made.problem = error.message;
+		}
+		return made;
+	},
+
+	// Resolves once it was said to be saved. The page forgets it then.
+	showPassword( made ) {
+		const element = Dom.get( "repo-password-modal" );
+		const value = Dom.get( "repo-password-value" );
+		Dom.text( Dom.get( "repo-password-title" ) , Repos.fill( "new_password" , { name: made.name } ) );
+		Dom.text( value , made.password );
+		return new Promise( ( resolve ) => {
+			element.addEventListener( "hidden.bs.modal" , () => {
+				Dom.text( value , "" );
+				resolve();
+			} , { once: true } );
+			bootstrap.Modal.getOrCreateInstance( element ).show();
+		});
+	},
+
+	async onAccepts( repo ) {
+		const accepts = !repo.accepts_backups;
+		try {
+			await Api.post( "/api/owner/repos/" + encodeURIComponent( repo.name ) + "/accepts-backups" , { accepts: accepts } );
+			await Repos.refresh();
+			Dom.toast( Repos.fill( accepts ? "accepts_on_done" : "accepts_off_done" , { name: repo.name } ) , "ok" );
+		} catch ( error ) { App.showError( error.message ); }
+	},
+
 	async onPassword( repo ) {
 		const saved = await Dom.form( {
 			title: Repos.fill( "password_heading" , { name: repo.name } ),
@@ -108,6 +177,7 @@ const ReposScreen = {
 				attrs: { href: "/api/maps/download" + Api.query( { id: repo.map.id } ) , download: "" } } ) );
 		}
 		if ( Repos.isOwner && repo.added ) {
+			buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
 			buttons.push( button( "password_button" , () => this.onPassword( repo ) ) , button( "remove_button" , () => this.onRemove( repo ) , "danger" ) );
 		}
 		// The table is wide as it is, so only the first button shows.
@@ -124,7 +194,7 @@ const ReposScreen = {
 	render() {
 		const rows = Repos.list.map( ( repo ) => Dom.el( "tr" , { attrs: { "data-key": "repo-" + repo.name } , children: [
 			Dom.el( "td" , { class: "fw-semibold" , text: repo.name } ),
-			Dom.el( "td" , { children: [ this.status( repo ) ].concat( repo.writable ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.drive_writable" ) } ) ] : [] , repo.problem && !repo.scanning ? [ Dom.el( "div" , { class: "small text-break mt-1" , text: repo.problem } ) ] : [] ) } ),
+			Dom.el( "td" , { children: [ this.status( repo ) ].concat( repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.accepts" ) } ) ] : [] , repo.writable && !repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.drive_writable" ) } ) ] : [] , repo.problem && !repo.scanning ? [ Dom.el( "div" , { class: "small text-break mt-1" , text: repo.problem } ) ] : [] ) } ),
 			Dom.el( "td" , { text: repo.snapshots.toLocaleString() } ),
 			Dom.el( "td" , { text: repo.files.toLocaleString() } ),
 			Dom.el( "td" , { children: [ Dom.when( repo.latest_snapshot , I18n.get( "backups.no_snapshots" ) ) ] } ),

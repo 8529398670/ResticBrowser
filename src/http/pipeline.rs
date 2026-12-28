@@ -83,6 +83,7 @@ fn rate_limit( app: &App , request: &Request ) -> Result<() , Refusal> {
 		Budget::General => server.rate_limit_max,
 		Budget::SignIn => server.rate_limit_signin_max,
 		Budget::Upload => server.rate_limit_upload_max,
+		Budget::Client => server.rate_limit_client_max,
 	};
 	let window = Duration::from_secs( server.rate_limit_window_seconds.max( 0 ) as u64 );
 	let key = budget_key( request.ip );

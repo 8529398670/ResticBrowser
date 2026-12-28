@@ -41,6 +41,7 @@ pub struct Repo {
 	pub index: Option<Arc<Index>>,
 	spot: Spot,
 	password: Mutex<Password>,
+	accepts_backups: AtomicBool,
 	problem: Mutex<Option<String>>,
 	map_problem: Mutex<Option<String>>,
 	/// Held for the length of a scan.
@@ -75,6 +76,22 @@ impl Repo {
 		IN_CONTAINER
 			&& self.is_added()
 			&& self.folder().is_some_and( |folder| disk::is_read_only( &folder ) == Some( false ) )
+	}
+
+	/// The owner lets linked computers add snapshots to it.
+	pub fn accepts_backups( &self ) -> bool {
+		self.accepts_backups.load( Ordering::Relaxed )
+	}
+
+	/// The folder to add files in, while the repo accepts them.
+	pub fn folder_to_add_to( &self ) -> Result<PathBuf> {
+		if !self.accepts_backups() {
+			return Err( conflict( format!( "{} does not accept backups" , self.entry.name ) ).into() );
+		}
+		let folder =
+			self.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+		writable( &folder )?;
+		Ok( folder )
 	}
 
 	/// Added on the Repos screen, not listed in config.yaml.
@@ -128,6 +145,16 @@ pub struct NewRepo<'a> {
 	pub password: &'a str,
 	pub view: &'a str,
 	pub missing_files: &'a str,
+}
+
+/// What the owner says of a repo to make.
+pub struct FreshRepo<'a> {
+	pub name: &'a str,
+	pub slot: u32,
+	/// The folder on the drive to make the repo's own folder in. Empty for the
+	/// top of the drive.
+	pub folder: &'a str,
+	pub password: &'a str,
 }
 
 pub struct Library {
@@ -224,6 +251,7 @@ impl Library {
 			index,
 			spot,
 			password: Mutex::new( password ),
+			accepts_backups: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
 			turn: Mutex::default(),
@@ -245,7 +273,9 @@ impl Library {
 			view: saved.view,
 			missing_files: saved.missing_files,
 		};
-		self.repo( entry , spot , Password::Text( password ) )
+		let repo = self.repo( entry , spot , Password::Text( password ) );
+		repo.accepts_backups.store( saved.accepts_backups , Ordering::Relaxed );
+		repo
 	}
 
 	pub fn repos( &self ) -> Arc<Vec<Arc<Repo>>> {
@@ -319,18 +349,73 @@ impl Library {
 	/// Adds a repo that is on a drive in a slot, once its password has opened
 	/// it.
 	pub fn add( &self , new: &NewRepo ) -> Result<Arc<Repo>> {
-		if !settings::valid_name( new.name ) {
-			return Err( invalid_field(
-				"name",
-				"name must be 1 to 40 letters, digits, - or _, starting with a letter or digit",
-			)
-			.into() );
-		}
+		check_name( new.name )?;
 		check_password( new.password )?;
 		let _turn = lock( &self.changing );
+		self.add_in_turn( new , false )
+	}
+
+	/// Makes a new, empty repo on a drive in a slot, for linked computers to
+	/// back up to.
+	pub fn create( &self , fresh: &FreshRepo ) -> Result<Arc<Repo>> {
+		check_name( fresh.name )?;
+		check_password( fresh.password )?;
+		let below = folder_below( fresh.folder )?;
+		let _turn = lock( &self.changing );
+		if is_taken( &self.repos() , fresh.name ) {
+			return Err( name_taken() );
+		}
+		let root = self.slots.as_ref().ok_or_else( || conflict( "docker.slots_dir is not set" ) )?;
+		let slot = slots::look( root ).slots.into_iter().find( |slot| slot.number == fresh.slot );
+		let slot = slot.ok_or_else( || refuse( 503 , "there is no drive in this slot" ) )?.number.to_string();
+		let mut path = vec![ slot.as_str() ];
+		path.extend( below.iter().copied() );
+		// Down one folder at a time, so no link leads off the drive.
+		let mut folder = root.clone();
+		for part in &path {
+			folder.push( part );
+			match std::fs::symlink_metadata( &folder ) {
+				Ok( facts ) if facts.is_dir() => {}
+				Ok( _ ) => return Err( invalid_field( "folder" , "folder has to be a folder on the drive" ).into() ),
+				Err( err ) if err.kind() == std::io::ErrorKind::NotFound => break,
+				Err( err ) => return Err( err.into() ),
+			}
+		}
+		writable( &root.join( &slot ) )?;
+		path.push( fresh.name );
+		let ( path , folder ) = ( path.join( "/" ) , path.iter().fold( root.clone() , |folder , part| folder.join( part ) ) );
+		if folder.symlink_metadata().is_ok() {
+			return Err( conflict( format!( "there is a folder {path} already" ) ).field( "name" ).into() );
+		}
+		self.runner.init( &folder , fresh.password )?;
+		let new = NewRepo {
+			name: fresh.name,
+			path: &path,
+			password: fresh.password,
+			view: "merged",
+			missing_files: "grey",
+		};
+		self.add_in_turn( &new , true )
+	}
+
+	/// Lets linked computers add to a repo, or no longer.
+	pub fn set_accepts_backups( &self , name: &str , accepts: bool ) -> Result<()> {
+		let _turn = lock( &self.changing );
+		let repo = self.get_added( name )?;
+		if accepts {
+			let folder =
+				repo.folder().ok_or_else( || refuse( 503 , "the drive with this repo is not connected" ) )?;
+			writable( &folder )?;
+		}
+		self.store.write( |tx| restic_repos::set_accepts_backups( tx , name , accepts ) )?;
+		repo.accepts_backups.store( accepts , Ordering::Relaxed );
+		Ok( () )
+	}
+
+	fn add_in_turn( &self , new: &NewRepo , accepts_backups: bool ) -> Result<Arc<Repo>> {
 		let repos = self.repos();
 		if is_taken( &repos , new.name ) {
-			return Err( conflict( "there is a repo with this name already" ).field( "name" ).into() );
+			return Err( name_taken() );
 		}
 		// Only a path that was found is ever opened.
 		let found = self.drives().repos.into_iter().find( |found| found.path == new.path );
@@ -348,6 +433,7 @@ impl Library {
 			view: new.view.to_string(),
 			missing_files: new.missing_files.to_string(),
 			password: String::new(),
+			accepts_backups,
 			created_at: Some( Time::now() ),
 		};
 		self.store.write( |tx| restic_repos::save( tx , saved.clone() , new.password ) )?;
@@ -514,6 +600,37 @@ fn summed( notes: Vec<String> , problems: Vec<String> ) -> Result<String> {
 /// A name is a file on disk, and some disks do not tell case apart.
 fn is_taken( repos: &[ Arc<Repo> ] , name: &str ) -> bool {
 	repos.iter().any( |repo| repo.entry.name.eq_ignore_ascii_case( name ) )
+}
+
+fn name_taken() -> anyhow::Error {
+	conflict( "there is a repo with this name already" ).field( "name" ).into()
+}
+
+fn check_name( name: &str ) -> Result<()> {
+	if settings::valid_name( name ) {
+		return Ok( () );
+	}
+	let message = "name must be 1 to 40 letters, digits, - or _, starting with a letter or digit";
+	Err( invalid_field( "name" , message ).into() )
+}
+
+/// The parts of a folder on a drive. Only as deep as a repo is looked for.
+fn folder_below( text: &str ) -> Result<Vec<&str>> {
+	let parts: Vec<&str> = text.split( '/' ).map( str::trim ).filter( |part| !part.is_empty() ).collect();
+	let is_sound = |part: &&str| {
+		part.len() <= 100 && !part.starts_with( [ '.' , '$' ] ) && !part.contains( |c: char| c.is_control() || "\\:*?\"<>|".contains( c ) )
+	};
+	if parts.len() >= slots::DEPTH || !parts.iter().all( is_sound ) {
+		return Err( invalid_field( "folder" , "folder has to be a plain folder at most 3 deep" ).into() );
+	}
+	Ok( parts )
+}
+
+fn writable( folder: &Path ) -> Result<()> {
+	if disk::is_read_only( folder ) == Some( true ) || !slots::may_write( folder ) {
+		return Err( conflict( "this drive is mounted read-only: docker/slots.sh mounts it with --writable" ).into() );
+	}
+	Ok( () )
 }
 
 /// restic reads one line, so a password with a break in it could not work.

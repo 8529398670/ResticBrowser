@@ -19,6 +19,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Webhooks](#webhooks)
 - [Monitoring](#monitoring)
 - [Instances](#instances)
+- [Linked computers](#linked-computers)
 - [Schemas](#schemas)
 
 ## Calling the API
@@ -27,6 +28,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 |---|---|
 | Browser session | A browser session. Its POSTs carry csrf_token in the body. The cookie's name is server.cookie_name, with the __Host- prefix while server.secure_cookies is on. |
 | API key | An API key, as Authorization: Bearer <id>.<secret>. |
+| Linked computer | The token a linked computer got when it was installed. It is good for its own backups and nothing else. |
 
 ## Errors
 
@@ -55,8 +57,21 @@ An error reply is a JSON object whose `error` says what went wrong.
 | GET | [`/api/maps`](#get-apimaps) | The reconstruction maps | browser session or API key, admins |
 | POST | [`/api/maps`](#post-apimaps) | Make a reconstruction map | browser session or API key, admins |
 | GET | [`/api/maps/download`](#get-apimapsdownload) | Download a reconstruction map | browser session or API key, admins |
+| GET | [`/api/owner/clients`](#get-apiownerclients) | The linked computers | browser session only, the owner |
+| POST | [`/api/owner/clients/install`](#post-apiownerclientsinstall) | Link a new computer | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}`](#post-apiownerclientsid) | Change a linked computer | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/delete`](#post-apiownerclientsiddelete) | Unlink a computer | browser session only, the owner |
+| GET | [`/api/owner/clients/{id}/folders`](#get-apiownerclientsidfolders) | Look in a computer's folder | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks`](#post-apiownerclientsidtasks) | Add a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}`](#post-apiownerclientsidtaskstask) | Change a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/cancel`](#post-apiownerclientsidtaskstaskcancel) | Stop a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/delete`](#post-apiownerclientsidtaskstaskdelete) | Remove a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
+| GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
 | POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
 | GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
@@ -288,6 +303,374 @@ A reconstruction map as a tar. Unpacked, it is a folder restic can list the file
 
 Text, as `application/x-tar`.
 
+### GET /api/owner/clients
+
+The linked computers
+
+The linked computers, and what each backs up.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clients` | array of object | yes |  |  |
+| `clients[].drives` | array of object | yes |  |  |
+| `clients[].drives[].free_bytes` | integer | yes |  |  |
+| `clients[].drives[].name` | string | yes |  |  |
+| `clients[].drives[].path` | string | yes |  |  |
+| `clients[].drives[].total_bytes` | integer | yes |  |  |
+| `clients[].home` | string | yes |  |  |
+| `clients[].hostname` | string | yes |  |  |
+| `clients[].id` | string | yes |  |  |
+| `clients[].last_seen` | string (date-time) or null | yes |  |  |
+| `clients[].name` | string | yes |  |  |
+| `clients[].online` | boolean | yes |  |  |
+| `clients[].ssh_host` | string | yes |  | The chosen host of its ssh config. Empty for HTTPS. |
+| `clients[].ssh_hosts` | array of string | yes |  |  |
+| `clients[].ssh_problem` | string | yes |  | Why the chosen host does not work. |
+| `clients[].system` | string | yes |  |  |
+| `clients[].tasks` | array of object | yes |  |  |
+| `clients[].tasks[].at` | string or null | yes |  | HH:MM by the computer's own clock. Null runs only when asked. |
+| `clients[].tasks[].drive_name` | string | yes |  |  |
+| `clients[].tasks[].excludes` | array of string | yes |  |  |
+| `clients[].tasks[].id` | string | yes |  |  |
+| `clients[].tasks[].last_run` | object or null | yes |  |  |
+| `clients[].tasks[].last_run.bytes_added` | integer | yes |  | What the repo grew by. |
+| `clients[].tasks[].last_run.bytes_done` | integer | yes |  |  |
+| `clients[].tasks[].last_run.bytes_total` | integer | yes |  |  |
+| `clients[].tasks[].last_run.ended_at` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].last_run.files_changed` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_done` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_new` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_total` | integer | yes |  |  |
+| `clients[].tasks[].last_run.id` | string | yes |  |  |
+| `clients[].tasks[].last_run.problem` | string | yes |  |  |
+| `clients[].tasks[].last_run.snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
+| `clients[].tasks[].last_run.started_at` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].last_run.state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
+| `clients[].tasks[].last_success` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].missing` | boolean | yes |  | It is due, and its drive or folder is not there. |
+| `clients[].tasks[].name` | string | yes |  |  |
+| `clients[].tasks[].next` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].path` | string | yes |  |  |
+| `clients[].tasks[].paused` | boolean | yes |  |  |
+| `clients[].tasks[].repo` | string | yes |  |  |
+| `clients[].tasks[].wanted` | boolean | yes |  | A run was asked for and has not started yet. |
+| `clients[].via` | string | yes |  | ssh or https. |
+| `systems` | array of string | yes |  | The systems this server has a client for. |
+
+### POST /api/owner/clients/install
+
+Link a new computer
+
+Make the token of an install command. It links one computer, within 15 minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | no | at most 60 characters; default `` | What to call the computer. Empty takes the name it has itself. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `expires_at` | string (date-time) | yes |  |  |
+| `token` | string | yes |  | For the install command. It works once. |
+
+### POST /api/owner/clients/{id}
+
+Change a linked computer
+
+Rename a computer, or choose how it reaches this server.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | no | 1 to 60 characters | Left out stays as it is. |
+| `ssh_host` | string | no | at most 255 characters | A host of its ssh config to reach this server through, or empty for HTTPS. Left out stays as it is. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/delete
+
+Unlink a computer
+
+Unlink a computer. It can no longer reach this server. What it backed up stays.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/clients/{id}/folders
+
+Look in a computer's folder
+
+The folders in a folder of a linked computer, asked of it now.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `path` | query | string | no | at most 4000 characters |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  | There are more than these. |
+| `folders` | array of string | yes |  |  |
+| `problem` | string | yes |  | Why the computer could not open the folder. |
+
+### POST /api/owner/clients/{id}/tasks
+
+Add a backup
+
+Back up a folder of a linked computer. The files on the computer are only read.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM by the computer's own clock, for a daily backup. Left out runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
+| `name` | string | yes | 1 to 60 characters |  |
+| `path` | string | yes | 1 to 4000 characters | The whole path of the folder on that computer. |
+| `repo` | string | yes |  | A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `task` | string | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}
+
+Change a backup
+
+Change a backup. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM, or empty for one that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no |  |  |
+| `name` | string | no | 1 to 60 characters |  |
+| `paused` | boolean | no |  |  |
+| `repo` | string | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/cancel
+
+Stop a backup
+
+Stop a backup that is running, or that waits for its computer. What was sent stays, so the next run goes on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/delete
+
+Remove a backup
+
+Remove a backup and its history. Its snapshots stay in the repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/run
+
+Run a backup now
+
+Run a backup now, or as soon as its computer is connected.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/clients/{id}/tasks/{task}/runs
+
+The runs of a backup
+
+How a backup went, the newest run first. The last 50 are kept.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `runs` | array of object | yes |  |  |
+| `runs[].bytes_added` | integer | yes |  | What the repo grew by. |
+| `runs[].bytes_done` | integer | yes |  |  |
+| `runs[].bytes_total` | integer | yes |  |  |
+| `runs[].ended_at` | string (date-time) or null | yes |  |  |
+| `runs[].files_changed` | integer | yes |  |  |
+| `runs[].files_done` | integer | yes |  |  |
+| `runs[].files_new` | integer | yes |  |  |
+| `runs[].files_total` | integer | yes |  |  |
+| `runs[].id` | string | yes |  |  |
+| `runs[].problem` | string | yes |  |  |
+| `runs[].snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
+| `runs[].started_at` | string (date-time) or null | yes |  |  |
+| `runs[].state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
+
 ### GET /api/owner/drives
 
 Drives and the repos on them
@@ -310,8 +693,10 @@ The drives in the slots, and the restic repos found on them.
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
 | `slots` | array of object | yes |  | The slots with something in them. |
+| `slots[].free_bytes` | integer or null | yes |  |  |
 | `slots[].number` | integer | yes |  |  |
-| `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It never does, but read-only is safer. |
+| `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
+| `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
 
 ### POST /api/owner/repos
 
@@ -336,6 +721,63 @@ Add a restic repo that is on a drive in a slot, and start reading it.
 | `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | The view shown until someone picks another. |
 
 **Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/create
+
+Make a new repo
+
+Make a new, empty restic repo on a drive in a slot, for linked computers to back up to.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | no | at most 400 characters; default `` | The folder on the drive to put it in, such as backups. Empty for the top of the drive. |
+| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too. |
+| `password` | string | no | at most 1000 characters; default `` | The repo's password. Empty makes one. |
+| `slot` | integer | yes | 1 to 10 | The slot of the drive to make it on. The drive has to be mounted writable. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `password` | string | yes |  | Without it nobody can ever read the repo again. This is the only time it is shown. |
+
+### POST /api/owner/repos/{name}/accepts-backups
+
+Let computers back up to a repo
+
+Let linked computers add snapshots to an added repo, or no longer. They can never change or remove what is in it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `accepts` | boolean | yes |  |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
@@ -465,6 +907,7 @@ The restic repos, what is known of each, and how its scan is doing.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `repos` | array of object | yes |  |  |
+| `repos[].accepts_backups` | boolean | yes |  | Linked computers may add snapshots to it. |
 | `repos[].added` | boolean | yes |  | Added on the Repos screen, where it can be changed. The others are listed in config.yaml. |
 | `repos[].connected` | boolean | yes |  | The drive with the repo is there now. What was read before still shows when it is not, but nothing can be downloaded. |
 | `repos[].files` | integer | yes |  | Different file paths, in all snapshots together. |
@@ -5447,6 +5890,334 @@ The disk, and each instance's share
 | `instances` | array of object | yes |  |  |
 | `instances[].bytes` | integer | yes |  | Everything in the instance's folder: database, files and log. |
 | `instances[].iid` | string | yes |  |  |
+
+## Linked computers
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/client/install.ps1`](#get-apiclientinstallps1) | The install script for Windows | anyone |
+| GET | [`/api/client/install.sh`](#get-apiclientinstallsh) | The install script for macOS and Linux | anyone |
+| POST | [`/api/client/leave`](#post-apiclientleave) | Unlink this computer | a linked computer |
+| POST | [`/api/client/looks/{look}`](#post-apiclientlookslook) | Answer what is in a folder | a linked computer |
+| POST | [`/api/client/poll`](#post-apiclientpoll) | Ask for work | a linked computer |
+| GET | [`/api/client/programs/{system}`](#get-apiclientprogramssystem) | Download the client | anyone |
+| POST | [`/api/client/register`](#post-apiclientregister) | Link a computer | anyone |
+| POST | [`/api/client/runs`](#post-apiclientruns) | Start a backup | a linked computer |
+| GET | [`/api/client/runs/{run}/files/{kind}`](#get-apiclientrunsrunfileskind) | List files of a repo | a linked computer |
+| GET | [`/api/client/runs/{run}/files/{kind}/{name}`](#get-apiclientrunsrunfileskindname) | Read a file of a repo | a linked computer |
+| POST | [`/api/client/runs/{run}/files/{kind}/{name}`](#post-apiclientrunsrunfileskindname) | Add a file to a repo | a linked computer |
+| POST | [`/api/client/runs/{run}/locks/{name}/delete`](#post-apiclientrunsrunlocksnamedelete) | Remove a run's own lock | a linked computer |
+| POST | [`/api/client/runs/{run}/progress`](#post-apiclientrunsrunprogress) | Say how a backup is going | a linked computer |
+| POST | [`/api/client/ssh`](#post-apiclientssh) | Choose how to reach the server | a linked computer |
+| POST | [`/api/client/tasks/{task}/run`](#post-apiclienttaskstaskrun) | Ask for a backup now | a linked computer |
+
+### GET /api/client/install.ps1
+
+The install script for Windows
+
+The script for PowerShell on Windows. It holds nothing secret.
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 429, 503 |
+
+**Reply 200**: Success
+
+Text, as `text/plain`.
+
+### GET /api/client/install.sh
+
+The install script for macOS and Linux
+
+The script for the terminal of a Mac or a Linux computer. It holds nothing secret.
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 429, 503 |
+
+**Reply 200**: Success
+
+Text, as `text/plain`.
+
+### POST /api/client/leave
+
+Unlink this computer
+
+Unlink this computer, as its uninstall does. Its backups stay.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/client/looks/{look}
+
+Answer what is in a folder
+
+Answer what is in a folder someone is looking at to pick one.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `look` | path | string | yes |  |  |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/client/poll
+
+Ask for work
+
+Say how this computer is, and get what it should do. The reply waits up to 25 seconds for something new.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/client/programs/{system}
+
+Download the client
+
+The program for a computer. It takes the token of an install command, which stays good, or of a linked computer, in X-Restic-Client.
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 401, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `system` | path | string | yes |  | The computer's system: macos-arm64, macos-intel, windows, linux or linux-arm64. |
+| `what` | query | string | no | one of `client`, `restic`; default `client` | client is this app's own program, restic the official restic, compressed with gzip. |
+
+**Reply 200**: Success
+
+Raw bytes, as `application/octet-stream`.
+
+### POST /api/client/register
+
+Link a computer
+
+Use up the token of an install command, sent in X-Restic-Client, and get this computer's own.
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### POST /api/client/runs
+
+Start a backup
+
+Start a backup, and get what restic needs for it: the repo's password among it, which the client keeps in memory only.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 404, 409, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/client/runs/{run}/files/{kind}
+
+List files of a repo
+
+The names and sizes of the files of one kind in the repo of a run.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `run` | path | string | yes |  |  |
+| `kind` | path | string | yes |  | keys, snapshots, index, data or locks. |
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/client/runs/{run}/files/{kind}/{name}
+
+Read a file of a repo
+
+A file of the repo of a run, or a part of one. HEAD answers its size in X-File-Size.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `run` | path | string | yes |  |  |
+| `kind` | path | string | yes |  |  |
+| `name` | path | string | yes |  | The file's hash, or config. |
+| `offset` | query | integer | no | default `0` |  |
+| `length` | query | integer | no |  | Default the rest of the file. |
+
+**Reply 200**: Success
+
+Raw bytes, as `application/octet-stream`.
+
+### POST /api/client/runs/{run}/files/{kind}/{name}
+
+Add a file to a repo
+
+Add a file to the repo of a run. The body is the raw bytes. A file that is there already is never replaced.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 404, 409, 410, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `run` | path | string | yes |  |  |
+| `kind` | path | string | yes |  | snapshots, index, data or locks. |
+| `name` | path | string | yes |  | The SHA-256 of the body. |
+
+**Request body**
+
+Raw bytes, as `application/octet-stream`.
+
+**Reply 200**: Success
+
+### POST /api/client/runs/{run}/locks/{name}/delete
+
+Remove a run's own lock
+
+Remove a lock this run made. Nothing else in a repo can be removed.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `run` | path | string | yes |  |  |
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/client/runs/{run}/progress
+
+Say how a backup is going
+
+Say how a backup is going, or how it ended.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `run` | path | string | yes |  |  |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/client/ssh
+
+Choose how to reach the server
+
+Reach this server through a host of the computer's own ssh config, or over HTTPS with an empty one.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/client/tasks/{task}/run
+
+Ask for a backup now
+
+Run one of this computer's own backups now.
+
+|  |  |
+|---|---|
+| Who may call | a linked computer |
+| Errors | 400, 401, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
 
 ## Schemas
 

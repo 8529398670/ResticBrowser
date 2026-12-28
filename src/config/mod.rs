@@ -248,6 +248,7 @@ settings! {
 		rate_limit_window_seconds: i64,
 		rate_limit_signin_max: i64,
 		rate_limit_upload_max: i64,
+		rate_limit_client_max: i64,
 		control_socket: bool,
 		mcp: bool,
 		maintenance: String,

@@ -7,6 +7,8 @@ mod admin;
 mod api_keys;
 mod appearance;
 mod changes;
+mod client;
+mod clients;
 mod files;
 mod instances;
 mod invite_links;

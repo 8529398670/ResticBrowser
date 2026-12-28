@@ -64,6 +64,8 @@ pub enum Access {
 	Signed,
 	SessionOnly,
 	KeyOnly,
+	/// A linked computer, by its own token. Nobody else, not even the owner.
+	Client,
 }
 
 /// The role a route adds to its access (HTTP-4).
@@ -183,7 +185,7 @@ impl Op {
 	/// Whether a browser session has to send its CSRF token (HTTP-8).
 	pub fn checks_csrf( &self ) -> bool {
 		!self.reads()
-			&& self.access != Access::Public
+			&& !matches!( self.access , Access::Public | Access::Client )
 			&& !self.no_csrf
 			&& self.raw_body.is_none()
 	}
@@ -222,7 +224,7 @@ impl Op {
 			( Some( Role::Admin ) , _ ) | ( _ , Access::SessionOnly | Access::KeyOnly ) => {
 				statuses.extend( [ 401 , 403 ] );
 			}
-			( _ , Access::Signed ) => statuses.extend( [ 401 ] ),
+			( _ , Access::Signed | Access::Client ) => statuses.extend( [ 401 ] ),
 			// A sign-in form's request has to come from this site (AUTH-46).
 			( _ , Access::Public ) if self.method == "POST" => statuses.extend( [ 403 ] ),
 			( _ , Access::Public ) => {}
@@ -310,6 +312,13 @@ pub fn api_json( routes: &[ &RouteDoc ] ) -> ( Value , Vec<String> ) {
 					"type": "http",
 					"scheme": "bearer",
 					"description": "An API key, as Authorization: Bearer <id>.<secret>.",
+				},
+				"clientToken": {
+					"type": "apiKey",
+					"in": "header",
+					"name": "X-Restic-Client",
+					"description": "The token a linked computer got when it was installed. It is \
+                        good for its own backups and nothing else.",
 				},
 			},
 			"responses": responses,
@@ -430,6 +439,7 @@ fn outline( op: &Op , path: &str , summary: &str ) -> Value {
 		Access::Signed => json!( [ session , key ] ),
 		Access::SessionOnly => json!( [ session ] ),
 		Access::KeyOnly => json!( [ key ] ),
+		Access::Client => json!( [ { "clientToken": [] } ] ),
 	};
 	let mut operation = json!( {
 		"summary": summary,

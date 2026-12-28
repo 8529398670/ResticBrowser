@@ -5,6 +5,7 @@ mod assets;
 mod backup;
 mod banner;
 mod brand;
+mod clients;
 mod config;
 #[cfg( test )]
 mod contract_tests;

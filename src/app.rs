@@ -8,6 +8,7 @@ use axum::http::{ HeaderMap , header };
 
 use crate::assets::Assets;
 use crate::brand::BrandCache;
+use crate::clients::Hub;
 use crate::config::{ Config , Layout , Live , layout , layout::Address };
 use crate::encryption::Key;
 use crate::http::limits::Limiter;
@@ -41,6 +42,8 @@ pub struct App {
 	pub logs: InstanceLogs,
 	pub metrics: Metrics,
 	pub restic: Library,
+	/// The linked computers.
+	pub clients: Hub,
 	warned_about_proxy: AtomicBool,
 }
 
@@ -67,6 +70,7 @@ impl App {
 		);
 		App {
 			restic,
+			clients: Hub::default(),
 			live: parts.live,
 			layout: parts.layout,
 			key: parts.key,
@@ -229,9 +233,15 @@ impl App {
 		self.changes.publish_everywhere( crate::restic::library::TOPIC );
 	}
 
+	/// Tells the open pages that a linked computer or a backup of one changed.
+	pub fn clients_changed( &self ) {
+		self.changes.publish_everywhere( crate::clients::TOPIC );
+	}
+
 	/// Ends every open stream, so none holds the server up (LIVE-5).
 	pub fn close_streams( &self ) {
 		self.restic.stop();
+		self.clients.close();
 		self.changes.close();
 		if let Some( reload ) = &self.reload {
 			reload.close();
@@ -252,5 +262,8 @@ impl App {
 fn is_logged( method: &str , path: &str , static_assets: bool ) -> bool {
 	![ "/api/logs/events" , "/api/health" , "/api/ready" , "/metrics" , "/api/live" ].contains( &path )
 		&& !path.starts_with( "/api/owner/logs" )
+		// One backup is thousands of these, and every client always polls.
+		&& path != "/api/client/poll"
+		&& !path.starts_with( "/api/client/runs/" )
 		&& ( static_assets || !crate::http::limits::is_static_asset( method , path ) )
 }

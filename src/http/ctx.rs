@@ -14,6 +14,7 @@ use crate::config::Config;
 use crate::db::Store;
 use crate::errors::{ Error , Result , invalid };
 use crate::instances::{ Overrides , Scope };
+use crate::models::clients::{ self , Client };
 use crate::security::{ self , Actor , Caller , guards };
 
 /// The request's body.
@@ -37,6 +38,8 @@ pub struct Ctx {
 	pub ip: IpAddr,
 	pub headers: HeaderMap,
 	pub actor: RefCell<Option<Actor>>,
+	/// The linked computer behind the request, once a guard has asked.
+	client: RefCell<Option<Client>>,
 	/// The session's credential without its scope, or empty.
 	pub credential: String,
 	/// The credential names an instance that is being restored.
@@ -74,6 +77,7 @@ impl Ctx {
 			ip: request.ip,
 			headers: request.headers,
 			actor: RefCell::new( caller.actor ),
+			client: RefCell::default(),
 			credential: caller.credential,
 			offline: caller.offline,
 			scope: RefCell::new( caller.scope.map( Arc::new ) ),
@@ -91,6 +95,20 @@ impl Ctx {
 	/// The account behind the request. A route that is not PUBLIC has one.
 	pub fn actor( &self ) -> Result<Ref<'_ , Actor>> {
 		Ref::filter_map( self.actor.borrow() , Option::as_ref )
+			.map_err( |_| guards::not_authenticated().into() )
+	}
+
+	/// Finds the linked computer whose token came with the request.
+	pub fn identify_client( &self ) -> Result<()> {
+		let token = self.header( wire::TOKEN_HEADER ).unwrap_or_default();
+		let client = self.app.instances.control().store.read( |tx| clients::authenticate( tx , token ) )?;
+		*self.client.borrow_mut() = Some( client );
+		Ok( () )
+	}
+
+	/// The linked computer. Only a route whose access is CLIENT has one.
+	pub fn client( &self ) -> Result<Ref<'_ , Client>> {
+		Ref::filter_map( self.client.borrow() , Option::as_ref )
 			.map_err( |_| guards::not_authenticated().into() )
 	}
 

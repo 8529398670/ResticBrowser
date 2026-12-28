@@ -214,6 +214,12 @@ impl Layout {
 		self.app_dir.join( "uploads" )
 	}
 
+	/// The programs linked computers download, as docker/Dockerfile or
+	/// scripts/build_client.sh put them there.
+	pub fn clients_dir( &self ) -> PathBuf {
+		if IN_CONTAINER { "/app/clients".into() } else { self.project_dir.join( "dist/clients" ) }
+	}
+
 	pub fn logs_dir( &self ) -> PathBuf {
 		self.app_dir.join( "logs" )
 	}

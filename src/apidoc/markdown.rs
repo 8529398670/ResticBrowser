@@ -86,6 +86,7 @@ pub fn api_md( spec: &Value , manifest: Option<&Value> ) -> String {
 		vec![
 			vec![ "Browser session".to_string() , way( "sessionCookie" ) ],
 			vec![ "API key".to_string() , way( "apiKey" ) ],
+			vec![ "Linked computer".to_string() , way( "clientToken" ) ],
 		],
 	);
 	out.push_str(
@@ -514,6 +515,9 @@ fn who( operation: &Map<String , Value> ) -> String {
 	for scheme in list( get( operation , "security" ) ) {
 		for name in object( scheme ).keys() {
 			any = true;
+			if name == "clientToken" {
+				return "a linked computer".to_string();
+			}
 			session |= name == "sessionCookie";
 			key |= name == "apiKey";
 		}

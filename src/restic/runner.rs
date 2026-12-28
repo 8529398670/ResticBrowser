@@ -1,4 +1,5 @@
-//! Runs `restic dump` for downloads and previews.
+//! Runs `restic dump` for downloads and previews, and `restic init` for a new
+//! repo.
 
 use std::io::{ self , Read , Write };
 use std::path::{ Path , PathBuf };
@@ -113,6 +114,30 @@ impl Runner {
 			String::from_utf8_lossy( &text ).trim().to_string()
 		});
 		Ok( Dump { child , output , complaint: Some( complaint ) , ended: false , _seat: seat } )
+	}
+
+	/// Makes a new, empty repo in a folder that is not there yet.
+	pub fn init( &self , folder: &Path , password: &str ) -> Result<()> {
+		let mut command = Command::new( &self.binary );
+		command.env_clear().args( [ "--quiet" , "--no-cache" , "--repo" ] ).arg( folder ).arg( "init" );
+		if let Some( path ) = std::env::var_os( "PATH" ) {
+			command.env( "PATH" , path );
+		}
+		let mut child = command
+			.stdin( Stdio::piped() )
+			.stdout( Stdio::null() )
+			.stderr( Stdio::piped() )
+			.spawn()
+			.with_context( || format!( "starting {}: is restic installed?" , self.binary ) )?;
+		if let Some( mut input ) = child.stdin.take() {
+			let _ = writeln!( input , "{password}" );
+		}
+		let done = child.wait_with_output()?;
+		if !done.status.success() {
+			let complaint = String::from_utf8_lossy( &done.stderr ).trim().to_string();
+			anyhow::bail!( "restic init failed ({}): {complaint}" , done.status );
+		}
+		Ok( () )
 	}
 
 	fn sit( &self ) -> Result<Seat> {

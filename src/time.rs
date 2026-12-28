@@ -18,7 +18,6 @@ impl Time {
 		Time( Timestamp::now() )
 	}
 
-	#[cfg( test )]
 	pub fn from_unix( seconds: i64 ) -> Time {
 		Time( Timestamp::from_second( seconds ).unwrap_or( Timestamp::UNIX_EPOCH ) )
 	}

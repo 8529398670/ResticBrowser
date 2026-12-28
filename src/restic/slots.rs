@@ -12,7 +12,7 @@ use crate::{ disk , encryption };
 pub const CONTAINER_SLOTS: &str = "/slots";
 pub const COUNT: u32 = 10;
 /// How far below a slot a repo is looked for.
-const DEPTH: usize = 4;
+pub const DEPTH: usize = 4;
 /// How many folders one search opens. Folders near the top come first.
 const MOST_FOLDERS: usize = 5000;
 /// A repo's config file is a few hundred bytes.
@@ -34,6 +34,10 @@ pub struct Slot {
 	pub number: u32,
 	/// The drive could be written to from here.
 	pub writable: bool,
+	/// A repo can be made on it. Unlike `writable` it is also right outside the
+	/// container.
+	pub takes_repos: bool,
+	pub free_bytes: Option<u64>,
 }
 
 #[derive( Debug , Clone , Default , PartialEq )]
@@ -78,6 +82,18 @@ pub fn fingerprint( folder: &Path ) -> Option<String> {
 	Some( encryption::sha256_hex( &fs::read( &file ).ok()? ) )
 }
 
+/// Whether docker/slots.sh mounted the drive a folder is on to be written to.
+/// Outside the container a drive is the user's own.
+pub fn may_write( folder: &Path ) -> bool {
+	if !IN_CONTAINER {
+		return true;
+	}
+	let number = folder.strip_prefix( CONTAINER_SLOTS ).ok().and_then( |below| below.components().next() );
+	number.is_some_and( |number| {
+		Path::new( CONTAINER_SLOTS ).join( format!( ".writable-{}" , number.as_os_str().display() ) ).is_file()
+	})
+}
+
 fn is_real_folder( path: &Path ) -> bool {
 	fs::symlink_metadata( path ).is_ok_and( |facts| facts.is_dir() )
 }
@@ -99,7 +115,12 @@ pub fn look( root: &Path ) -> Drives {
 		}
 		// Outside the container the drive is the user's own, writable as ever.
 		let writable = IN_CONTAINER && disk::is_read_only( &folder ) == Some( false );
-		found.slots.push( Slot { number , writable } );
+		found.slots.push( Slot {
+			number,
+			writable,
+			takes_repos: disk::is_read_only( &folder ) != Some( true ) && may_write( &folder ),
+			free_bytes: disk::space( &folder ).map( |space| space.free_bytes ),
+		});
 		waiting.push_back( ( number , 0 , folder , number.to_string() ) );
 	}
 	let mut opened = 0;

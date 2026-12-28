@@ -19,7 +19,8 @@ use proc_macro::TokenStream;
 /// route takes: leave it out for a route that takes nothing. A function that
 /// answers `Result<Response>` writes its own reply.
 ///
-/// `access` is `SIGNED` (the default), `PUBLIC`, `SESSION_ONLY` or `KEY_ONLY`;
+/// `access` is `SIGNED` (the default), `PUBLIC`, `SESSION_ONLY`, `KEY_ONLY` or
+/// `CLIENT`;
 /// `role` is `ADMIN`, `INSTANCE_ADMIN` or `OWNER`. The other arguments are the
 /// fields of `apidoc::Op`.
 #[proc_macro_attribute]

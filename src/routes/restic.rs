@@ -137,6 +137,8 @@ pub struct RepoRow {
 	pub map: Option<MapRow>,
 	/// Its drive is mounted so that this app could write to it.
 	pub writable: bool,
+	/// Linked computers may add snapshots to it.
+	pub accepts_backups: bool,
 }
 
 #[schema]
@@ -174,6 +176,7 @@ fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 			map_problem: repo.map_problem(),
 			map: library.newest_map( repo ).map( MapRow::from ),
 			writable: repo.is_writable(),
+			accepts_backups: repo.accepts_backups(),
 		});
 	}
 	Ok( ListReposOut { repos } )

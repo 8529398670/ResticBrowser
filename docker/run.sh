@@ -342,8 +342,8 @@ What the flags above are doing:
                      started with, even via a setuid binary.
   (non-root)         Runs as ${APP_UID}:${APP_GID}, never root (docker.user).
   repos              Every restic repo and password file is mounted read-only,
-                     and so are the slots. docker/slots.sh puts a drive in one
-                     while the container runs.
+                     and so are the slots, but for a drive that was put in one
+                     with docker/slots.sh --writable.
   --pids-limit/--memory/--cpus  Blast radius limits (docker.pids_limit,
                      docker.memory, docker.cpus). Raise them deliberately for
                      real load rather than finding out under traffic.
