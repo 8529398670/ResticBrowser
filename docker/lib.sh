@@ -266,6 +266,34 @@ unmarked_slots() {
 	done
 }
 
+# note_source writes down where the folder in a slot is on this host, for the
+# app to show: a container cannot see it. A slot with a whole drive needs none.
+note_source() { # note_source <number>
+	local folder="${SLOTS_DIR}/$1" note="${SLOTS_DIR}/.source-$1" device top at root found=""
+	command -v findmnt >/dev/null 2>&1 || return 0
+	device="$( findmnt -n -o MAJ:MIN --mountpoint "$folder" 2>/dev/null | tail -n 1 | tr -d ' ' )" || true
+	top="$( findmnt -n -o FSROOT --mountpoint "$folder" 2>/dev/null | tail -n 1 )" || true
+	if [ -n "$device" ] && [ "$top" != "/" ]; then
+		# Where the drive itself is mounted.
+		while read -r at root; do
+			if [ "$root" = "/" ]; then found="${at%/}${top}"; break; fi
+		done < <( findmnt -r -n -o TARGET,FSROOT,MAJ:MIN | awk -v device="$device" '$3 == device { print $1 , $2 }' )
+	fi
+	if [ -n "$found" ]; then
+		printf '%b\n' "$found" > "$note" 2>/dev/null || true
+	else
+		rm -f "$note" 2>/dev/null || true
+	fi
+}
+
+# resolve_drive_names sets NAMES_MOUNT: the names and models of the drives, as
+# udev knows them. Anyone on this host may read them.
+resolve_drive_names() {
+	NAMES_MOUNT=()
+	[ -d /run/udev/data ] && NAMES_MOUNT=( -v "/run/udev/data:/run/udev/data:ro" )
+	return 0
+}
+
 # resolve_slots makes the slots folder, with 1 to 10 in it, and sets
 # SLOTS_MOUNT, the argument for it.
 #
@@ -289,6 +317,7 @@ resolve_slots() {
 			echo "       Nothing was started or replaced." >&2
 			exit 1
 		fi
+		note_source "$number"
 	done
 	unmarked="$( unmarked_slots )"
 	marked="$( find "$SLOTS_DIR" -maxdepth 1 -name '.writable-*' | sed 's/.*-//' | sort -n | tr '\n' ' ' )"

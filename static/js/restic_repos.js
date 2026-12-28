@@ -10,13 +10,18 @@ const ReposScreen = {
 		Dom.show( Dom.get( "repos-create" ) , Repos.isOwner );
 		Dom.onPress( Dom.get( "repos-create" ) , () => this.onCreate() );
 		Dom.onPress( Dom.get( "repo-password-copy" ) , () => Dom.copy( Dom.get( "repo-password-value" ) ) );
+		Dom.show( Dom.get( "repos-location" ) , Repos.isAdmin );
 		this.render();
 		window.addEventListener( "repos" , ( event ) => {
 			this.render();
 			if ( event.detail.changed ) this.renderSnapshots();
+			// Looking in the slots takes a moment, so not at every step of a scan.
+			if ( Nav.current() === "repos" && !Repos.list.some( ( repo ) => repo.scanning ) ) this.loadDrives();
 		});
 		window.addEventListener( "nav" , ( event ) => {
-			if ( event.detail.screen === "repos" ) this.renderSnapshots();
+			if ( event.detail.screen !== "repos" ) return;
+			this.renderSnapshots();
+			this.loadDrives();
 		});
 	},
 
@@ -45,7 +50,12 @@ const ReposScreen = {
 			App.showError( I18n.get( "backups." + why ) );
 			return;
 		}
-		const place = ( repo ) => Repos.fill( "repo_place" , { slot: repo.slot , path: repo.path.split( "/" ).slice( 1 ).join( "/" ) || "/" } );
+		const place = ( repo ) => {
+			const slot = drives.slots.find( ( one ) => one.number === repo.slot );
+			const drive = slot ? Repos.driveName( slot.location ) : "";
+			const path = repo.path.split( "/" ).slice( 1 ).join( "/" ) || "/";
+			return drive ? Repos.fill( "repo_place_named" , { drive: drive , slot: repo.slot , path: path } ) : Repos.fill( "repo_place" , { slot: repo.slot , path: path } );
+		};
 		const added = await Dom.form( {
 			title: I18n.get( "backups.add_repo" ),
 			submit: I18n.get( "backups.add_submit" ),
@@ -55,6 +65,10 @@ const ReposScreen = {
 				{ name: "name" , label: I18n.get( "backups.add_name" ) , maxLength: 40 , help: I18n.get( "backups.add_name_help" ) },
 				{ name: "password" , label: I18n.get( "backups.password_label" ) , type: "password" , required: true , maxLength: 1000 , help: I18n.get( "backups.password_help" ) },
 			],
+			note: ( values ) => {
+				const repo = found.find( ( one ) => one.path === values.path );
+				return repo ? [ Dom.el( "code" , { class: "text-break" , text: repo.full_path } ) ] : [];
+			},
 			save: async ( values ) => {
 				const folder = values.path.split( "/" ).pop().replace( /[^A-Za-z0-9_-]+/g , "-" ).replace( /^[-_]+/ , "" ).slice( 0 , 40 );
 				const name = values.name || folder;
@@ -70,7 +84,8 @@ const ReposScreen = {
 		const drives = await Repos.get( "/api/owner/drives" );
 		return drives.slots.filter( ( slot ) => slot.takes_repos ).map( ( slot ) => ( {
 			value: String( slot.number ),
-			label: Repos.fill( "slot_option" , { slot: slot.number , size: Dom.size( slot.free_bytes || 0 ) } ),
+			label: Repos.slotOption( slot ),
+			slot: slot,
 		} ) );
 	},
 
@@ -84,6 +99,7 @@ const ReposScreen = {
 				{ name: "name" , label: I18n.get( "backups.table_name" ) , required: true , maxLength: 40 , help: I18n.get( "backups.create_name_help" ) },
 				{ name: "slot" , label: I18n.get( "backups.create_slot" ) , type: "select" , options: places },
 			],
+			note: ( values ) => Repos.slotNote( places.find( ( place ) => place.value === values.slot ).slot , values.name ),
 			save: ( values ) => this.create( values.name , values.slot ),
 		});
 		if ( !made ) return;
@@ -190,10 +206,52 @@ const ReposScreen = {
 		return Dom.badge( I18n.get( "backups.status_ready" ) , "success" );
 	},
 
+	// ---- the drives in the slots ----
+
+	async loadDrives() {
+		if ( !Repos.isOwner || this.loadingDrives ) return;
+		this.loadingDrives = true;
+		try {
+			const drives = await Repos.get( "/api/owner/drives" );
+			Dom.show( Dom.get( "drives-card" ) , drives.enabled );
+			if ( drives.enabled ) this.renderDrives( drives );
+		} catch ( error ) { App.showError( error.message ); } finally { this.loadingDrives = false; }
+	},
+
+	renderDrives( drives ) {
+		const small = ( text ) => Dom.el( "div" , { class: "small text-body-secondary text-break" , text: text } );
+		const rows = Array.from( { length: drives.count } , ( _ , index ) => index + 1 ).map( ( number ) => {
+			const slot = drives.slots.find( ( one ) => one.number === number );
+			const cells = slot ? this.driveCells( drives , slot , small ) : [ [ small( I18n.get( "backups.slot_empty" ) ) ] , [] , [] , [] ];
+			return Dom.el( "tr" , { attrs: { "data-key": "slot-" + number } , children: [
+				Dom.el( "td" , { class: "fw-semibold" , text: String( number ) } ),
+				...cells.map( ( children ) => Dom.el( "td" , { children: children } ) ),
+			]});
+		});
+		Dom.swap( Dom.get( "drives-table" ).querySelector( "tbody" ) , ...rows );
+		Pager.label( "drives-table" );
+	},
+
+	driveCells( drives , slot , small ) {
+		const place = slot.location;
+		const inside = drives.repos.filter( ( repo ) => repo.slot === slot.number );
+		const space = place.total_bytes ? Repos.fill( "free_of" , { free: Dom.size( place.free_bytes || 0 ) , total: Dom.size( place.total_bytes ) } ) : "";
+		return [
+			[ Dom.el( "div" , { class: "fw-semibold text-break" , text: Repos.driveName( place ) || Repos.fill( "slot_number" , { slot: slot.number } ) } ) , small( Repos.driveFacts( place ) ) ],
+			[ Dom.el( "div" , { class: "small text-break font-monospace app-place" , text: place.path } ) ],
+			[ Dom.badge( I18n.get( slot.takes_repos ? "backups.drive_takes" : "backups.drive_read_only" ) , slot.takes_repos ? "success" : "secondary" ) , small( space ) ],
+			inside.map( ( repo ) => Dom.el( "div" , { children: [
+				Dom.el( "span" , { class: "text-break" , text: repo.added_as || repo.path.split( "/" ).pop() } ),
+				...( repo.added_as ? [] : [ document.createTextNode( " " ) , Dom.badge( I18n.get( "backups.not_added" ) ) ] ),
+			] , attrs: { title: repo.full_path } } ) ),
+		];
+	},
+
 	render() {
 		const rows = Repos.list.map( ( repo ) => Dom.el( "tr" , { attrs: { "data-key": "repo-" + repo.name } , children: [
 			Dom.el( "td" , { class: "fw-semibold" , text: repo.name } ),
 			Dom.el( "td" , { children: [ this.status( repo ) ].concat( repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.accepts" ) } ) ] : [] , repo.writable && !repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.drive_writable" ) } ) ] : [] , repo.problem && !repo.scanning ? [ Dom.el( "div" , { class: "small text-break mt-1" , text: repo.problem } ) ] : [] ) } ),
+			...( Repos.isAdmin ? [ Dom.el( "td" , { children: Repos.where( repo ) } ) ] : [] ),
 			Dom.el( "td" , { text: repo.snapshots.toLocaleString() } ),
 			Dom.el( "td" , { text: repo.files.toLocaleString() } ),
 			Dom.el( "td" , { children: [ Dom.when( repo.latest_snapshot , I18n.get( "backups.no_snapshots" ) ) ] } ),
@@ -210,7 +268,7 @@ const ReposScreen = {
 		return Pager.load( "snapshots-table" , "snapshots" , ( offset ) => Repos.get( "/api/snapshots" , { offset: offset , limit: 100 } ) , ( row ) => {
 			Dom.get( "snapshots-table" ).querySelector( "tbody" ).appendChild( Dom.el( "tr" , { children: [
 				Dom.el( "td" , { class: "text-nowrap" , text: Repos.time( row.time ) } ),
-				Dom.el( "td" , { text: row.repo } ),
+				Dom.el( "td" , { children: [ Dom.el( "div" , { text: row.repo } ) , ...Repos.where( Repos.named( row.repo ) ).slice( 1 ) ] } ),
 				Dom.el( "td" , { text: row.host } ),
 				Dom.el( "td" , { class: "text-break small" , text: row.paths.join( ", " ) } ),
 				Dom.el( "td" , { text: row.tags.join( ", " ) } ),

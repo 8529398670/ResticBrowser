@@ -5,6 +5,7 @@ use serde::{ Deserialize , Serialize };
 
 use crate::db::{ RESTIC_REPOS , SealedField , Tx };
 use crate::errors::{ Result , not_found };
+use crate::restic::places::Drive;
 use crate::time::Time;
 
 const PURPOSE: &str = "restic-repos";
@@ -27,6 +28,8 @@ pub struct SavedRepo {
 	pub password: String,
 	/// Linked computers may add snapshots to it.
 	pub accepts_backups: bool,
+	/// The drive it was on last, to say which one is missing.
+	pub drive: Drive,
 	pub created_at: Option<Time>,
 }
 
@@ -70,9 +73,10 @@ pub fn set_accepts_backups( tx: &Tx , name: &str , accepts: bool ) -> Result<()>
 	changed.map( |_| () ).ok_or_else( || not_found( "no such repo" ).into() )
 }
 
-pub fn set_path( tx: &Tx , name: &str , path: &str ) -> Result<()> {
+pub fn set_place( tx: &Tx , name: &str , path: &str , drive: &Drive ) -> Result<()> {
 	tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
 		repo.path = path.to_string();
+		repo.drive = drive.clone();
 		Ok( () )
 	})?;
 	Ok( () )

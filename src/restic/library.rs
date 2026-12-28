@@ -9,6 +9,7 @@ use arc_swap::ArcSwap;
 
 use super::map::{ Kept , Maps };
 use super::merge::Merger;
+use super::places::{ self , Drive };
 use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
 use super::settings::{ self , RepoEntry };
@@ -34,7 +35,7 @@ enum Spot {
 	/// Where its entry in config.yaml says.
 	Fixed( PathBuf ),
 	/// On whatever slot its drive is in now, if it is in one.
-	Slot { fingerprint: String , now: Mutex<Option<PathBuf>> },
+	Slot { fingerprint: String , now: Mutex<Option<PathBuf>> , drive: Mutex<Drive> },
 }
 
 pub struct Repo {
@@ -62,7 +63,7 @@ impl Repo {
 		match &self.spot {
 			Spot::Fixed( folder ) => reader::is_connected( folder ).then( || folder.clone() ),
 			// Another drive can be in the slot by now.
-			Spot::Slot { fingerprint , now } => {
+			Spot::Slot { fingerprint , now , .. } => {
 				lock( now ).clone().filter( |folder| slots::fingerprint( folder ).as_ref() == Some( fingerprint ) )
 			}
 		}
@@ -70,6 +71,23 @@ impl Repo {
 
 	pub fn is_connected( &self ) -> bool {
 		self.folder().is_some()
+	}
+
+	/// Where it is, or was last: the folder as this process sees it.
+	fn last_folder( &self ) -> Option<PathBuf> {
+		match &self.spot {
+			Spot::Fixed( folder ) => Some( folder.clone() ),
+			Spot::Slot { now , .. } => lock( now ).clone(),
+		}
+	}
+
+	/// The drive it is on, or was on last.
+	pub fn drive( &self ) -> Drive {
+		let now = self.folder().and_then( |folder| places::drive_of( &folder ) );
+		now.unwrap_or_else( || match &self.spot {
+			Spot::Fixed( _ ) => Drive::default(),
+			Spot::Slot { drive , .. } => lock( drive ).clone(),
+		})
 	}
 
 	/// Its drive is mounted so that this app could write to it. Outside the
@@ -176,6 +194,8 @@ pub struct Library {
 	pub(super) root: Key,
 	pub(super) encrypt: bool,
 	slots: Option<PathBuf>,
+	/// The same folder as the host names it.
+	slots_on_host: String,
 	/// The mounts at the last look in the slots.
 	mounts: Mutex<Option<String>>,
 	pub maps: Maps,
@@ -217,6 +237,7 @@ impl Library {
 			root: root.clone(),
 			encrypt: config.server.encrypt_at_rest,
 			slots: slots::root( config ),
+			slots_on_host: config.docker.slots_dir.clone(),
 			mounts: Mutex::default(),
 			maps: Maps::new( folder.join( "maps" ) ),
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
@@ -277,7 +298,7 @@ impl Library {
 
 	fn added( &self , saved: SavedRepo , password: String ) -> Arc<Repo> {
 		let now = self.slots.as_ref().map( |slots| slots.join( &saved.path ) );
-		let spot = Spot::Slot { fingerprint: saved.fingerprint , now: Mutex::new( now ) };
+		let spot = Spot::Slot { fingerprint: saved.fingerprint , now: Mutex::new( now ) , drive: Mutex::new( saved.drive ) };
 		let entry = RepoEntry {
 			name: saved.name,
 			path: saved.path,
@@ -326,23 +347,43 @@ impl Library {
 		self.slots.is_some()
 	}
 
+	/// The path on the host of a folder in a slot, given as `1/backups/photos`.
+	pub fn on_host( &self , path: &str ) -> String {
+		let ( slot , below ) = path.split_once( '/' ).unwrap_or( ( path , "" ) );
+		let Some( slots ) = &self.slots else { return path.to_string() };
+		let top = places::on_host( &self.slots_on_host , slots , slot );
+		if below.is_empty() { top } else { format!( "{top}/{below}" ) }
+	}
+
+	/// Where a repo is on the host, or was last, and in which slot.
+	pub fn place_of( &self , repo: &Repo ) -> ( Option<u32> , String ) {
+		if !repo.is_added() {
+			return ( None , repo.entry.path.clone() );
+		}
+		let folder = repo.last_folder().unwrap_or_default();
+		let path = self.slots.as_ref().and_then( |slots| folder.strip_prefix( slots ).ok() );
+		let path = path.map_or_else( || repo.entry.path.clone() , |path| path.to_string_lossy().into_owned() );
+		( path.split( '/' ).next().and_then( |slot| slot.parse().ok() ) , self.on_host( &path ) )
+	}
+
 	/// Looks what is in the slots now, and where the added repos are.
 	pub fn drives( &self ) -> Drives {
 		let Some( root ) = &self.slots else { return Drives::default() };
 		*lock( &self.mounts ) = Some( slots::mounts( root ) );
 		let drives = slots::look( root );
 		for repo in self.repos().iter() {
-			let Spot::Slot { fingerprint , now } = &repo.spot else { continue };
+			let Spot::Slot { fingerprint , now , drive } = &repo.spot else { continue };
 			// Where it was, unless it is only somewhere else: a drive and its
 			// copy can both be in.
 			let old = lock( now ).clone();
 			let mut places = drives.repos.iter().filter( |found| found.fingerprint == *fingerprint );
-			let is_there = places.clone().any( |found| Some( &found.folder ) == old.as_ref() );
-			if let Some( found ) = places.next()
-				&& !is_there
-			{
+			let there = places.clone().find( |found| Some( &found.folder ) == old.as_ref() );
+			let Some( found ) = there.or_else( || places.next() ) else { continue };
+			let found_on = places::drive_of( &found.folder ).unwrap_or_default();
+			if there.is_none() || *lock( drive ) != found_on {
 				*lock( now ) = Some( found.folder.clone() );
-				let saved = self.store.write( |tx| restic_repos::set_path( tx , &repo.entry.name , &found.path ) );
+				*lock( drive ) = found_on.clone();
+				let saved = self.store.write( |tx| restic_repos::set_place( tx , &repo.entry.name , &found.path , &found_on ) );
 				if let Err( err ) = saved {
 					eprintln!( "[restic] {}: its new place was not kept: {err:#}" , repo.entry.name );
 				}
@@ -452,6 +493,7 @@ impl Library {
 			missing_files: new.missing_files.to_string(),
 			password: String::new(),
 			accepts_backups,
+			drive: places::drive_of( &found.folder ).unwrap_or_default(),
 			created_at: Some( Time::now() ),
 		};
 		self.store.write( |tx| restic_repos::save( tx , saved.clone() , new.password ) )?;

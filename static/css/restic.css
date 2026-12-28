@@ -179,3 +179,6 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 @media (prefers-reduced-motion: reduce) {
 	.merge-preview { transition: none; }
 }
+
+/* A location in a table: wide enough that a path is not cut into letters. */
+td .app-place { min-width: 15rem; }

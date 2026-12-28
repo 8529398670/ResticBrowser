@@ -153,6 +153,50 @@ const Repos = {
 		});
 	},
 
+	// ---- where things are ----
+
+	// A drive as its owner knows it: "storage · internal NVMe".
+	driveName( location ) {
+		const kind = location.connection ? I18n.get( "backups.connection_" + location.connection ) : "";
+		return [ location.label || location.model || location.device , kind ].filter( Boolean ).join( " · " );
+	},
+
+	// The rest of what is known of it.
+	driveFacts( location ) {
+		const size = location.total_bytes ? Dom.size( location.total_bytes ) : "";
+		return [ location.label ? location.model : "" , location.device , location.filesystem , size ].filter( Boolean ).join( " · " );
+	},
+
+	// One drive of a menu to pick from.
+	slotOption( slot ) {
+		const size = Dom.size( slot.free_bytes || 0 );
+		const name = this.driveName( slot.location );
+		return name ? this.fill( "slot_option_named" , { name: name , size: size , slot: slot.number } ) : this.fill( "slot_option" , { slot: slot.number , size: size } );
+	},
+
+	// Under such a menu: the drive in full, and the folder a new repo gets.
+	slotNote( slot , ...folders ) {
+		if ( !slot ) return [];
+		const path = [ slot.location.path , ...folders.map( ( folder ) => folder.trim().replace( /^\/+|\/+$/g , "" ) ) ].filter( Boolean ).join( "/" );
+		return [
+			Dom.el( "div" , { class: "text-break" , text: this.driveFacts( slot.location ) } ),
+			Dom.el( "div" , { class: "text-break" , children: [ document.createTextNode( I18n.get( "backups.new_path" ) + " " ) , Dom.el( "code" , { text: path } ) ] } ),
+		];
+	},
+
+	// Where a repo is: the path, and the drive below it. Nothing for someone
+	// the server does not tell.
+	where( repo ) {
+		const location = repo && repo.location;
+		if ( !location ) return [];
+		const slot = location.slot ? this.fill( "slot_number" , { slot: location.slot } ) : "";
+		const drive = [ this.driveName( location ) , slot ].filter( Boolean ).join( " · " );
+		return [
+			Dom.el( "div" , { class: "small text-break font-monospace app-place" , text: location.path } ),
+			Dom.el( "div" , { class: "small text-body-secondary text-break" , text: repo.connected ? drive : this.fill( "was_on" , { drive: drive } ) } ),
+		];
+	},
+
 	icon( name ) {
 		return Dom.el( "i" , { class: "bi bi-" + name , attrs: { "aria-hidden": "true" } } );
 	},

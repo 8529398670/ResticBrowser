@@ -693,14 +693,26 @@ The drives in the slots, and the restic repos found on them.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `count` | integer | yes |  | How many slots there are, the empty ones included. |
 | `cut` | boolean | yes |  | There were too many folders to look in all of them. |
 | `enabled` | boolean | yes |  | docker.slots_dir is set. |
 | `repos` | array of object | yes |  |  |
 | `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
+| `repos[].full_path` | string | yes |  | The whole path on the server. |
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
 | `slots` | array of object | yes |  | The slots with something in them. |
 | `slots[].free_bytes` | integer or null | yes |  |  |
+| `slots[].location` | object | yes |  |  |
+| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `slots[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `slots[].location.filesystem` | string | yes |  |  |
+| `slots[].location.free_bytes` | integer or null | yes |  |  |
+| `slots[].location.label` | string | yes |  | The name the drive was given. |
+| `slots[].location.model` | string | yes |  |  |
+| `slots[].location.path` | string | yes |  | The whole path on the server. |
+| `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `slots[].location.total_bytes` | integer or null | yes |  |  |
 | `slots[].number` | integer | yes |  |  |
 | `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
 | `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
@@ -1168,6 +1180,16 @@ The restic repos, what is known of each, and how its scan is doing.
 | `repos[].folders` | integer | yes |  |  |
 | `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
 | `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
+| `repos[].location` | object or null | yes |  | Where it is, or was last when it is not connected. Only admins are told. |
+| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `repos[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `repos[].location.filesystem` | string | yes |  |  |
+| `repos[].location.free_bytes` | integer or null | yes |  |  |
+| `repos[].location.label` | string | yes |  | The name the drive was given. |
+| `repos[].location.model` | string | yes |  |  |
+| `repos[].location.path` | string | yes |  | The whole path on the server. |
+| `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `repos[].location.total_bytes` | integer or null | yes |  |  |
 | `repos[].map` | object or null | yes |  | The newest reconstruction map. |
 | `repos[].map.bytes` | integer | yes |  |  |
 | `repos[].map.files` | integer | yes |  |  |

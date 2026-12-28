@@ -185,6 +185,7 @@ case "$COMMAND" in
 		else
 			fail "${SOURCE} is neither a drive nor a folder."
 		fi
+		note_source "$SLOT"
 		if [ "$MODE" = "ro" ]; then
 			echo "Slot ${SLOT} has ${SOURCE}, read-only. Add the repos on it on the Repos screen."
 			exit 0
@@ -192,6 +193,7 @@ case "$COMMAND" in
 		if ! check_writable "$FOLDER"; then
 			sudo umount "$FOLDER"
 			forget "$FOLDER"
+			note_source "$SLOT"
 			fail "the container's user (${docker_user:-10001:10001}) may not write to ${SOURCE}. Give it a folder of its own there, and mount that."
 		fi
 		# The drive's UUID: the mark is for this drive, not for any in the slot.
@@ -207,7 +209,7 @@ case "$COMMAND" in
 			fail "slot $2 is empty."
 		fi
 		forget "$FOLDER"
-		rm -f "${SLOTS_DIR}/.writable-$2"
+		rm -f "${SLOTS_DIR}/.writable-$2" "${SLOTS_DIR}/.source-$2"
 		echo "Slot $2 is empty."
 		;;
 	*) usage ;;

@@ -16197,6 +16197,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "count": {
+                      "description": "How many slots there are, the empty ones included.",
+                      "type": "integer"
+                    },
                     "cut": {
                       "description": "There were too many folders to look in all of them.",
                       "type": "boolean"
@@ -16215,6 +16219,10 @@
                               "null"
                             ]
                           },
+                          "full_path": {
+                            "description": "The whole path on the server.",
+                            "type": "string"
+                          },
                           "path": {
                             "description": "Below the slots folder, such as 1/backups/photos.",
                             "type": "string"
@@ -16225,6 +16233,7 @@
                         },
                         "required": [
                           "added_as",
+                          "full_path",
                           "path",
                           "slot"
                         ],
@@ -16242,6 +16251,63 @@
                               "null"
                             ]
                           },
+                          "location": {
+                            "properties": {
+                              "connection": {
+                                "description": "usb, nvme, sata, sd or virtual.",
+                                "type": "string"
+                              },
+                              "device": {
+                                "description": "The partition, such as /dev/sdb2.",
+                                "type": "string"
+                              },
+                              "filesystem": {
+                                "type": "string"
+                              },
+                              "free_bytes": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "description": "The name the drive was given.",
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "description": "The whole path on the server.",
+                                "type": "string"
+                              },
+                              "slot": {
+                                "description": "Null for a repo listed in config.yaml.",
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "total_bytes": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "connection",
+                              "device",
+                              "filesystem",
+                              "free_bytes",
+                              "label",
+                              "model",
+                              "path",
+                              "slot",
+                              "total_bytes"
+                            ],
+                            "type": "object"
+                          },
                           "number": {
                             "type": "integer"
                           },
@@ -16256,6 +16322,7 @@
                         },
                         "required": [
                           "free_bytes",
+                          "location",
                           "number",
                           "takes_repos",
                           "writable"
@@ -16266,6 +16333,7 @@
                     }
                   },
                   "required": [
+                    "count",
                     "cut",
                     "enabled",
                     "repos",
@@ -21626,6 +21694,71 @@
                               "null"
                             ]
                           },
+                          "location": {
+                            "description": "Where it is, or was last when it is not connected. Only admins are told.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "connection": {
+                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "type": "string"
+                                  },
+                                  "device": {
+                                    "description": "The partition, such as /dev/sdb2.",
+                                    "type": "string"
+                                  },
+                                  "filesystem": {
+                                    "type": "string"
+                                  },
+                                  "free_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "description": "The name the drive was given.",
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "description": "The whole path on the server.",
+                                    "type": "string"
+                                  },
+                                  "slot": {
+                                    "description": "Null for a repo listed in config.yaml.",
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "total_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "device",
+                                  "filesystem",
+                                  "free_bytes",
+                                  "label",
+                                  "model",
+                                  "path",
+                                  "slot",
+                                  "total_bytes"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "map": {
                             "description": "The newest reconstruction map.",
                             "oneOf": [
@@ -21725,6 +21858,7 @@
                           "folders",
                           "folders_read",
                           "latest_snapshot",
+                          "location",
                           "map",
                           "map_problem",
                           "mapping",

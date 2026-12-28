@@ -38,6 +38,8 @@ docker/slots.sh unmount 1
 
 `docker/slots.sh list` shows what is in each slot. A repo that moves to another slot is found again by itself, within half a minute. While its drive is away it can still be browsed, but nothing can be downloaded.
 
+The **Drives** card on the Repos screen shows the same: each slot with the label, model, device and file system of its drive, its folder on the host, its free space and the repos on it. The Repos, Merge and Clients screens show where each repo is. These paths are shown to admins only. The names come from the host's `/run/udev/data`, which the container gets read-only; without it, only the folders are shown.
+
 The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are mounted read-only, unless you add `--writable` (see below). New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
 
 Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.

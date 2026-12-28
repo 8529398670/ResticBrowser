@@ -848,12 +848,34 @@
 										<tr>
 											<th scope="col" data-i18n="backups.table_name"></th>
 											<th scope="col" data-i18n="backups.table_status"></th>
+											<th id="repos-location" scope="col" data-i18n="backups.table_location" hidden></th>
 											<th scope="col" data-i18n="backups.table_snapshots"></th>
 											<th scope="col" data-i18n="backups.table_files"></th>
 											<th scope="col" data-i18n="backups.table_latest"></th>
 											<th scope="col" data-i18n="backups.table_scanned"></th>
 											<th scope="col" data-i18n="backups.table_map"></th>
 											<th scope="col" data-i18n="backups.table_actions"></th>
+										</tr>
+									</thead>
+									<tbody></tbody>
+								</table>
+							</div>
+						</div>
+					</section>
+					<!-- What is in each slot, for the owner. -->
+					<section id="drives-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="backups.drives_heading"></h3>
+							<p class="text-body-secondary" data-i18n="backups.drives_help"></p>
+							<div class="table-responsive">
+								<table id="drives-table" class="table table-hover align-middle">
+									<thead>
+										<tr>
+											<th scope="col" data-i18n="backups.table_slot"></th>
+											<th scope="col" data-i18n="backups.table_drive"></th>
+											<th scope="col" data-i18n="backups.table_path"></th>
+											<th scope="col" data-i18n="backups.table_space"></th>
+											<th scope="col" data-i18n="backups.table_on_it"></th>
 										</tr>
 									</thead>
 									<tbody></tbody>
@@ -938,7 +960,8 @@
 										</div>
 										<div id="merge-drive-field" class="col-md-6 col-xl-4" hidden>
 											<label for="merge-drive" class="form-label" data-i18n="merge.target_drive"></label>
-											<select id="merge-drive" class="form-select"></select>
+											<select id="merge-drive" class="form-select" aria-describedby="merge-drive-note"></select>
+											<div id="merge-drive-note" class="form-text"></div>
 										</div>
 										<div class="col-md-6 col-xl-4">
 											<label for="merge-folder" class="form-label" data-i18n="merge.target_folder"></label>
@@ -1753,10 +1776,12 @@
 						<label for="backup-repo" class="form-label" data-i18n="clients.repo"></label>
 						<select id="backup-repo" class="form-select" aria-describedby="backup-repo-help"></select>
 						<div id="backup-repo-help" class="form-text"></div>
+						<div id="backup-repo-place" class="mt-1"></div>
 					</div>
 					<div id="backup-drive-field">
 						<label for="backup-slot" class="form-label" data-i18n="clients.slot"></label>
-						<select id="backup-slot" class="form-select"></select>
+						<select id="backup-slot" class="form-select" aria-describedby="backup-slot-note"></select>
+						<div id="backup-slot-note" class="form-text"></div>
 					</div>
 					<div>
 						<div class="form-check">

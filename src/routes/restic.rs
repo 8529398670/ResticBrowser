@@ -8,7 +8,7 @@ use macros::{ route , schema };
 use serde_json::json;
 
 use super::paging::{ Page , SortKey , sort_rows };
-use super::repos::MapRow;
+use super::repos::{ Location , MapRow };
 use crate::errors::{ Result , code , conflict , forbidden , invalid_field , not_found , refuse , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::index::query::{ self , Ask , Copy , Difference , Paths , Row , Source , VersionRow , View };
@@ -139,6 +139,8 @@ pub struct RepoRow {
 	pub writable: bool,
 	/// Linked computers may add snapshots to it.
 	pub accepts_backups: bool,
+	/// Where it is, or was last when it is not connected. Only admins are told.
+	pub location: Option<Location>,
 }
 
 #[schema]
@@ -150,6 +152,7 @@ pub struct ListReposOut {
 #[route( "GET /api/repos" , summary = "The restic repos" , tag = "Backups" , mcp = "list_repos" )]
 fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 	let library = library( c )?;
+	let is_admin = c.actor()?.role.is_admin();
 	let mut repos = Vec::new();
 	for repo in library.repos().iter() {
 		let ( mut snapshots , mut totals ) = ( Vec::new() , crate::index::Totals::default() );
@@ -177,6 +180,7 @@ fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 			map: library.newest_map( repo ).map( MapRow::from ),
 			writable: repo.is_writable(),
 			accepts_backups: repo.accepts_backups(),
+			location: is_admin.then( || Location::of( library , repo ) ),
 		});
 	}
 	Ok( ListReposOut { repos } )

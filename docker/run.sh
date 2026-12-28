@@ -127,6 +127,7 @@ fi
 resolve_user
 resolve_repos
 resolve_slots
+resolve_drive_names
 
 # Make sure Docker can see this project at all.
 #
@@ -285,6 +286,7 @@ docker run -d \
 	-v "${SECRET_FILE}:${CONTAINER_SECRET}:ro" \
 	${REPO_MOUNTS[@]+"${REPO_MOUNTS[@]}"} \
 	${SLOTS_MOUNT[@]+"${SLOTS_MOUNT[@]}"} \
+	${NAMES_MOUNT[@]+"${NAMES_MOUNT[@]}"} \
 	--user "${APP_UID}:${APP_GID}" \
 	--read-only \
 	--tmpfs "/tmp:rw,noexec,nosuid,size=${docker_tmpfs_size}" \

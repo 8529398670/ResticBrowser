@@ -286,7 +286,7 @@ const Dom = {
 
 	// A byte count as people read it: 1.5 MB.
 	size( bytes ) {
-		const units = [ [ 1 << 30 , "ui.size_gb" ] , [ 1 << 20 , "ui.size_mb" ] , [ 1 << 10 , "ui.size_kb" ] ];
+		const units = [ [ 2 ** 40 , "ui.size_tb" ] , [ 1 << 30 , "ui.size_gb" ] , [ 1 << 20 , "ui.size_mb" ] , [ 1 << 10 , "ui.size_kb" ] ];
 		for ( const [ scale , key ] of units ) {
 			if ( bytes >= scale ) return I18n.get( key ).replace( "{count}" , ( bytes / scale ).toFixed( 1 ) );
 		}
@@ -474,6 +474,9 @@ const Dom = {
 	// stays open with what was typed, and says why. Clicking outside does not
 	// close it, so a stray click cannot lose a filled-in form.
 	//
+	// note, if given, gets the values on every change and answers nodes to show
+	// below the fields.
+	//
 	// Each field has name and label, and optionally value, help, required,
 	// placeholder, maxLength, min and max. type is any text-like input type
 	// ("text" by default, "url", ...), or one of:
@@ -494,7 +497,14 @@ const Dom = {
 
 		this.text( this.get( "form-modal-title" ) , options.title );
 		this.text( submit , options.submit || I18n.get( "ui.save" ) );
-		this.get( "form-modal-fields" ).replaceChildren( ...built.map( ( item ) => item.element ) );
+		const note = this.el( "div" , { class: "small text-body-secondary" } );
+		this.get( "form-modal-fields" ).replaceChildren( ...built.map( ( item ) => item.element ) , ...( options.note ? [ note ] : [] ) );
+		form.oninput = options.note ? () => {
+			const values = {};
+			built.forEach( ( item ) => { values[ item.name ] = item.read(); } );
+			note.replaceChildren( ...options.note( values ) );
+		} : null;
+		if ( form.oninput ) form.oninput();
 		this.show( problem , false );
 
 		const modal = bootstrap.Modal.getOrCreateInstance( element );
@@ -533,6 +543,7 @@ const Dom = {
 			element.addEventListener( "hidden.bs.modal" , () => {
 				element.removeEventListener( "hide.bs.modal" , holdWhileSaving );
 				form.onsubmit = null;
+				form.oninput = null;
 				element._open = false;
 				if ( returnTo && returnTo.focus ) returnTo.focus( { preventScroll: true } );
 				resolve( answer );

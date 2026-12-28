@@ -11,12 +11,15 @@ use super::paging::Page;
 use super::restic::library;
 use crate::backup::pipe;
 use crate::encryption;
+use crate::disk;
 use crate::errors::{ Result , conflict , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
 use crate::models::files::content_disposition;
-use crate::restic::library::{ FreshRepo , NewRepo , Repo };
+use crate::restic::library::{ FreshRepo , Library , NewRepo , Repo };
 use crate::restic::map::{ self , Kept };
+use crate::restic::places::{ self , Drive };
+use crate::restic::slots;
 use crate::time::Time;
 
 /// Reads a repo's snapshots on a thread of its own. How it went shows in the
@@ -28,9 +31,52 @@ fn scan( c: &Ctx , repo: Arc<Repo> ) {
 	});
 }
 
+/// Where something is on the server. Empty is not known.
+#[schema]
+pub struct Location {
+	/// Null for a repo listed in config.yaml.
+	pub slot: Option<u32>,
+	/// The whole path on the server.
+	pub path: String,
+	/// The partition, such as /dev/sdb2.
+	pub device: String,
+	/// The name the drive was given.
+	pub label: String,
+	pub model: String,
+	/// usb, nvme, sata, sd or virtual.
+	pub connection: String,
+	pub filesystem: String,
+	pub total_bytes: Option<u64>,
+	pub free_bytes: Option<u64>,
+}
+
+impl Location {
+	fn new( slot: Option<u32> , path: String , drive: Drive , folder: Option<&std::path::Path> ) -> Location {
+		let space = folder.and_then( disk::space );
+		Location {
+			slot,
+			path,
+			device: drive.device,
+			label: drive.label,
+			model: drive.model,
+			connection: drive.connection,
+			filesystem: drive.filesystem,
+			total_bytes: space.map( |space| space.total_bytes ),
+			free_bytes: space.map( |space| space.free_bytes ),
+		}
+	}
+
+	/// Where a repo is, or was last.
+	pub fn of( library: &Library , repo: &Repo ) -> Location {
+		let ( slot , path ) = library.place_of( repo );
+		Location::new( slot , path , repo.drive() , repo.folder().as_deref() )
+	}
+}
+
 #[schema]
 pub struct DriveSlot {
 	pub number: u32,
+	pub location: Location,
 	/// The drive is mounted so that this app could write to it. It only does for repos that accept
 	/// backups, but read-only is safer.
 	pub writable: bool,
@@ -44,6 +90,8 @@ pub struct DriveRepo {
 	pub slot: u32,
 	/// Below the slots folder, such as 1/backups/photos.
 	pub path: String,
+	/// The whole path on the server.
+	pub full_path: String,
 	/// The name it was added under, if it was.
 	pub added_as: Option<String>,
 }
@@ -52,6 +100,8 @@ pub struct DriveRepo {
 pub struct ListDrivesOut {
 	/// docker.slots_dir is set.
 	pub enabled: bool,
+	/// How many slots there are, the empty ones included.
+	pub count: u32,
 	/// The slots with something in them.
 	pub slots: Vec<DriveSlot>,
 	pub repos: Vec<DriveRepo>,
@@ -77,11 +127,17 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 	};
 	Ok( ListDrivesOut {
 		enabled: library.has_slots(),
+		count: slots::COUNT,
 		slots: drives
 			.slots
 			.iter()
 			.map( |slot| DriveSlot {
 				number: slot.number,
+				location: {
+					let folder = library.slots().map( |slots| slots.join( slot.number.to_string() ) );
+					let drive = folder.as_deref().and_then( places::drive_of ).unwrap_or_default();
+					Location::new( Some( slot.number ) , library.on_host( &slot.number.to_string() ) , drive , folder.as_deref() )
+				},
 				writable: slot.writable,
 				takes_repos: slot.takes_repos,
 				free_bytes: slot.free_bytes,
@@ -93,6 +149,7 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 			.map( |found| DriveRepo {
 				slot: found.slot,
 				added_as: added_as( &found.fingerprint ),
+				full_path: library.on_host( &found.path ),
 				path: found.path,
 			})
 			.collect(),

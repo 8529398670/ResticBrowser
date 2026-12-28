@@ -12,6 +12,8 @@ const Clients = {
 	client: null,
 	task: null,
 	looked: 0,
+	// The drives a new repo can be made on.
+	places: [],
 
 	async init() {
 		Dom.show( Dom.get( "clients-panel" ) , true );
@@ -26,6 +28,7 @@ const Clients = {
 		Dom.get( "backup-path" ).addEventListener( "change" , () => this.open( Dom.get( "backup-path" ).value.trim() ) );
 		Dom.get( "backup-daily" ).addEventListener( "change" , () => this.showFields() );
 		Dom.get( "backup-repo" ).addEventListener( "change" , () => this.showFields() );
+		Dom.get( "backup-slot" ).addEventListener( "change" , () => this.showFields() );
 		Changes.watch( "clients" , {
 			screen: "clients",
 			refresh: () => this.refresh(),
@@ -151,10 +154,14 @@ const Clients = {
 		return { own: open.filter( isOwn ) , shared: open.filter( ( repo ) => !isOwn( repo ) ) };
 	},
 
+	repoName( client ) {
+		return client.name.replace( /[^A-Za-z0-9_-]+/g , "-" ).replace( /^[-_]+|-+$/g , "" ).slice( 0 , 36 ) || "computer";
+	},
+
 	// Makes a repo named after the computer. A name can be taken by a repo here
 	// or by a folder on the drive, so the server is asked for the next one.
 	async createFor( client , slot ) {
-		const base = client.name.replace( /[^A-Za-z0-9_-]+/g , "-" ).replace( /^[-_]+|-+$/g , "" ).slice( 0 , 36 ) || "computer";
+		const base = this.repoName( client );
 		for ( let number = 1; ; number += 1 ) {
 			try {
 				return await ReposScreen.create( number === 1 ? base : base + "-" + number , slot );
@@ -177,6 +184,7 @@ const Clients = {
 			...own.own.map( ( repo ) => option( "own:" + repo.name , this.t( "repo_own" , { name: repo.name } ) ) ),
 			option( "new" , this.t( "repo_new" ) ),
 			...own.shared.map( ( repo ) => option( "shared:" + repo.name , this.t( "repo_shared" , { name: repo.name } ) ) ) );
+		this.places = places;
 		Dom.get( "backup-slot" ).replaceChildren( ...places.map( ( place ) => option( place.value , place.label ) ) );
 		Dom.text( Dom.get( "backup-title" ) , task ? this.t( "edit_heading" , { name: task.name } ) : this.t( "new_backup" ) );
 		Dom.get( "backup-name" ).value = task ? task.name : "";
@@ -203,6 +211,9 @@ const Clients = {
 		Dom.show( Dom.get( "backup-time-field" ) , Dom.get( "backup-daily" ).checked );
 		Dom.show( Dom.get( "backup-drive-field" ) , !this.task && repo === "new" );
 		Dom.text( Dom.get( "backup-repo-help" ) , this.t( repo.startsWith( "shared:" ) ? "help_shared" : "help_own" ) );
+		Dom.swap( Dom.get( "backup-repo-place" ) , ...Repos.where( Repos.named( repo.slice( repo.indexOf( ":" ) + 1 ) ) ) );
+		const place = this.places.find( ( one ) => one.value === Dom.get( "backup-slot" ).value );
+		Dom.swap( Dom.get( "backup-slot-note" ) , ...( place ? Repos.slotNote( place.slot , this.repoName( this.client ) ) : [] ) );
 	},
 
 	mark( path ) {
@@ -350,8 +361,8 @@ const Clients = {
 			last.push( this.small( this.t( "last_success" , { when: Repos.time( task.last_success ) } ) ) );
 		}
 		return Dom.el( "tr" , { attrs: { "data-key": "task-" + task.id } , children: [
-			Dom.el( "td" , { children: [ Dom.el( "div" , { class: "fw-semibold" , text: task.name } ) , this.small( task.path ) ] } ),
-			Dom.el( "td" , { text: task.repo } ),
+			Dom.el( "td" , { children: [ Dom.el( "div" , { class: "fw-semibold" , text: task.name } ) , this.small( task.path ) , ...( task.drive_name && task.drive_name !== task.path ? [ this.small( this.t( "on_drive" , { name: task.drive_name } ) ) ] : [] ) ] } ),
+			Dom.el( "td" , { children: [ Dom.el( "div" , { text: task.repo } ) , ...Repos.where( Repos.named( task.repo ) ) ] } ),
 			Dom.el( "td" , { children: this.when( client , task ) } ),
 			Dom.el( "td" , { children: last.concat( history ) } ),
 			Dom.el( "td" , { children: [ Dom.rowActions( task.name , [
@@ -368,7 +379,11 @@ const Clients = {
 		const button = ( key , run , tone = "outline-secondary" ) => Dom.el( "button" , { class: "btn btn-sm btn-" + tone , text: this.t( key ) , attrs: { type: "button" } , on: { click: run } } );
 		const facts = [ client.hostname , client.system , client.via === "ssh" ? this.t( "via_ssh" , { host: client.ssh_host } ) : this.t( "via_https" ) ];
 		if ( !client.online && client.last_seen ) facts.push( this.t( "last_seen" , { when: Repos.time( client.last_seen ) } ) );
-		const drives = client.drives.map( ( drive ) => this.t( "free" , { name: drive.name , free: Dom.size( drive.free_bytes ) , total: Dom.size( drive.total_bytes ) } ) );
+		const drives = client.drives.map( ( drive ) => Dom.el( "li" , { class: "small text-body-secondary text-break" , children: [
+			Repos.icon( "hdd" ),
+			Dom.el( "span" , { class: "ms-1" , text: this.t( "free" , { name: drive.name , free: Dom.size( drive.free_bytes ) , total: Dom.size( drive.total_bytes ) } ) } ),
+			...( drive.path === drive.name ? [] : [ Dom.el( "span" , { class: "font-monospace ms-2" , text: drive.path } ) ] ),
+		]}) );
 		const id = "client-" + client.id;
 		const heads = [ "backup" , "repo" , "when" , "last" , "actions" ].map( ( key ) => Dom.el( "th" , { text: this.t( "table_" + key ) , attrs: { scope: "col" } } ) );
 		const table = Dom.el( "table" , { class: "table table-hover align-middle mb-0" , attrs: { "aria-labelledby": id } , children: [
@@ -389,7 +404,7 @@ const Clients = {
 				] , 1 ),
 			]}),
 			this.small( facts.join( " · " ) ),
-			this.small( drives.join( " · " ) ),
+			Dom.el( "ul" , { class: "list-unstyled mt-1 mb-0" , children: drives } ),
 			...( client.ssh_problem ? [ this.small( client.ssh_problem , "text-body" ) ] : [] ),
 			client.tasks.length > 0
 				? Dom.el( "div" , { class: "table-responsive mt-3" , children: [ table ] } )

@@ -48,6 +48,7 @@ const MergeScreen = {
 		Dom.all( 'input[name="merge-layout"]' ).forEach( ( radio ) => radio.addEventListener( "change" , () => this.onLayout() ) );
 		Dom.get( "merge-picks" ).addEventListener( "input" , ( event ) => this.onPickInput( event ) );
 		Dom.get( "merge-drive" ).addEventListener( "change" , () => this.showRoom() );
+		[ "merge-name" , "merge-folder" ].forEach( ( id ) => Dom.get( id ).addEventListener( "input" , () => this.showPlace() ) );
 		this.syncPicks();
 		this.onLayout( true );
 		this.renderPreview();
@@ -385,6 +386,7 @@ const MergeScreen = {
 			volume,
 		] } );
 		field.hidden = true;
+		const place = Dom.el( "div" , { class: "ms-4" } );
 		const pick = {
 			name: repo.name,
 			box: box,
@@ -397,8 +399,10 @@ const MergeScreen = {
 					Dom.el( "label" , { class: "form-check-label text-break" , text: repo.name , attrs: { for: id } } ),
 					reason,
 				] } ),
+				place,
 				field,
 			] } ),
+			place: place,
 		};
 		this.updatePick( pick , repo );
 		return pick;
@@ -416,6 +420,7 @@ const MergeScreen = {
 		if ( why ) pick.box.setAttribute( "aria-describedby" , pick.reason.id );
 		else pick.box.removeAttribute( "aria-describedby" );
 		this.set( pick.reason , why );
+		Dom.swap( pick.place , ...Repos.where( repo ) );
 		return unticked;
 	},
 
@@ -625,7 +630,7 @@ const MergeScreen = {
 		const select = Dom.get( "merge-drive" );
 		const options = this.slots.map( ( slot ) => ( {
 			value: String( slot.number ),
-			label: Repos.fill( "slot_option" , { slot: slot.number , size: Dom.size( slot.free_bytes || 0 ) } ),
+			label: Repos.slotOption( slot ),
 		} ) );
 		const sig = options.map( ( option ) => option.value + "\t" + option.label ).join( "\n" );
 		if ( sig !== this.slotsSig ) {
@@ -638,6 +643,12 @@ const MergeScreen = {
 		this.showRoom();
 	},
 
+	// The drive in full, and the folder the new repo gets.
+	showPlace() {
+		const slot = this.slots.find( ( one ) => String( one.number ) === Dom.get( "merge-drive" ).value );
+		Dom.swap( Dom.get( "merge-drive-note" ) , ...Repos.slotNote( slot , Dom.get( "merge-folder" ).value , Dom.get( "merge-name" ).value ) );
+	},
+
 	// How much room it needs against what the drive has.
 	fits() {
 		const slot = this.slots.find( ( one ) => String( one.number ) === Dom.get( "merge-drive" ).value );
@@ -647,6 +658,7 @@ const MergeScreen = {
 	},
 
 	showRoom() {
+		this.showPlace();
 		const line = Dom.get( "merge-room" );
 		const room = this.fits();
 		if ( room.needed === null ) {
