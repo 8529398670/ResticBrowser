@@ -1,0 +1,10 @@
+# Written by the skill that scaffolded this app; `webserver-upgrade` reads and
+# updates it. Commit it: it is how an update knows where this app started.
+skill: rust-webserver
+commit: 1d4bad4fcea766f70c30c04edb71b504e0a89a90
+project_name: "Restic Browser"
+slug: restic-browser
+port: 32652
+features: [files, api_keys, mcp, webhooks, invite_links, passwords, two_factor, metrics, backups]
+pruned: []
+tests: false

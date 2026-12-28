@@ -1,0 +1,182 @@
+//! Runs `restic dump` for downloads and previews.
+
+use std::io::{ self , Read };
+use std::path::{ Path , PathBuf };
+use std::process::{ Child , ChildStdout , Command , Stdio };
+use std::sync::{ Arc , Condvar , Mutex };
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use anyhow::Context;
+
+use super::names;
+use crate::errors::{ Result , refuse };
+
+/// How much of what restic complains about is kept.
+const COMPLAINT: u64 = 4096;
+/// How long a download waits for one of the others to end.
+const PATIENCE: Duration = Duration::from_secs( 20 );
+
+#[derive( Debug , Clone , Copy , PartialEq , Eq )]
+pub enum Archive {
+	Zip,
+	Tar,
+}
+
+impl Archive {
+	pub fn extension( self ) -> &'static str {
+		match self {
+			Archive::Zip => "zip",
+			Archive::Tar => "tar",
+		}
+	}
+}
+
+/// What to take out of a repo.
+pub struct Wanted<'a> {
+	pub repo: &'a Path,
+	pub password: &'a Path,
+	pub snapshot: &'a str,
+	pub path: &'a str,
+	/// Set for a folder.
+	pub archive: Option<Archive>,
+}
+
+pub struct Runner {
+	binary: String,
+	cache: PathBuf,
+	running: Arc<Running>,
+	most: usize,
+}
+
+impl Runner {
+	pub fn new( binary: &str , cache: PathBuf , most: usize ) -> Runner {
+		Runner { binary: binary.to_string() , cache , running: Arc::default() , most }
+	}
+
+	/// Starts restic and answers a reader of the bytes. Dropping the reader
+	/// ends restic.
+	pub fn dump( &self , wanted: &Wanted ) -> Result<Dump> {
+		let seat = self.sit()?;
+		let mut command = Command::new( &self.binary );
+		command
+			.env_clear()
+			.args( [ "--quiet" , "--no-lock" , "--repo" ] )
+			.arg( wanted.repo )
+			.arg( "--password-file" )
+			.arg( wanted.password )
+			.arg( "--cache-dir" )
+			.arg( &self.cache )
+			.arg( "dump" );
+		// The PATH is only for finding restic itself.
+		if let Some( path ) = std::env::var_os( "PATH" ) {
+			command.env( "PATH" , path );
+		}
+		match wanted.archive {
+			// snapshot:folder makes the archive hold the folder's own files, and
+			// not every folder above it.
+			Some( archive ) => {
+				let mut subject = std::ffi::OsString::from( format!( "{}:" , wanted.snapshot ) );
+				subject.push( names::to_os( wanted.path ) );
+				command.args( [ "--archive" , archive.extension() , "--" ] ).arg( subject ).arg( "/" );
+			}
+			None => {
+				command.arg( "--" ).arg( wanted.snapshot ).arg( names::to_os( wanted.path ) );
+			}
+		}
+		let mut child = command
+			.stdin( Stdio::null() )
+			.stdout( Stdio::piped() )
+			.stderr( Stdio::piped() )
+			.spawn()
+			.with_context( || format!( "starting {}: is restic installed?" , self.binary ) )?;
+		let output = child.stdout.take().context( "restic has no output" )?;
+		let errors = child.stderr.take().context( "restic has no error output" )?;
+		let complaint = std::thread::spawn( move || {
+			let mut text = Vec::new();
+			let mut errors = errors;
+			let _ = ( &mut errors ).take( COMPLAINT ).read_to_end( &mut text );
+			// The rest is read and dropped, or restic would wait for room.
+			let _ = io::copy( &mut errors , &mut io::sink() );
+			String::from_utf8_lossy( &text ).trim().to_string()
+		});
+		Ok( Dump { child , output , complaint: Some( complaint ) , ended: false , _seat: seat } )
+	}
+
+	fn sit( &self ) -> Result<Seat> {
+		let running = self.running.count.lock().unwrap_or_else( |err| err.into_inner() );
+		let ( mut running , waited ) = self
+			.running
+			.left
+			.wait_timeout_while( running , PATIENCE , |running| *running >= self.most )
+			.unwrap_or_else( |err| err.into_inner() );
+		if waited.timed_out() {
+			return Err( refuse( 429 , "too many downloads are running: try again in a moment" )
+				.retry_after( 5 )
+				.into() );
+		}
+		*running += 1;
+		Ok( Seat( self.running.clone() ) )
+	}
+}
+
+#[derive( Default )]
+struct Running {
+	count: Mutex<usize>,
+	/// Told each time one ends.
+	left: Condvar,
+}
+
+/// One of the places for a running restic, given back when dropped.
+struct Seat( Arc<Running> );
+
+impl Drop for Seat {
+	fn drop( &mut self ) {
+		*self.0.count.lock().unwrap_or_else( |err| err.into_inner() ) -= 1;
+		self.0.left.notify_one();
+	}
+}
+
+pub struct Dump {
+	child: Child,
+	output: ChildStdout,
+	complaint: Option<JoinHandle<String>>,
+	ended: bool,
+	_seat: Seat,
+}
+
+impl Dump {
+	/// The end of the output is only the end of the file if restic says so.
+	fn finish( &mut self ) -> io::Result<()> {
+		if self.ended {
+			return Ok( () );
+		}
+		let status = self.child.wait()?;
+		self.ended = true;
+		let complaint = self.complaint.take().and_then( |thread| thread.join().ok() ).unwrap_or_default();
+		if status.success() {
+			return Ok( () );
+		}
+		eprintln!( "[restic] dump failed ({status}): {complaint}" );
+		Err( io::Error::other( format!( "restic dump failed ({status}): {complaint}" ) ) )
+	}
+}
+
+impl Read for Dump {
+	fn read( &mut self , into: &mut [ u8 ] ) -> io::Result<usize> {
+		let read = self.output.read( into )?;
+		if read == 0 && !into.is_empty() {
+			self.finish()?;
+		}
+		Ok( read )
+	}
+}
+
+impl Drop for Dump {
+	fn drop( &mut self ) {
+		if !self.ended {
+			let _ = self.child.kill();
+			let _ = self.child.wait();
+		}
+	}
+}

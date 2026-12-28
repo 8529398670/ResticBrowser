@@ -1,0 +1,122 @@
+/*
+  The screens about backups. style.css holds everything the template brought;
+  this file is only what these screens add, in the same --app-* colors.
+*/
+
+/* The row of controls above a tree: as many beside each other as fit. */
+.app-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.app-control { flex: 1 1 11rem; min-width: 0; max-width: 20rem; }
+.app-control .form-label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; }
+.app-control-wide { flex: 2 1 16rem; max-width: 34rem; }
+.view .app-control-wide input[type="search"] { max-width: none; }
+.app-time { display: flex; align-items: center; gap: 0.75rem; max-width: 60rem; }
+.app-time output { flex: none; min-width: 11rem; font-variant-numeric: tabular-nums; }
+
+/* The tree keeps its own scrollbar: it draws only the rows in view, so it has
+   to know its height. These two screens fill the window and no more, so the
+   page around the tree has nothing to scroll. */
+#browse-panel.view-active:not([hidden]), #compare-panel.view-active:not([hidden]) { height: calc(100dvh - var(--app-navbar-height) - 3rem); min-height: 34rem; }
+.app-browse, #compare-tree { flex: 1 1 0; }
+.app-tree-holder { height: 100%; min-height: 0; min-width: 0; }
+.app-tree-holder[aria-busy="true"] { opacity: 0.6; }
+.app-browse { display: grid; gap: 1rem; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+
+div.wunderbaum.app-tree {
+	--wb-node-text-color: var(--app-text);
+	--wb-border-color: var(--app-border);
+	--wb-bg-highlight-color: var(--app-second);
+	--wb-header-color: var(--app-nested);
+	--wb-background-color: var(--app-surface);
+	--wb-alternate-row-color: var(--app-row-even);
+	--wb-focus-border-color: var(--app-second);
+	--wb-grid-color: transparent;
+	--wb-error-color: var(--app-btn-danger-text);
+	--wb-row-outer-height: 32px;
+	--wb-row-inner-height: 30px;
+	--wb-header-height: 32px;
+	--wb-icon-outer-height: 30px;
+	/* The script counts on icons of this width when it cuts long names off. */
+	--wb-icon-outer-width: 20px;
+	--wb-icon-padding-y: 0;
+	--wb-col-padding-x: 8px;
+	border-width: 1px;
+	border-radius: var(--bs-border-radius);
+	font-family: inherit;
+	font-size: 0.9375rem;
+}
+div.wunderbaum.app-tree.app-tree-tall {
+	--wb-row-outer-height: 44px;
+	--wb-row-inner-height: 42px;
+	--wb-header-height: 44px;
+	--wb-icon-outer-height: 42px;
+}
+.app-tree .wb-row { cursor: pointer; }
+.app-tree .wb-header .wb-row { cursor: default; }
+.app-tree .app-column-end { text-align: right; font-variant-numeric: tabular-nums; }
+.app-tree i.bi { color: var(--app-second-text); text-align: center; }
+div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
+/* Left out of the latest snapshot: quieter, but still at a readable contrast. */
+.app-tree .app-row-missing .wb-title, .app-tree .app-row-missing .wb-col { color: var(--bs-secondary-color); }
+.app-tree .app-row-missing .wb-title { font-style: italic; }
+.app-tree .app-row-missing i.wb-icon { opacity: 0.6; }
+
+/* One dot for each snapshot, oldest first. Contents take turns between two
+   colors, so a change shows as a change of color along the strip. */
+.app-dots { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding-inline: 4px; vertical-align: top; }
+.app-tree .app-row-dots { cursor: default; }
+.app-tree .app-row-dots .wb-node { display: inline-block; max-width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; }
+.app-dot { flex: none; width: 14px; height: 14px; padding: 0; border: 2px solid var(--app-btn-secondary-text); border-radius: 50%; background: transparent; }
+.app-dot-other { border-style: dotted; opacity: 0.6; }
+.app-dot-on { border-color: var(--app-accent); background: var(--app-accent); cursor: pointer; }
+.app-dot-on.app-dot-even { border-color: var(--app-second); background: var(--app-second); border-radius: 3px; }
+.app-dot-on:hover, .app-dot-on:focus-visible { outline: 2px solid var(--app-text); outline-offset: 1px; }
+.app-tree-tall .app-dot { width: 24px; height: 24px; }
+
+/* What changed, in Compare: an icon and a word carry it, the color only helps. */
+.app-tree .app-diff-added .bi-plus-circle-fill { color: var(--app-btn-success-text); }
+.app-tree .app-diff-removed .bi-dash-circle-fill { color: var(--app-btn-danger-text); }
+.app-tree .app-diff-changed .bi-pencil-fill { color: var(--app-btn-warning-text); }
+.app-column-links a + a { margin-left: 0.75rem; }
+
+/* The side panel. */
+.app-side { --bs-offcanvas-width: min(28rem, 100vw); }
+.app-side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; padding: 1rem 1rem 0; }
+.app-side-title { margin: 0; font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+.app-side .app-side-body { display: block; padding: 0.5rem 1rem 1rem; overflow-y: auto; }
+.app-side-section { margin-top: 1rem; }
+.app-side-heading { margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.app-versions { margin: 0; }
+.app-version { border-radius: var(--bs-border-radius); }
+.app-version + .app-version { margin-top: 0.25rem; }
+.app-version-chosen { background: var(--app-nested); }
+.app-version-head { display: flex; gap: 0.6rem; width: 100%; padding: 0.5rem; border: 0; border-radius: inherit; background: none; color: inherit; text-align: left; }
+.app-version-head:hover { background: var(--app-nested); }
+.app-version-number { flex: none; min-width: 1.6rem; height: 1.6rem; padding-inline: 0.3rem; border-radius: 0.8rem; background: var(--app-second); color: var(--app-second-fg); font-size: 0.8rem; line-height: 1.6rem; text-align: center; }
+/* The colors of the dots. */
+.app-version-odd { background: var(--app-accent); color: var(--app-accent-fg); }
+.app-side .btn .bi + span, #duplicates-table .btn .bi + span { margin-left: 0.35rem; }
+#browse-copies { margin-top: 1rem; }
+.app-version-text { display: flex; flex-direction: column; min-width: 0; }
+.app-version-actions { padding: 0 0.5rem 0.6rem 2.7rem; }
+.app-preview-text { max-height: 28rem; margin: 0; padding: 0.75rem; overflow: auto; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-nested); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-preview-picture { display: block; max-width: 100%; height: auto; border: 1px solid var(--app-border); background: #fff; }
+.app-preview-pages { display: grid; gap: 0.5rem; max-height: 36rem; overflow-y: auto; }
+
+@media (min-width: 1200px) {
+	.app-browse { grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 26rem); }
+	.app-side { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-surface) !important; }
+	.app-side .app-side-body { flex: 1; min-height: 0; }
+}
+@media (max-width: 767.98px) {
+	.app-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.app-control-wide { grid-column: 1 / -1; }
+	.app-time { flex-wrap: wrap; }
+	#browse-panel.view-active:not([hidden]), #compare-panel.view-active:not([hidden]) { height: auto; min-height: 0; }
+	.app-browse, #compare-tree { flex: none; }
+	.app-tree-holder { height: 75dvh; }
+	/* The tree comes first on a phone: the choices wait behind a button. */
+	#browse-search-form { order: -2; }
+	#browse-options { grid-column: 1 / -1; order: -1; }
+	#browse-options[aria-expanded="false"] ~ .app-control:not(#browse-search-form) { display: none; }
+	#compare-swap { justify-self: start; }
+}
