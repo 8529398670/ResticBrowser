@@ -29,6 +29,8 @@ pub struct Move {
 	pub repo: String,
 	pub state: State,
 	pub problem: String,
+	/// One that waits for a remote is not tried before.
+	pub retry_at: Option<Time>,
 	pub step: Step,
 	pub keep_old: bool,
 	pub from: Place,
@@ -85,6 +87,14 @@ pub fn check_free( tx: &Tx , repo: &str ) -> Result<()> {
 			let message = format!( "a move of {repo} is not done: finish it or remove it from the list first" );
 			Err( conflict( message ).into() )
 		}
+		None => Ok( () ),
+	}
+}
+
+/// Refuses while a move to or from this remote is not done.
+pub fn check_remote_free( tx: &Tx , remote: &str ) -> Result<()> {
+	match tx.find::<Move>( MOVES , |one| one.state != State::Done && [ &one.from , &one.to ].iter().any( |place| place.remote == remote ) )? {
+		Some( one ) => Err( conflict( format!( "a move of {} uses {remote}: finish it or remove it from the list first" , one.repo ) ).into() ),
 		None => Ok( () ),
 	}
 }

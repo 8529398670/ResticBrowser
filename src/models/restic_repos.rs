@@ -4,7 +4,7 @@
 use serde::{ Deserialize , Serialize };
 
 use crate::db::{ RESTIC_REPOS , SealedField , Tx };
-use crate::errors::{ Result , not_found };
+use crate::errors::{ Result , conflict , not_found };
 use crate::restic::places::{ Drive , Place };
 use crate::time::Time;
 
@@ -18,7 +18,10 @@ pub const SEALED_FIELD: SealedField =
 #[serde( default )]
 pub struct SavedRepo {
 	pub name: String,
-	/// Where it was last, below the slots folder: `1/backups/photos`.
+	/// The remote it is on. Empty for a drive in a slot.
+	pub remote: String,
+	/// Where it was last, below the slots folder: `1/backups/photos`. On a
+	/// remote, the folder there.
 	pub path: String,
 	/// The hash of the repo's config file, which no other repo shares.
 	pub fingerprint: String,
@@ -75,10 +78,11 @@ pub fn set_accepts_backups( tx: &Tx , name: &str , accepts: bool ) -> Result<()>
 	changed.map( |_| () ).ok_or_else( || not_found( "no such repo" ).into() )
 }
 
-pub fn set_place( tx: &Tx , name: &str , path: &str , drive: &Drive ) -> Result<()> {
+pub fn set_place( tx: &Tx , name: &str , place: &Place ) -> Result<()> {
 	tx.update::<SavedRepo>( RESTIC_REPOS , key( name ) , |repo| {
-		repo.path = path.to_string();
-		repo.drive = drive.clone();
+		repo.remote.clone_from( &place.remote );
+		repo.path.clone_from( &place.path );
+		repo.drive = place.drive.clone();
 		Ok( () )
 	})?;
 	Ok( () )
@@ -91,6 +95,14 @@ pub fn change_kept( tx: &Tx , name: &str , change: impl FnOnce( &mut Vec<Place> 
 		Ok( () )
 	})?;
 	Ok( () )
+}
+
+/// Refuses while a repo, or a copy a move left, is on this remote.
+pub fn check_remote_free( tx: &Tx , remote: &str ) -> Result<()> {
+	match tx.find::<SavedRepo>( RESTIC_REPOS , |one| one.remote == remote || one.kept.iter().any( |copy| copy.remote == remote ) )? {
+		Some( one ) => Err( conflict( format!( "the repo {} or a copy of it is on {remote}" , one.name ) ).into() ),
+		None => Ok( () ),
+	}
 }
 
 pub fn remove( tx: &Tx , name: &str ) -> Result<()> {

@@ -10,7 +10,8 @@ use rustic_core::{
 	RepositoryOptions , TreeId , WriteBackend,
 };
 
-use super::backend::ReadOnlyFolder;
+use super::backend::ReadOnly;
+use super::files::Files;
 use crate::errors::Result;
 
 /// A repo's password: in a file, or typed in by the owner.
@@ -55,17 +56,13 @@ pub struct Opened {
 	pub repo: Repository<OpenStatus>,
 }
 
-/// Whether the folder holds a repo now. A drive that is not connected leaves
-/// an empty folder, or none.
-pub fn is_connected( folder: &Path ) -> bool {
-	folder.join( "config" ).is_file()
-}
-
-pub fn open( folder: &Path , password: &Password ) -> Result<Opened> {
-	if !is_connected( folder ) {
-		bail!( "the repo is not there: is the drive connected?" );
+pub fn open( files: impl Into<Files> , password: &Password ) -> Result<Opened> {
+	let files = files.into();
+	if !files.is_there() {
+		bail!( "the repo is not there: are its drive or remote connected?" );
 	}
-	Ok( Opened { repo: unlock( Arc::new( ReadOnlyFolder::new( folder ) ) , password , None )? } )
+	let cache = files.cache();
+	Ok( Opened { repo: unlock( Arc::new( ReadOnly::new( files ) ) , password , cache.as_deref() )? } )
 }
 
 /// Opens a repo by whatever reads its files. `cache` is a folder to keep its

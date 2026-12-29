@@ -82,6 +82,7 @@ pub const MOVES: Bucket = Bucket( "moves" );
 /// uses them.
 pub const REMOTES: Bucket = Bucket( "remotes" );
 pub const IMPORTS: Bucket = Bucket( "imports" );
+pub const COPIES: Bucket = Bucket( "copies" );
 pub const IMPORT_SIZES: Bucket = Bucket( "import_sizes" );
 // What a merge keeps of its files (src/restic/merge/hashes.rs), in a database
 // of its own.
@@ -126,6 +127,7 @@ pub const BUCKETS: &[ Bucket ] = &[
 	MOVES,
 	REMOTES,
 	IMPORTS,
+	COPIES,
 	IMPORT_SIZES,
 	MERGE_HASHES,
 	MERGE_CHECKED,

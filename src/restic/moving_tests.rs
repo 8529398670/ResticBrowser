@@ -5,6 +5,8 @@ use std::fs;
 
 use super::super::library::NewRepo;
 use super::super::map::tests::clone;
+use std::path::{ Path , PathBuf };
+
 use super::*;
 use crate::config::Config;
 use crate::db::{ CONTROL_MIGRATIONS , Options , Store };
@@ -31,7 +33,7 @@ impl Place {
 		clone( "alpha" , &place.slot( "1/RESTIC/Alpha" ) );
 		fs::create_dir_all( place.slot( "2/other" ) ).unwrap();
 		let library = place.library();
-		let new = NewRepo { name: "Alpha" , path: "1/RESTIC/Alpha" , password: "test-only" , view: "merged" , missing_files: "grey" };
+		let new = NewRepo { name: "Alpha" , remote: "" , path: "1/RESTIC/Alpha" , password: "test-only" , view: "merged" , missing_files: "grey" };
 		let repo = library.add( &new ).unwrap();
 		library.refresh( &repo , &|| {} ).unwrap();
 		( place , library )
@@ -59,7 +61,7 @@ impl Place {
 }
 
 fn wanted( folder: &str , slot: u32 , keep_old: bool ) -> Wanted<'_> {
-	Wanted { repo: "Alpha" , slot , folder , keep_old }
+	Wanted { repo: "Alpha" , remote: "" , slot , folder , keep_old }
 }
 
 fn status<T>( result: Result<T> ) -> u16 {
@@ -71,6 +73,10 @@ fn go( library: &Library ) -> Result<String> {
 }
 
 /// The first pack of a repo, by name.
+fn files( folder: &Path ) -> Result<Vec<( Name , u64 )>> {
+	Files::from( folder ).all()
+}
+
 fn a_pack( repo: &Path ) -> PathBuf {
 	let ( id , _ ) = files( repo ).unwrap().into_iter().find( |( name , _ )| name.kind == Kind::Data ).unwrap();
 	repo.join( "data" ).join( &id.id()[ ..2 ] ).join( id.id() )
@@ -293,7 +299,7 @@ fn a_kept_copy_is_never_taken_for_the_repo() {
 	library.drives();
 	assert!( !repo.is_connected() );
 	// The repo is needed to know that nothing is only in the old copy.
-	let id = library.delete_kept( "Alpha" , "1/RESTIC/Alpha" ).unwrap().id;
+	let id = library.delete_kept( "Alpha" , "" , "1/RESTIC/Alpha" ).unwrap().id;
 	go( &library ).unwrap();
 	assert_eq!( place.one( &id ).state , State::Waiting );
 	assert!( is_whole( &old ) );
@@ -303,7 +309,7 @@ fn a_kept_copy_is_never_taken_for_the_repo() {
 	assert!( !library.get( "Alpha" ).unwrap().is_connected() );
 	place.back( "2" );
 
-	assert_eq!( status( library.delete_kept( "Alpha" , "2/Alpha" ) ) , 404 );
+	assert_eq!( status( library.delete_kept( "Alpha" , "" , "2/Alpha" ) ) , 404 );
 	go( &library ).unwrap();
 	assert_eq!( place.one( &id ).state , State::Done );
 	let repo = library.get( "Alpha" ).unwrap();
@@ -320,7 +326,7 @@ fn what_only_the_old_copy_has_is_not_deleted() {
 	let ( old , now ) = ( place.slot( "1/RESTIC/Alpha" ) , place.slot( "2/Alpha" ) );
 	let pack = a_pack( &now );
 	fs::rename( &pack , place.folder.path().join( "pack" ) ).unwrap();
-	let id = library.delete_kept( "Alpha" , "1/RESTIC/Alpha" ).unwrap().id;
+	let id = library.delete_kept( "Alpha" , "" , "1/RESTIC/Alpha" ).unwrap().id;
 	assert!( go( &library ).is_err() );
 	assert_eq!( place.one( &id ).state , State::Failed );
 	assert!( is_whole( &old ) );

@@ -71,7 +71,7 @@ fn create( flags: &Flags ) -> Result<()> {
 	}
 	let scratch = Scratch::new( folder_of( &out ) , ".map" )?;
 	let whole = scratch.path().join( "map" );
-	let facts = map::copy( repo , &password , None , &whole , &AtomicBool::new( false ) )?;
+	let facts = map::copy( &repo.into() , &password , None , &whole , &AtomicBool::new( false ) )?;
 	// Under its own name only once it is all there.
 	let part = scratch.path().join( "map.tar" );
 	let mut file = BufWriter::new( File::create_new( &part )? );

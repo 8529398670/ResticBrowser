@@ -68,18 +68,10 @@ impl Import {
 
 	/// When it runs next by itself.
 	pub fn next( &self ) -> Option<Time> {
-		let ( hour , minute ) = wire::clock( self.at.as_deref()? )?;
 		if self.paused {
 			return None;
 		}
-		let zone = TimeZone::get( &self.zone ).unwrap_or( TimeZone::UTC );
-		let last = self.started_at.or( self.created_at )?.timestamp().to_zoned_datetime( zone.clone() );
-		let clock = Clock::new( hour , minute , 0 , 0 ).ok()?;
-		let tomorrow = last.date().tomorrow().ok()?;
-		[ last.date() , tomorrow ].into_iter().find_map( |day| {
-			let at = day.to_datetime( clock ).to_zoned_datetime( zone.clone() ).ok()?;
-			( at > last ).then( || Time::from_unix( at.timestamp().as_second() ) )
-		})
+		next_day( self.at.as_deref()? , &self.zone , self.started_at.or( self.created_at )? )
 	}
 
 	/// It is to be run now.
@@ -89,6 +81,19 @@ impl Import {
 		}
 		self.next().is_some_and( Time::is_past )
 	}
+}
+
+/// The first `HH:MM` after `last`, by the clock of `zone`.
+pub(super) fn next_day( at: &str , zone: &str , last: Time ) -> Option<Time> {
+	let ( hour , minute ) = wire::clock( at )?;
+	let zone = TimeZone::get( zone ).unwrap_or( TimeZone::UTC );
+	let last = last.timestamp().to_zoned_datetime( zone.clone() );
+	let clock = Clock::new( hour , minute , 0 , 0 ).ok()?;
+	let tomorrow = last.date().tomorrow().ok()?;
+	[ last.date() , tomorrow ].into_iter().find_map( |day| {
+		let at = day.to_datetime( clock ).to_zoned_datetime( zone.clone() ).ok()?;
+		( at > last ).then( || Time::from_unix( at.timestamp().as_second() ) )
+	})
 }
 
 /// Every import, in the order they were added.

@@ -44,7 +44,7 @@ impl Place {
 		config.docker.slots_dir = at( "slots" ).display().to_string();
 		config.docker.rclone_dir = at( "rclone" ).display().to_string();
 		let library = Arc::new( Library::open( &config , &at( "app" ) , &key , store ) );
-		let fresh = FreshRepo { name: "Into" , slot: 1 , folder: "RESTIC" , password: "test-only" , accepts_backups: false };
+		let fresh = FreshRepo { name: "Into" , remote: "" , slot: 1 , folder: "RESTIC" , password: "test-only" , accepts_backups: false };
 		library.create( &fresh ).unwrap();
 		let port = TcpListener::bind( "127.0.0.1:0" ).unwrap().local_addr().unwrap().port();
 		let text = format!( "[nas]\ntype = webdav\nvendor = rclone\nurl = http://127.0.0.1:{port}\n" );

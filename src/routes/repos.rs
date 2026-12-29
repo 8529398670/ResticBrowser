@@ -15,10 +15,11 @@ use crate::disk;
 use crate::errors::{ Result , conflict , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
+use crate::models::copies;
 use crate::models::files::content_disposition;
 use crate::restic::library::{ FreshRepo , Library , NewRepo , Repo };
 use crate::restic::map::{ self , Kept };
-use crate::restic::places::{ self , Drive };
+use crate::restic::places::{ self , Drive , Place };
 use crate::restic::slots;
 use crate::time::Time;
 
@@ -34,16 +35,18 @@ fn scan( c: &Ctx , repo: Arc<Repo> ) {
 /// Where something is on the server. Empty is not known.
 #[schema]
 pub struct Location {
-	/// Null for a repo listed in config.yaml.
+	/// Null for a repo listed in config.yaml, and for a remote.
 	pub slot: Option<u32>,
-	/// The whole path on the server.
+	/// The remote it is on. Empty for a drive.
+	pub remote: String,
+	/// The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.
 	pub path: String,
 	/// The partition, such as /dev/sdb2.
 	pub device: String,
 	/// The name the drive was given.
 	pub label: String,
 	pub model: String,
-	/// usb, nvme, sata, sd or virtual.
+	/// usb, nvme, sata, sd, virtual or remote.
 	pub connection: String,
 	pub filesystem: String,
 	pub total_bytes: Option<u64>,
@@ -55,6 +58,7 @@ impl Location {
 		let space = folder.and_then( disk::space );
 		Location {
 			slot,
+			remote: String::new(),
 			path,
 			device: drive.device,
 			label: drive.label,
@@ -66,10 +70,29 @@ impl Location {
 		}
 	}
 
+	/// On a remote, with its size and free space as far as they are known.
+	fn far( remote: &str , folder: &str , ( total , free ): ( Option<u64> , Option<u64> ) ) -> Location {
+		let drive = Drive { label: remote.to_string() , connection: "remote".into() , ..Drive::default() };
+		let at = Location::new( None , format!( "{remote}:{folder}" ) , drive , None );
+		Location { remote: remote.to_string() , total_bytes: total , free_bytes: free , ..at }
+	}
+
+	/// A place something is to go to, or was.
+	pub fn at( library: &Library , place: &Place ) -> Location {
+		if !place.remote.is_empty() {
+			return Location::far( &place.remote , &place.path , ( None , None ) );
+		}
+		let slot = place.path.split( '/' ).next().and_then( |slot| slot.parse().ok() );
+		Location::new( slot , library.on_host( &place.path ) , place.drive.clone() , None )
+	}
+
 	/// Where a repo is, or was last.
 	pub fn of( library: &Library , repo: &Repo ) -> Location {
+		if let Some( far ) = repo.far() {
+			return Location::far( &far.remote , &far.folder , far.space() );
+		}
 		let ( slot , path ) = library.place_of( repo );
-		Location::new( slot , path , repo.drive() , repo.folder().as_deref() )
+		Location::new( slot , path , repo.drive() , repo.folder().as_ref().and_then( |files| files.folder() ) )
 	}
 }
 
@@ -96,6 +119,8 @@ pub struct DriveRepo {
 	pub added_as: Option<String>,
 	/// It is not that repo, but the copy a move left at its old place.
 	pub old_copy: bool,
+	/// It is a copy that is kept up to date (GET /api/owner/copies).
+	pub kept_copy: bool,
 }
 
 #[schema]
@@ -122,6 +147,8 @@ pub struct ListDrivesOut {
 fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 	let library = library( c )?;
 	let drives = library.drives();
+	let copies = c.app.instances.control().store.read( copies::list )?;
+	let is_copy = |path: &str| library.slots().map( |slots| Place::at( slots , path ) ).is_some_and( |place| copies.iter().any( |one| one.to.is( &place ) ) );
 	let known = library.repos();
 	let added = |fingerprint: &str| {
 		let mut added = known.iter().filter( |repo| repo.is_added() );
@@ -153,6 +180,7 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 				DriveRepo {
 					slot: found.slot,
 					added_as: own.map( |repo| repo.entry.name.clone() ),
+					kept_copy: is_copy( &found.path ),
 					old_copy: own.is_some_and( |repo| repo.is_kept_copy( &found.folder ) ),
 					full_path: library.on_host( &found.path ),
 					path: found.path,
@@ -173,7 +201,10 @@ pub struct AddRepoIn {
 	/// 1 to 40 letters, digits, - or _. No other repo may have it.
 	#[field( max_length = 40 , error = "name must be 1 to 40 letters, digits, - or _, starting with a letter or digit" )]
 	pub name: String,
-	/// As GET /api/owner/drives gave it.
+	/// The remote it is on. Empty for a drive in a slot.
+	#[field( default = "" )]
+	pub remote: String,
+	/// As GET /api/owner/drives gave it. On a remote, the repo's folder there.
 	#[field( max_length = 4000 , error = "path is too long" )]
 	pub path: String,
 	/// The repo's password. It is tried first, and kept encrypted.
@@ -199,6 +230,7 @@ pub struct AddRepoIn {
 fn add_repo( c: &Ctx , input: AddRepoIn ) -> Result<RepoChangedOut> {
 	let repo = library( c )?.add( &NewRepo {
 		name: &input.name,
+		remote: &input.remote,
 		path: &input.path,
 		password: &input.password,
 		view: &input.view,
@@ -215,10 +247,14 @@ pub struct CreateRepoIn {
 	/// 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too.
 	#[field( max_length = 40 , error = "name must be 1 to 40 letters, digits, - or _, starting with a letter or digit" )]
 	pub name: String,
-	/// The slot of the drive to make it on. The drive has to be mounted writable.
-	#[field( minimum = 1 , maximum = 10 , error = "slot must be 1 to 10" )]
+	/// The remote to make it on. Empty for a drive in a slot.
+	#[field( default = "" )]
+	pub remote: String,
+	/// The slot of the drive to make it on, if it is not on a remote. The drive has to be mounted
+	/// writable.
+	#[field( minimum = 1 , maximum = 10 , default = 1 , error = "slot must be 1 to 10" )]
 	pub slot: u32,
-	/// The folder on the drive to put it in, such as backups. Empty for the top of the drive.
+	/// The folder on the drive or remote to put it in, such as backups. Empty for the top of the drive.
 	#[field( max_length = 400 , error = "folder is too long" , default = "" )]
 	pub folder: String,
 	/// The repo's password. Empty makes one.
@@ -246,7 +282,7 @@ fn create_repo( c: &Ctx , input: CreateRepoIn ) -> Result<CreateRepoOut> {
 	let password =
 		if input.password.is_empty() { encryption::random_token::<24>() } else { input.password.clone() };
 	let fresh =
-		FreshRepo { name: &input.name , slot: input.slot , folder: &input.folder , password: &password , accepts_backups: true };
+		FreshRepo { name: &input.name , remote: &input.remote , slot: input.slot , folder: &input.folder , password: &password , accepts_backups: true };
 	let repo = library( c )?.create( &fresh )?;
 	c.audit( Kind::Admin , "repo made" , json!( { "repo": input.name , "path": repo.entry.path } ) );
 	c.app.repos_changed();

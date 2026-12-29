@@ -10,6 +10,7 @@
 pub mod api_keys;
 pub mod attempts;
 pub mod clients;
+pub mod copies;
 pub mod credentials;
 pub mod login_tokens;
 pub mod imports;

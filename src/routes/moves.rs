@@ -19,7 +19,7 @@ use crate::time::Time;
 
 /// Has the job take it up at once. If it is just ending its last run, it does
 /// at its next.
-fn start( c: &Ctx ) {
+pub(super) fn start( c: &Ctx ) {
 	let _ = c.app.jobs.run_now( builtin::MOVES );
 	c.app.changes.publish_everywhere( TOPIC );
 }
@@ -28,10 +28,13 @@ fn start( c: &Ctx ) {
 pub struct MoveRepoIn {
 	#[field( path )]
 	pub name: String,
-	/// The slot of the drive to move it to. The drive has to be mounted writable.
-	#[field( minimum = 1 , maximum = 10 , error = "slot must be 1 to 10" )]
+	/// The remote to move it to. Empty for a drive in a slot.
+	#[field( default = "" )]
+	pub remote: String,
+	/// The slot of the drive to move it to, if not to a remote. The drive has to be mounted writable.
+	#[field( minimum = 1 , maximum = 10 , default = 1 , error = "slot must be 1 to 10" )]
 	pub slot: u32,
-	/// The whole folder on that drive, such as backups/photos. It must not be there yet.
+	/// The whole folder on that drive or remote, such as backups/photos. It must not be there yet.
 	#[field( min_length = 1 , max_length = 500 , error = "folder must be 1 to 500 characters" )]
 	pub folder: String,
 	/// Leave the old copy where it is. By default it is deleted once every file of the new one was read
@@ -58,9 +61,9 @@ pub struct MoveStartedOut {
 	errors = [ 404 , 409 , 413 , 503 ],
 )]
 fn move_repo( c: &Ctx , input: MoveRepoIn ) -> Result<MoveStartedOut> {
-	let wanted = Wanted { repo: &input.name , slot: input.slot , folder: &input.folder , keep_old: input.keep_old };
+	let wanted = Wanted { repo: &input.name , remote: &input.remote , slot: input.slot , folder: &input.folder , keep_old: input.keep_old };
 	let one = library( c )?.move_repo( &wanted )?;
-	let detail = json!( { "repo": one.repo , "from": one.from.path , "to": one.to.path , "keep_old": one.keep_old } );
+	let detail = json!( { "repo": one.repo , "from": one.from.path , "remote": one.to.remote , "to": one.to.path , "keep_old": one.keep_old } );
 	c.audit( Kind::Admin , "repo move started" , detail );
 	start( c );
 	Ok( MoveStartedOut { id: one.id } )
@@ -70,7 +73,10 @@ fn move_repo( c: &Ctx , input: MoveRepoIn ) -> Result<MoveStartedOut> {
 pub struct DeleteOldCopyIn {
 	#[field( path )]
 	pub name: String,
-	/// As GET /api/owner/drives gave it.
+	/// The remote it is on. Empty for a drive in a slot.
+	#[field( default = "" )]
+	pub remote: String,
+	/// As GET /api/owner/drives gave it, or the folder on the remote.
 	#[field( max_length = 4000 , error = "path is too long" )]
 	pub path: String,
 }
@@ -87,7 +93,7 @@ pub struct DeleteOldCopyIn {
 	errors = [ 404 , 409 ],
 )]
 fn delete_old_copy( c: &Ctx , input: DeleteOldCopyIn ) -> Result<MoveStartedOut> {
-	let one = library( c )?.delete_kept( &input.name , &input.path )?;
+	let one = library( c )?.delete_kept( &input.name , &input.remote , &input.path )?;
 	c.audit( Kind::Admin , "old copy of a repo deleted" , json!( { "repo": one.repo , "path": input.path } ) );
 	start( c );
 	Ok( MoveStartedOut { id: one.id } )
@@ -195,8 +201,7 @@ fn location( library: &Library , place: &Place ) -> Option<Location> {
 	if place.path.is_empty() {
 		return None;
 	}
-	let slot = place.path.split( '/' ).next().and_then( |slot| slot.parse().ok() );
-	Some( Location::new( slot , library.on_host( &place.path ) , place.drive.clone() , None ) )
+	Some( Location::at( library , place ) )
 }
 
 fn move_row( library: &Library , one: Move ) -> MoveRow {

@@ -138,18 +138,18 @@ const Moves = {
 	async onMove( repo ) {
 		if ( !repo.added ) return App.showError( this.t( "in_config" , { name: repo.name } ) );
 		if ( !repo.connected ) return App.showError( Repos.fill( "not_connected" , { name: repo.name } ) );
-		let drives;
-		try { drives = await Repos.get( "/api/owner/drives" ); } catch ( error ) { return App.showError( error.message ); }
-		const places = drives.slots.filter( ( slot ) => slot.takes_repos ).map( ( slot ) => ( { value: String( slot.number ) , label: Repos.slotOption( slot ) , slot: slot } ) );
-		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_writable" ) );
+		let drives , places;
+		try { [ drives , places ] = await Promise.all( [ Repos.get( "/api/owner/drives" ) , ReposScreen.places() ] ); } catch ( error ) { return App.showError( error.message ); }
+		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_place" ) );
+		const remote = repo.location.remote;
 		const own = drives.repos.find( ( one ) => one.added_as === repo.name && !one.old_copy );
-		const below = own ? own.path.split( "/" ).slice( 1 ).join( "/" ) || repo.name : repo.name;
+		const inside = remote ? repo.location.path.slice( remote.length + 1 ) : own ? own.path.split( "/" ).slice( 1 ).join( "/" ) : "";
 		const from = drives.slots.find( ( slot ) => slot.number === repo.location.slot );
-		const deletes = Boolean( from && from.takes_repos );
-		const other = places.find( ( place ) => place.slot.number !== repo.location.slot ) || places[ 0 ];
+		const deletes = Boolean( remote || ( from && from.takes_repos ) );
+		const other = places.find( ( place ) => place.slot.remote ? place.slot.remote !== remote : place.slot.number !== repo.location.slot ) || places[ 0 ];
 		const fields = [
-			{ name: "slot" , label: I18n.get( "backups.create_slot" ) , type: "select" , options: places , value: other.value },
-			{ name: "folder" , label: I18n.get( "merge.target_folder" ) , value: below , required: true , maxLength: 500 , help: this.t( "folder_help" ) },
+			{ name: "place" , label: I18n.get( "backups.create_place" ) , type: "select" , options: places , value: other.value },
+			{ name: "folder" , label: I18n.get( "backups.create_folder" ) , value: inside || repo.name , required: true , maxLength: 500 , help: this.t( "folder_help" ) , suggest: ReposScreen.suggest },
 		];
 		if ( deletes ) fields.push( { name: "keep_old" , label: this.t( "keep_old" ) , type: "checkbox" , help: this.t( "keep_old_help" ) } );
 		const saved = await Dom.form( {
@@ -158,13 +158,13 @@ const Moves = {
 			fields: fields,
 			note: ( values ) => [
 				Dom.el( "div" , { class: "mb-2" , children: [ document.createTextNode( this.t( "now_in" ) + " " ) , Dom.el( "code" , { class: "text-break" , text: repo.location.path } ) ] } ),
-				...Repos.slotNote( places.find( ( place ) => place.value === values.slot ).slot , values.folder ),
+				...Repos.placeNote( places , values.place , values.folder ),
 				...( deletes ? [] : [ Dom.el( "div" , { class: "alert alert-warning mt-3 mb-0" , children: [
 					Dom.el( "p" , { class: "mb-2" , text: this.t( "read_only" ) } ),
 					Dom.el( "pre" , { class: "mb-0 small text-wrap text-break" , text: this.commands( repo.location ) } ),
 				] } ) ] ),
 			],
-			save: ( values ) => Api.post( "/api/owner/repos/" + encodeURIComponent( repo.name ) + "/move" , { slot: Number( values.slot ) , folder: values.folder , keep_old: deletes ? values.keep_old : true } ),
+			save: ( values ) => Api.post( "/api/owner/repos/" + encodeURIComponent( repo.name ) + "/move" , { ...Repos.placeOf( values.place ) , folder: values.folder , keep_old: deletes ? values.keep_old : true } ),
 		});
 		if ( !saved ) return;
 		await this.load();

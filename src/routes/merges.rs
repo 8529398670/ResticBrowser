@@ -4,13 +4,13 @@ use macros::{ route , schema };
 use serde_json::json;
 
 use super::restic::library;
-use crate::disk;
 use crate::encryption;
 use crate::errors::{ Result , conflict , invalid , invalid_field , refuse };
 use crate::http::Ctx;
 use crate::jobs::builtin;
 use crate::logs::Kind;
 use crate::models::merges::{ self , Copied , Damaged , Layout , Merge , Part , State };
+use crate::restic::files::Files;
 use crate::restic::library::{ FreshRepo , Library , Repo };
 use crate::restic::merge::{ Live , Phase , TOPIC , layout };
 use crate::restic::store::HEADROOM;
@@ -213,8 +213,8 @@ fn parts_of( library: &Library , layout: Layout , asked: &[ Asked ] ) -> Result<
 	Ok( ( parts , needed ) )
 }
 
-fn check_room( folder: &std::path::Path , needed: u64 ) -> Result<()> {
-	let free = disk::space( folder ).map( |space| space.free_bytes );
+fn check_room( folder: &Files , needed: u64 ) -> Result<()> {
+	let free = folder.free_bytes();
 	if free.is_some_and( |free| free < needed ) {
 		let gigabytes = |bytes: u64| bytes.div_ceil( 1_000_000_000 );
 		let message = format!(
@@ -280,10 +280,11 @@ fn create_merge( c: &Ctx , input: CreateMergeIn ) -> Result<CreateMergeOut> {
 	if !slots::look( root ).slots.iter().any( |slot| slot.number == input.slot ) {
 		return Err( conflict( "there is no drive in this slot" ).field( "slot" ).into() );
 	}
-	check_room( &root.join( input.slot.to_string() ) , needed )?;
+	check_room( &root.join( input.slot.to_string() ).into() , needed )?;
 	let password =
 		if input.password.is_empty() { encryption::random_token::<24>() } else { input.password.clone() };
 	library.create( &FreshRepo {
+		remote: "",
 		name: &input.name,
 		slot: input.slot,
 		folder: &input.folder,

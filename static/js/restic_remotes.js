@@ -86,10 +86,20 @@ const Remotes = {
 		return [ Dom.badge( this.t( "connected" ) , "success" ) , ...( space ? [ this.small( space ) ] : [] ) ];
 	},
 
+	// The repos on a remote, and the copies there.
+	holds( name ) {
+		const repos = Repos.list.filter( ( repo ) => repo.location && repo.location.remote === name ).map( ( repo ) => repo.name );
+		const copies = Copies.list.filter( ( one ) => one.to.remote === name ).map( ( one ) => one.repo );
+		return [ repos.length > 0 ? this.t( "holds_repos" , { names: repos.join( ", " ) } ) : "" , copies.length > 0 ? this.t( "holds_copies" , { names: copies.join( ", " ) } ) : "" ].filter( Boolean );
+	},
+
 	renderRemotes() {
 		const button = ( key , run , tone ) => Dom.el( "button" , { class: "btn btn-sm btn-outline-" + ( tone || "secondary" ) , text: this.t( key ) , attrs: { type: "button" } , on: { click: run } } );
 		const rows = this.list.map( ( remote ) => Dom.el( "tr" , { children: [
-			Dom.el( "td" , { class: "fw-semibold text-break remote-name" , text: remote.name } ),
+			Dom.el( "td" , { children: [
+				Dom.el( "div" , { class: "fw-semibold text-break remote-name" , text: remote.name } ),
+				...this.holds( remote.name ).map( ( text ) => this.small( text ) ),
+			] } ),
 			Dom.el( "td" , { children: [
 				Dom.el( "div" , { text: remote.kind } ),
 				...( remote.address || remote.folder ? [ Dom.el( "div" , { class: "small text-break font-monospace" , text: [ remote.address , remote.folder ].filter( Boolean ).join( "/" ) } ) ] : [] ),
@@ -298,11 +308,10 @@ const Remotes = {
 		const option = ( value , label ) => Dom.el( "option" , { text: label , attrs: { value: value } } );
 		if ( !one ) {
 			let drives;
-			try { drives = await Repos.get( "/api/owner/drives" ); } catch ( error ) { return App.showError( error.message ); }
+			try { [ drives , this.places ] = await Promise.all( [ Repos.get( "/api/owner/drives" ) , ReposScreen.places() ] ); } catch ( error ) { return App.showError( error.message ); }
 			const writable = drives.slots.filter( ( slot ) => slot.takes_repos );
-			this.places = writable.map( ( slot ) => ( { value: String( slot.number ) , label: Repos.slotOption( slot ) , slot: slot } ) );
-			const open = Repos.list.filter( ( repo ) => repo.added && repo.connected && writable.some( ( slot ) => slot.number === repo.location.slot ) );
-			if ( writable.length === 0 ) return App.showError( I18n.get( "backups.no_writable" ) );
+			const open = Repos.list.filter( ( repo ) => repo.added && repo.connected && ( repo.location.remote || writable.some( ( slot ) => slot.number === repo.location.slot ) ) );
+			if ( this.places.length === 0 ) return App.showError( I18n.get( "backups.no_place" ) );
 			const usable = this.list.filter( ( each ) => !each.problem );
 			Dom.get( "import-from" ).replaceChildren(
 				...usable.map( ( each ) => option( "remote:" + each.name , each.name + " · " + each.kind ) ),
@@ -345,7 +354,7 @@ const Remotes = {
 		Dom.swap( Dom.get( "import-repo-place" ) , ...( fresh || this.one ? [] : Repos.where( Repos.named( repo.slice( 5 ) ) ) ) );
 		const place = this.places.find( ( each ) => each.value === Dom.get( "import-slot" ).value );
 		const name = Dom.get( "import-new-name" );
-		Dom.swap( Dom.get( "import-slot-note" ) , ...( fresh && place ? Repos.slotNote( place.slot , name.value.trim() || name.placeholder ) : [] ) );
+		Dom.swap( Dom.get( "import-slot-note" ) , ...( fresh && place ? Repos.placeNote( this.places , place.value , name.value.trim() || name.placeholder ) : [] ) );
 	},
 
 	// Shows what is in a folder, and picks it.

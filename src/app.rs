@@ -252,6 +252,12 @@ impl App {
 		result
 	}
 
+	/// Brings the copies of repos up to date that are due.
+	pub fn run_copies( &self ) -> crate::errors::Result<String> {
+		let changes = self.changes.clone();
+		self.restic.run_copies( Arc::new( move || changes.publish_everywhere( crate::restic::copying::TOPIC ) ) )
+	}
+
 	/// Does the imports that are due.
 	pub fn run_imports( &self ) -> crate::errors::Result<String> {
 		let changes = self.changes.clone();

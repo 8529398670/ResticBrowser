@@ -79,6 +79,8 @@ async fn serve() -> Result<()> {
 	let control = open_control( &app ).await?;
 	let config_watch = tokio::spawn( watch_config( app.clone() ) );
 	crate::jobs::start( &app );
+	// Repos on remotes count as away until they were looked at.
+	let _ = app.jobs.run_now( crate::jobs::builtin::REMOTES );
 
 	let ( stop , mut stopping ) = tokio::sync::watch::channel( false );
 	let answers = {

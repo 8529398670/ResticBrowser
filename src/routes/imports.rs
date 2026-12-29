@@ -26,7 +26,7 @@ fn start( c: &Ctx ) {
 	c.app.changes.publish_everywhere( TOPIC );
 }
 
-fn check_zone( zone: &str ) -> Result<()> {
+pub(super) fn check_zone( zone: &str ) -> Result<()> {
 	match jiff::tz::TimeZone::get( zone ) {
 		Ok( _ ) => Ok( () ),
 		Err( _ ) => Err( invalid_field( "zone" , "zone must be a time zone such as Europe/Berlin" ).into() ),
@@ -272,8 +272,7 @@ fn import_row( library: &Library , one: Import ) -> ImportRow {
 	let live = library.imports.live( &one.id );
 	let live = live.as_deref();
 	let from = one.remote.is_empty().then( || {
-		let slot = one.place.path.split( '/' ).next().and_then( |slot| slot.parse().ok() );
-		Location::new( slot , library.on_host( &one.place.path ) , one.place.drive.clone() , None )
+		Location::at( library , &one.place )
 	});
 	let so_far = |read: fn( &crate::restic::importing::Live ) -> &std::sync::atomic::AtomicU64| {
 		live.map_or( 0 , |live| read( live ).load( Ordering::Relaxed ) )

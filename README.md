@@ -1,6 +1,6 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is an old copy, after a repo was moved and the new copy was checked.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is a copy of a repo: the old one after a checked move, or one you remove. Repos can be on drives, on Samba shares and in clouds.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
@@ -46,14 +46,14 @@ Removing a repo on the Repos screen deletes its saved password and index. Its ma
 
 ## Move a repo
 
-On the Repos screen, choose **Move** in the row of a repo, then a writable drive and the folder it is to be in. It keeps its name, password, index, maps and backups.
+On the Repos screen, choose **Move** in the row of a repo, then a writable drive or a remote and the folder it is to be in. It keeps its name, password, index, maps and backups.
 
 1. **Copy.** Every file is compared with its hash as it is read. A damaged one stops the move, and nothing is deleted.
-2. **Check.** Every file is read back from the new drive. Backups to the repo go on during both steps.
+2. **Check.** Every file is read back from the new place. On a remote that is a download of the whole repo. Backups to the repo go on during both steps.
 3. **Switch.** New backups are held up for the last look at what came in since. The computers try again by themselves.
 4. **Delete.** The old copy goes, unless you choose **Keep the old copy**. Only restic's own files are deleted, and only while the repo has every one of them. Other files in the folder stay.
 
-Within one drive the folder is only renamed. A move goes on after a restart, waits for a drive that was unplugged, and can be stopped. Several can be queued; they run one after the other. Removing a stopped one from the list deletes its unfinished copy.
+Within one drive the folder is only renamed. A move goes on after a restart, waits for a drive that was unplugged or a remote that does not answer, and can be stopped. Several can be queued; they run one after the other. Removing a stopped one from the list deletes its unfinished copy.
 
 An old copy on a drive that is mounted read-only cannot be deleted. It stays, and the **Drives** card lists it as an old copy, with a button to delete it once the drive is writable:
 
@@ -64,9 +64,21 @@ docker/slots.sh mount 1 /dev/sdb1 --writable --keep
 
 An old copy is never used in place of the repo, not even while the drive of the repo is away. A repo listed in `config.yaml` is moved by hand.
 
-## Import from Samba shares and clouds
+## Keep a copy somewhere else
 
-The Remotes screen lists folders that are somewhere else, and imports them into a restic repo. It uses [rclone](https://rclone.org), which is in the image.
+On the Repos screen, choose **Copy to…** in the row of a repo, then a drive or a remote. The copy is a complete repo with the same password, which restic can use without this app.
+
+- The first run sends everything, reads every file back and has restic check it. Later ones send only what is new, once a day or when you choose **Update now**.
+- Nothing is ever removed from a copy, not even what was pruned from the repo.
+- A copy waits for a drive or remote that is away, and goes on from there.
+- The Repos table shows where each copy is and how old it is.
+- **Remove** leaves the files as an old copy, or deletes them. They are only deleted while the repo has every one of them. After a prune it does not, so delete the folder by hand then.
+
+To use a copy when the repo is lost, remove the repo from the app and add the copy with **Add repo**.
+
+## Remotes: Samba shares and clouds
+
+The Remotes screen lists folders that are somewhere else. Import them into a restic repo, or put repos and copies on them. It uses [rclone](https://rclone.org), which is in the image.
 
 - **The server's own rclone config** is found by itself. `docker.rclone_dir` (`~/.config/rclone`) is mounted read-only, and a remote you add to it with `rclone config` shows up within seconds.
 - **Add a Samba share** needs the server, the share and a user.
@@ -76,7 +88,15 @@ What you add in the app is encrypted in the database. rclone gets it through a f
 
 An import copies a folder of a remote, or of a drive in a slot, into a repo as a snapshot, once or every day. Files go straight into the repo, so it needs no room for a copy. Files with the same size and date as last time are not read again. An import that was cut off goes on, waits for a remote or drive that is away, and lists every file it could not read.
 
-A repo that is imported into has to be on a drive that is mounted writable.
+A repo that is imported into has to be on a remote, or on a drive that is mounted writable.
+
+### Repos on a remote
+
+**New repo**, **Move** and **Copy to…** offer the remotes beside the drives, and **Add repo** takes a repo that is on one already. Such a repo can do all that others can: browse, download, back up to, map, and merge into a new repo. A merge writes its new repo to a drive; move or copy it from there.
+
+- The first read, downloads and backups are as slow as the connection. What is needed over and over is kept on the server, in the data folder.
+- What a computer backs up is held in the data folder until it is whole and has the right hash, and is sent on then. That needs 1 GB free there.
+- The remotes are asked every minute whether their repos are there, and less often while they do not answer. Until then a repo shows as not connected, and can still be browsed.
 
 ## Or list a repo in config.yaml
 

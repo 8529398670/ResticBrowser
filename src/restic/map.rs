@@ -16,7 +16,9 @@ use rustic_core::{ Id , TreeId };
 use serde::{ Deserialize , Serialize };
 use sha2::{ Digest , Sha256 };
 
+use super::files::Files;
 use super::reader::{ self , Password };
+use super::store::{ Kind , Name };
 use crate::backup::archive::Scratch;
 use crate::db::create_private_dir;
 use crate::disk;
@@ -53,28 +55,20 @@ pub struct Kept {
 	pub facts: Facts,
 }
 
-fn names( folder: &Path ) -> Result<BTreeSet<String>> {
-	let mut found = BTreeSet::new();
-	for entry in fs::read_dir( folder ).with_context( || format!( "listing {}" , folder.display() ) )? {
-		// Anything that is not named by an id is not the repo's.
-		let name = entry?.file_name();
-		if let Some( name ) = name.to_str().filter( |name| name.parse::<Id>().is_ok() ) {
-			found.insert( name.to_string() );
-		}
-	}
-	Ok( found )
+fn names( files: &Files , folder: &str ) -> Result<BTreeSet<String>> {
+	let kind = Kind::parse( folder ).context( "a repo has no such files" )?;
+	Ok( files.list( kind )?.into_iter().map( |( name , _ )| name ).collect() )
 }
 
-fn pack_path( name: &str ) -> String {
-	format!( "data/{}/{name}" , &name[ ..2 ] )
+fn path_of( kind: &str , name: &str ) -> String {
+	if kind == "data" { format!( "data/{}/{name}" , &name[ ..2 ] ) } else { format!( "{kind}/{name}" ) }
 }
 
 /// Reads a file to its end into `into` and answers its size and hash.
-fn pass( from: &Path , into: &mut dyn Write ) -> Result<( u64 , String )> {
-	let mut file = File::open( from ).with_context( || format!( "reading {}" , from.display() ) )?;
+fn pass( mut file: impl Read , from: &str , into: &mut dyn Write ) -> Result<( u64 , String )> {
 	let ( mut hash , mut size , mut piece ) = ( Sha256::new() , 0 , vec![ 0; PIECE ] );
 	loop {
-		let read = file.read( &mut piece ).with_context( || format!( "reading {}" , from.display() ) )?;
+		let read = file.read( &mut piece ).with_context( || format!( "reading {from}" ) )?;
 		if read == 0 {
 			return Ok( ( size , hex::encode( hash.finalize() ) ) );
 		}
@@ -85,7 +79,7 @@ fn pass( from: &Path , into: &mut dyn Write ) -> Result<( u64 , String )> {
 }
 
 struct Copy<'a> {
-	source: &'a Path,
+	source: &'a Files,
 	previous: Option<&'a Path>,
 	into: &'a Path,
 	stop: &'a AtomicBool,
@@ -95,13 +89,15 @@ struct Copy<'a> {
 impl Copy<'_> {
 	/// Puts one file named by its hash in the map. One the last map has is
 	/// linked and takes no room, if it is still whole there.
-	fn file( &mut self , path: &str , name: &str ) -> Result<()> {
+	fn file( &mut self , kind: &str , name: &str ) -> Result<()> {
+		let path = &path_of( kind , name );
 		if self.stop.load( Ordering::Relaxed ) {
 			bail!( "the map was stopped" );
 		}
 		let to = self.into.join( path );
 		if let Some( old ) = self.previous.map( |folder| folder.join( path ) )
-			&& let Ok( ( size , hash ) ) = pass( &old , &mut io::sink() )
+			&& let Ok( kept ) = File::open( &old )
+			&& let Ok( ( size , hash ) ) = pass( kept , path , &mut io::sink() )
 			&& hash == name
 			&& fs::hard_link( &old , &to ).is_ok()
 		{
@@ -109,7 +105,7 @@ impl Copy<'_> {
 			return Ok( () );
 		}
 		let mut file = File::create_new( &to )?;
-		let ( size , hash ) = pass( &self.source.join( path ) , &mut file )?;
+		let ( size , hash ) = pass( self.source.read( &Name::new( kind , name )? , 0 , None )? , path , &mut file )?;
 		if hash != name {
 			bail!( "{path} in the repo is damaged: its contents do not match its name" );
 		}
@@ -140,7 +136,7 @@ fn listing_packs( opened: &reader::Opened ) -> Result<BTreeSet<( String , u64 )>
 
 /// Makes a map of the repo at `source` in the empty folder `into`.
 pub fn copy(
-	source: &Path,
+	source: &Files,
 	password: &Password,
 	previous: Option<&Path>,
 	into: &Path,
@@ -150,26 +146,26 @@ pub fn copy(
 	create_private_dir( &into.join( "data" ) )?;
 	for folder in WHOLE {
 		create_private_dir( &into.join( folder ) )?;
-		for name in names( &source.join( folder ) )? {
-			copy.file( &format!( "{folder}/{name}" ) , &name )?;
+		for name in names( source , folder )? {
+			copy.file( folder , &name )?;
 			copy.facts.snapshots += u64::from( folder == "snapshots" );
 		}
 	}
-	let config = fs::read( source.join( "config" ) ).context( "reading the repo's config" )?;
+	let config = source.read_all( &Name::new( "config" , "config" )? ).context( "reading the repo's config" )?;
 	fs::write( into.join( "config" ) , &config )?;
 	copy.count( config.len() as u64 );
 
 	// The copy's own index says what is needed, so the two always agree.
 	let opened = reader::open( into , password )?;
 	let packs = listing_packs( &opened )?;
-	let is_new = |name: &str| previous.is_none_or( |old| !old.join( pack_path( name ) ).exists() );
+	let is_new = |name: &str| previous.is_none_or( |old| !old.join( path_of( "data" , name ) ).exists() );
 	let needed: u64 = packs.iter().filter( |( name , _ )| is_new( name ) ).map( |( _ , size )| size ).sum();
 	if disk::space( into ).is_some_and( |space| space.free_bytes < needed + HEADROOM ) {
 		bail!( "there is not enough free space for the map: it needs {} MB more" , needed.div_ceil( 1_000_000 ) );
 	}
 	for ( name , _ ) in &packs {
 		create_private_dir( &into.join( "data" ).join( &name[ ..2 ] ) )?;
-		copy.file( &pack_path( name ) , name )?;
+		copy.file( "data" , name )?;
 	}
 	let facts = copy.facts;
 	let snapshots = opened.snapshots()?;
@@ -235,13 +231,13 @@ impl Maps {
 	pub fn make(
 		&self,
 		name: &str,
-		source: &Path,
+		source: &Files,
 		password: &Password,
 		keep: usize,
 		stop: &AtomicBool,
 	) -> Result<Option<Kept>> {
 		let fingerprint =
-			super::slots::fingerprint( source ).context( "the repo is not there: is the drive connected?" )?;
+			source.fingerprint().context( "the repo is not there: is the drive connected?" )?;
 		let own = own_folder( name , &fingerprint );
 		let folder = self.folder.join( &own );
 		create_private_dir( &folder )?;
@@ -295,9 +291,10 @@ fn folders( folder: &Path ) -> Vec<String> {
 		.collect()
 }
 
-fn is_unchanged( source: &Path , map: &Path ) -> Result<bool> {
+fn is_unchanged( source: &Files , map: &Path ) -> Result<bool> {
+	let map = Files::from( map );
 	for folder in WHOLE {
-		if names( &source.join( folder ) )? != names( &map.join( folder ) )? {
+		if names( source , folder )? != names( &map , folder )? {
 			return Ok( false );
 		}
 	}
@@ -391,7 +388,7 @@ pub fn check_files( map: &Path ) -> Result<Facts> {
 		if whole.is_dir() {
 			continue;
 		}
-		let ( size , hash ) = pass( &whole , &mut io::sink() )?;
+		let ( size , hash ) = pass( File::open( &whole )? , &path.to_string_lossy() , &mut io::sink() )?;
 		if path != Path::new( "config" ) && path.file_name().is_none_or( |name| name != hash.as_str() ) {
 			bail!( "{} is damaged: its contents do not match its name" , path.display() );
 		}

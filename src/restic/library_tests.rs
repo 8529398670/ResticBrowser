@@ -38,7 +38,7 @@ impl Place {
 }
 
 fn new<'a>( name: &'a str , path: &'a str , password: &'a str ) -> NewRepo<'a> {
-	NewRepo { name , path , password , view: "merged" , missing_files: "grey" }
+	NewRepo { name , remote: "" , path , password , view: "merged" , missing_files: "grey" }
 }
 
 fn status<T>( result: Result<T> ) -> u16 {
@@ -130,7 +130,7 @@ fn a_repo_of_the_config_is_changed_there_only() {
 }
 
 fn fresh<'a>( name: &'a str , slot: u32 , folder: &'a str ) -> FreshRepo<'a> {
-	FreshRepo { name , slot , folder , password: "made here" , accepts_backups: true }
+	FreshRepo { name , remote: "" , slot , folder , password: "made here" , accepts_backups: true }
 }
 
 #[test]

@@ -50,13 +50,13 @@ impl Place {
 		let mut parts = Vec::new();
 		for name in names {
 			let path = format!( "1/{name}" );
-			let new = NewRepo { name , path: &path , password: "test-only" , view: "merged" , missing_files: "grey" };
+			let new = NewRepo { name , remote: "" , path: &path , password: "test-only" , view: "merged" , missing_files: "grey" };
 			let repo = library.add( &new ).unwrap();
 			library.refresh( &repo , &|| {} ).unwrap();
 			let snapshots = layout::plan_of( layout , name , repo.index.as_ref().unwrap() ).unwrap();
 			parts.push( Part { repo: name.to_string() , volume: name.to_string() , snapshots } );
 		}
-		let fresh = FreshRepo { name: "All" , slot: 2 , folder: "" , password: "test-only" , accepts_backups: false };
+		let fresh = FreshRepo { name: "All" , remote: "" , slot: 2 , folder: "" , password: "test-only" , accepts_backups: false };
 		library.create( &fresh ).unwrap();
 		let merge = Merge { target: "All".into() , layout , check: true , parts , ..Merge::default() };
 		self.store.write( |tx| merges::add( tx , merge ) ).unwrap().id

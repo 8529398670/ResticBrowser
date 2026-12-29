@@ -165,7 +165,8 @@ fn list_repos( c: &Ctx ) -> Result<ListReposOut> {
 			connected: repo.is_connected(),
 			scanning: repo.is_scanning(),
 			folders_read: repo.folders_read(),
-			problem: repo.problem(),
+			// For a remote: why it does not answer.
+			problem: repo.problem().or_else( || repo.far().map( |far| far.problem() ).filter( |problem| !problem.is_empty() ) ),
 			snapshots: snapshots.len() as u64,
 			files: totals.files,
 			folders: totals.folders,

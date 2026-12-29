@@ -73,6 +73,10 @@ impl Kind {
 	fn may_be_added( self ) -> bool {
 		matches!( self , Kind::Snapshot | Kind::Index | Kind::Data | Kind::Lock )
 	}
+
+	pub fn check_addable( self ) -> Result<()> {
+		if self.may_be_added() { Ok( () ) } else { Err( invalid( "a backup does not add files of this kind" ).into() ) }
+	}
 }
 
 /// One file of a repo. Its name has been checked, so it leads nowhere else.
@@ -82,7 +86,7 @@ pub struct Name {
 	id: String,
 }
 
-fn is_id( text: &str ) -> bool {
+pub(super) fn is_id( text: &str ) -> bool {
 	text.len() == 64 && text.bytes().all( |byte| matches!( byte , b'0'..=b'9' | b'a'..=b'f' ) )
 }
 
@@ -110,6 +114,15 @@ impl Name {
 
 	fn path( &self , repo: &Path ) -> PathBuf {
 		self.folder( repo ).join( &self.id )
+	}
+
+	/// Its path in a repo, as on a remote.
+	pub fn below( &self ) -> String {
+		match self.kind {
+			Kind::Config => "config".into(),
+			Kind::Data => format!( "data/{}/{}" , &self.id[ ..2 ] , self.id ),
+			kind => format!( "{}/{}" , kind.folder() , self.id ),
+		}
 	}
 }
 
@@ -181,7 +194,7 @@ pub enum Added {
 }
 
 /// Removes an upload that did not come to its end.
-struct Unfinished( Option<PathBuf> );
+pub(super) struct Unfinished( Option<PathBuf> );
 
 impl Drop for Unfinished {
 	fn drop( &mut self ) {
@@ -195,10 +208,10 @@ impl Drop for Unfinished {
 static PLACING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new( None );
 static PLACED: Condvar = Condvar::new();
 
-struct Placing( PathBuf );
+pub(super) struct Placing( PathBuf );
 
 impl Placing {
-	fn enter( path: &Path ) -> Placing {
+	pub(super) fn enter( path: &Path ) -> Placing {
 		let guard = PLACING.lock().unwrap_or_else( |err| err.into_inner() );
 		let mut guard = PLACED
 			.wait_while( guard , |all| all.as_ref().is_some_and( |all| all.contains( path ) ) )
@@ -232,9 +245,7 @@ fn add_with(
 	free: Option<u64>,
 	allow: impl FnOnce() -> Result<()>,
 ) -> Result<Added> {
-	if !name.kind.may_be_added() {
-		return Err( invalid( "a backup does not add files of this kind" ).into() );
-	}
+	name.kind.check_addable()?;
 	// A lock is a few hundred bytes, and lets a full drive say what is wrong.
 	if name.kind != Kind::Lock && free.is_some_and( |free| free < HEADROOM ) {
 		return Err( refuse( 413 , "the drive with this repo is almost full" ).into() );
@@ -247,22 +258,23 @@ fn add_with(
 	receive( repo , name , from , MOST_BYTES , allow )
 }
 
-fn receive(
-	repo: &Path,
-	name: &Name,
-	mut from: impl Read,
-	most: u64,
-	allow: impl FnOnce() -> Result<()>,
-) -> Result<Added> {
-	let folder = name.folder( repo );
-	fs::create_dir_all( &folder ).with_context( || format!( "making {}" , folder.display() ) )?;
+/// A file that is here whole, and has the hash of its name, but does not count
+/// yet. It is gone when this is dropped.
+pub(super) struct Held {
+	unfinished: Unfinished,
+	pub path: PathBuf,
+	pub size: u64,
+}
+
+pub(super) fn hold( folder: &Path , name: &Name , mut from: impl Read , most: u64 ) -> Result<Held> {
+	fs::create_dir_all( folder ).with_context( || format!( "making {}" , folder.display() ) )?;
 	let aside = folder.join( format!( "{}{UNFINISHED}{}" , name.id , encryption::random_token::<6>() ) );
 	let mut file = File::options()
 		.write( true )
 		.create_new( true )
 		.open( &aside )
 		.with_context( || format!( "writing {}" , aside.display() ) )?;
-	let mut unfinished = Unfinished( Some( aside.clone() ) );
+	let unfinished = Unfinished( Some( aside.clone() ) );
 	let ( mut hash , mut size , mut piece ) = ( Sha256::new() , 0u64 , vec![ 0; PIECE ] );
 	loop {
 		// A sender that stops half way is their trouble, not a failure here.
@@ -283,8 +295,19 @@ fn receive(
 		return Err( invalid( "the file does not have the hash it is named by" ).into() );
 	}
 	file.sync_all()?;
-	drop( file );
+	Ok( Held { unfinished , path: aside , size } )
+}
 
+fn receive(
+	repo: &Path,
+	name: &Name,
+	from: impl Read,
+	most: u64,
+	allow: impl FnOnce() -> Result<()>,
+) -> Result<Added> {
+	let folder = name.folder( repo );
+	let mut held = hold( &folder , name , from , most )?;
+	let size = held.size;
 	let path = name.path( repo );
 	let _placing = Placing::enter( &path );
 	match fs::symlink_metadata( &path ) {
@@ -294,8 +317,8 @@ fn receive(
 		Err( err ) => return Err( err.into() ),
 	}
 	allow()?;
-	fs::rename( &aside , &path ).with_context( || format!( "placing {}" , path.display() ) )?;
-	unfinished.0 = None;
+	fs::rename( &held.path , &path ).with_context( || format!( "placing {}" , path.display() ) )?;
+	held.unfinished.0 = None;
 	// Not every file system can sync a folder, and exFAT is one.
 	#[cfg( unix )]
 	let _ = File::open( &folder ).and_then( |folder| folder.sync_all() );

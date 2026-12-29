@@ -16,6 +16,7 @@ use crate::config::IN_CONTAINER;
 use crate::errors::{ Result , invalid , not_found , refuse , unavailable };
 use crate::http::{ Ctx , Response , Sent };
 use crate::models::clients::{ self , Run };
+use crate::restic::files::Files;
 use crate::restic::library::Repo;
 use crate::restic::reader::Password;
 use crate::restic::store::{ self , Added , Kind , Name };
@@ -343,7 +344,7 @@ fn start_run( c: &Ctx ) -> Result<Response> {
 	c.app.clients_changed();
 	let ready = c.app.restic.get( &task.repo ).and_then( |repo| {
 		let folder = repo.folder_to_add_to()?;
-		store::sweep( &folder );
+		folder.sweep();
 		control( c ).write( |tx| {
 			clients::change_run( tx , &client.id , &run.id , |run| run.fingerprint = repo.fingerprint() )
 		})?;
@@ -455,12 +456,12 @@ fn list_files( c: &Ctx , input: ListFilesIn ) -> Result<Response> {
 	let ( _ , folder ) = place( c , &input.run )?;
 	let kind = Kind::parse( &input.kind ).ok_or_else( || not_found( "a repo has no such files" ) )?;
 	let files: Vec<wire::RepoFile> =
-		store::list( &folder , kind )?.into_iter().map( |( name , size )| wire::RepoFile { name , size } ).collect();
+		folder.list( kind )?.into_iter().map( |( name , size )| wire::RepoFile { name , size } ).collect();
 	answer( &files )
 }
 
 /// The run, and the folder of its repo while that accepts backups.
-fn place( c: &Ctx , run: &str ) -> Result<( Run , PathBuf )> {
+fn place( c: &Ctx , run: &str ) -> Result<( Run , Files )> {
 	let run = open_run( c , run )?;
 	let repo = c.app.restic.get( &run.repo )?;
 	if run.fingerprint.is_none() || repo.fingerprint() != run.fingerprint {
@@ -500,10 +501,10 @@ fn get_file( c: &Ctx , input: GetFileIn ) -> Result<Response> {
 	let name = Name::new( &input.kind , &input.name )?;
 	let size = HeaderName::from_static( wire::SIZE_HEADER );
 	if c.method == "HEAD" {
-		return Ok( Response::new( 200 ).header( size , store::size( &folder , &name )?.to_string() ) );
+		return Ok( Response::new( 200 ).header( size , folder.size( &name )?.to_string() ) );
 	}
-	let part = store::read( &folder , &name , input.offset , input.length )?;
-	let length = part.limit().to_string();
+	let part = folder.read( &name , input.offset , input.length )?;
+	let length = part.size.to_string();
 	Ok( Response::reader( "application/octet-stream" , part )
 		.header( size , length )
 		.header( header::CACHE_CONTROL , "private, no-store" ) )
@@ -549,7 +550,7 @@ fn add( c: &Ctx , input: &AddFileIn , body: &mut dyn Read ) -> Result<()> {
 	let ( run , folder ) = place( c , &input.run )?;
 	let name = Name::new( &input.kind , &input.name )?;
 	let is_lock = name.kind == Kind::Lock;
-	let added = store::add( &folder , &name , body , || {
+	let added = folder.add( &name , body , || {
 		// It may have been unlinked or cancelled, or the repo closed, meanwhile.
 		place( c , &input.run )?;
 		if is_lock {
@@ -567,7 +568,7 @@ fn add( c: &Ctx , input: &AddFileIn , body: &mut dyn Read ) -> Result<()> {
 	})?;
 	// The run ended in that very moment, and has removed its locks already.
 	if is_lock && added != Added::Known && open_run( c , &run.id ).is_err() {
-		store::remove_lock( &folder , &name )?;
+		folder.remove_lock( &name )?;
 		return Err( refuse( 410 , "this backup run is over" ).into() );
 	}
 	c.app.clients.hears_run( &run.id , None );
@@ -597,7 +598,7 @@ fn remove_lock( c: &Ctx , input: RemoveLockIn ) -> Result<()> {
 	if !run.locks.iter().any( |own| own == name.id() ) {
 		return Err( refuse( 403 , "this run did not make that lock" ).into() );
 	}
-	store::remove_lock( &folder , &name )?;
+	folder.remove_lock( &name )?;
 	control( c ).write( |tx| {
 		clients::change_run( tx , &run.client , &run.id , |run| run.locks.retain( |own| own != name.id() ) )
 	})

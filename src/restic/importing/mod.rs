@@ -17,7 +17,8 @@ use rustic_core::repofile::SnapshotFile;
 
 pub use self::source::{ Kind , patterns };
 use self::source::{ From , Source , Step };
-use super::library::{ self , Library , Repo };
+use super::files::Files;
+use super::library::{ Library , Repo };
 use super::merge::target::Target;
 use super::names;
 use super::pace::Pace;
@@ -170,7 +171,7 @@ impl Library {
 	pub fn add_import( &self , wanted: Wanted ) -> Result<Import> {
 		let repo = self.get_added( wanted.repo )?;
 		let target = repo.folder().ok_or_else( || crate::errors::unavailable( "the drive with this repo is not connected" ) )?;
-		library::writable( &target )?;
+		target.check_writable()?;
 		patterns( &wanted.excludes )?;
 		let put = put_at( wanted.put )?;
 		let mut one = Import {
@@ -186,8 +187,8 @@ impl Library {
 		if wanted.remote.is_empty() {
 			let folder = self.drive_folder( wanted.folder )?;
 			let real = folder.canonicalize()?;
-			let target = target.canonicalize()?;
-			if target.starts_with( &real ) || real.starts_with( &target ) {
+			let target = target.folder().map( |target| target.canonicalize() ).transpose()?;
+			if target.is_some_and( |target| target.starts_with( &real ) || real.starts_with( &target ) ) {
 				return Err( invalid_field( "folder" , "the repo itself is in that folder" ).into() );
 			}
 			let root = self.slots().context( "there are no slots" )?;
@@ -373,7 +374,7 @@ impl Work<'_> {
 		if self.live.is_stopping() { Err( Stopped.into() ) } else { Ok( () ) }
 	}
 
-	fn repo( &self ) -> Result<( Arc<Repo> , PathBuf )> {
+	fn repo( &self ) -> Result<( Arc<Repo> , Files )> {
 		let repo = self.library.get_added( &self.one.repo )?;
 		let away = || Away { problem: format!( "the drive with {} is not connected" , self.one.repo ) , soon: true };
 		let folder = repo.folder().ok_or_else( away )?;
@@ -388,7 +389,7 @@ impl Work<'_> {
 				folder: self.one.folder.clone(),
 			});
 		}
-		let folder = self.library.folder_of( &self.one.place );
+		let folder = self.library.folder_of( &self.one.place ).and_then( |files| files.folder().map( Path::to_path_buf ) );
 		let away = || Away { problem: "the drive to import from is not connected".into() , soon: true };
 		Ok( From::Folder( folder.ok_or_else( away )? ) )
 	}
@@ -410,7 +411,7 @@ impl Work<'_> {
 	fn run( &mut self , limit: u64 ) -> Result<()> {
 		( self.one.problem , self.one.retry_at ) = ( String::new() , None );
 		let ( repo , folder ) = self.repo()?;
-		library::writable( &folder )?;
+		folder.check_writable()?;
 		if let Err( err ) = self.library.store.read( |tx| merges::check_free( tx , &self.one.repo ) ) {
 			return Err( Away { problem: format!( "{err:#}" ) , soon: true }.into() );
 		}
@@ -433,7 +434,7 @@ impl Work<'_> {
 			self.go_on()?;
 			step.restart();
 			// The owner may have removed the last one from the repo since.
-			let last = Some( self.one.snapshot.clone() ).filter( |id| !id.is_empty() && folder.join( "snapshots" ).join( id ).is_file() );
+			let last = Some( self.one.snapshot.clone() ).filter( |id| !id.is_empty() && folder.has( "snapshots" , id ) );
 			let mut options = BackupOptions::default().no_scan( true );
 			options.parent_opts.group_by = Some( "".parse().map_err( |_| anyhow::anyhow!( "no grouping" ) )? );
 			options.parent_opts.parents =

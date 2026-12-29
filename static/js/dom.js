@@ -478,7 +478,9 @@ const Dom = {
 	// below the fields.
 	//
 	// Each field has name and label, and optionally value, help, required,
-	// placeholder, maxLength, min and max. type is any text-like input type
+	// placeholder, maxLength, min and max. when gets the values too, and says
+	// whether the field shows. suggest gets the values and answers, maybe later,
+	// what to offer for a text field. type is any text-like input type
 	// ("text" by default, "url", ...), or one of:
 	//   "number"   -- answers a number, or null when left blank
 	//   "password" -- drawn as dots, and not offered to a password manager
@@ -500,10 +502,15 @@ const Dom = {
 		this.text( submit , options.submit || I18n.get( "ui.save" ) );
 		const note = this.el( "div" , { class: "small text-body-secondary" } );
 		this.get( "form-modal-fields" ).replaceChildren( ...built.map( ( item ) => item.element ) , ...( options.note ? [ note ] : [] ) );
-		form.oninput = options.note ? () => {
+		const reacts = options.note || options.fields.some( ( field ) => field.when || field.suggest );
+		form.oninput = reacts ? () => {
 			const values = {};
 			built.forEach( ( item ) => { values[ item.name ] = item.read(); } );
-			note.replaceChildren( ...options.note( values ) );
+			options.fields.forEach( ( field , index ) => {
+				if ( field.when ) this.show( built[ index ].element , field.when( values ) );
+				if ( field.suggest ) built[ index ].offer( field.suggest , values );
+			});
+			if ( options.note ) note.replaceChildren( ...options.note( values ) );
 		} : null;
 		if ( form.oninput ) form.oninput();
 		this.show( problem , false );
@@ -602,9 +609,18 @@ const Dom = {
 		if ( field.min != null ) input.min = field.min;
 		if ( field.max != null ) input.max = field.max;
 		if ( field.value != null ) input.value = field.value;
+		const offers = field.suggest ? [ this.el( "datalist" , { attrs: { id: id + "-offers" } } ) ] : [];
+		if ( field.suggest ) input.setAttribute( "list" , id + "-offers" );
+		let turn = 0;
 		return {
 			name: field.name,
-			element: assemble( [ this.el( "label" , { class: "form-label" , text: field.label , attrs: { for: id } } ) , input ] ),
+			element: assemble( [ this.el( "label" , { class: "form-label" , text: field.label , attrs: { for: id } } ) , input , ...offers ] ),
+			// Only the last answer counts: a slow one may come after it.
+			offer: async ( suggest , values ) => {
+				const number = turn += 1;
+				const found = await suggest( values );
+				if ( found && number === turn ) offers[ 0 ].replaceChildren( ...found.map( ( text ) => this.el( "option" , { attrs: { value: text } } ) ) );
+			},
 			read: () => {
 				if ( type === "number" ) return input.value === "" ? null : Number( input.value );
 				// A space can be part of a password.

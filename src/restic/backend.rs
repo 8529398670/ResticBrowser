@@ -1,84 +1,69 @@
-//! A restic repo in a local folder, for reading only. rustic_core asks for a
+//! A restic repo wherever it is, for reading only. rustic_core asks for a
 //! backend that can write as well, and this one refuses. The repo a merge makes
 //! is the only one opened by a backend that adds files.
 
-use std::fs::{ self , File };
-use std::io::{ self , Read , Seek , SeekFrom };
-use std::path::{ Path , PathBuf };
+use std::io::{ self , Read };
 
+use anyhow::Context;
 use bytes::Bytes;
 use rustic_core::{
 	BytesList , ErrorKind , FileType , Id , ReadBackend , RusticError , RusticResult , WriteBackend,
 };
 
+use super::files::Files;
+use super::store::{ Kind , Name };
+use crate::errors::Result;
+
 #[derive( Debug )]
-pub struct ReadOnlyFolder {
-	root: PathBuf,
+pub struct ReadOnly {
+	files: Files,
 }
 
-impl ReadOnlyFolder {
-	pub fn new( root: &Path ) -> ReadOnlyFolder {
-		ReadOnlyFolder { root: root.to_path_buf() }
-	}
-
-	fn path( &self , kind: FileType , id: &Id ) -> PathBuf {
-		if kind == FileType::Config {
-			return self.root.join( "config" );
-		}
-		let name = id.to_hex().to_string();
-		let folder = self.root.join( kind.dirname() );
-		if kind == FileType::Pack { folder.join( &name[ ..2 ] ).join( name ) } else { folder.join( name ) }
-	}
-
-	fn list_folder( &self , folder: &Path , found: &mut Vec<( Id , u32 )> ) -> io::Result<()> {
-		for entry in fs::read_dir( folder )? {
-			let entry = entry?;
-			// Anything that is not named by an id is not the repo's.
-			let name = entry.file_name();
-			let Some( id ) = name.to_str().and_then( |name| name.parse::<Id>().ok() ) else { continue };
-			found.push( ( id , u32::try_from( entry.metadata()?.len() ).unwrap_or( u32::MAX ) ) );
-		}
-		Ok( () )
+impl ReadOnly {
+	pub fn new( files: Files ) -> ReadOnly {
+		ReadOnly { files }
 	}
 }
 
-fn failed( what: &str , path: &Path , err: io::Error ) -> Box<RusticError> {
-	RusticError::with_source( ErrorKind::Backend , format!( "{what} {}" , path.display() ) , err )
+fn name( kind: FileType , id: &Id ) -> Result<Name> {
+	match kind {
+		FileType::Config => Name::new( "config" , "config" ),
+		FileType::Pack => Name::new( "data" , id.to_hex().as_str() ),
+		kind => Name::new( kind.dirname() , id.to_hex().as_str() ),
+	}
+}
+
+fn failed( what: &str , files: &Files , kind: FileType , err: anyhow::Error ) -> Box<RusticError> {
+	RusticError::with_source( ErrorKind::Backend , format!( "{what} {} of {files}: {err:#}" , kind.dirname() ) , io::Error::other( format!( "{err:#}" ) ) )
 }
 
 fn refused() -> Box<RusticError> {
 	RusticError::new( ErrorKind::Unsupported , "this repo is only read" )
 }
 
-impl ReadBackend for ReadOnlyFolder {
+impl ReadBackend for ReadOnly {
 	fn location( &self ) -> String {
-		format!( "local:{}" , self.root.display() )
+		self.files.to_string()
 	}
 
 	fn list_with_size( &self , kind: FileType ) -> RusticResult<Vec<( Id , u32 )>> {
-		let folder = self.root.join( kind.dirname() );
 		if kind == FileType::Config {
-			return match fs::metadata( &folder ) {
-				Ok( facts ) => Ok( vec![ ( Id::default() , u32::try_from( facts.len() ).unwrap_or( 0 ) ) ] ),
-				Err( err ) if err.kind() == io::ErrorKind::NotFound => Ok( Vec::new() ),
-				Err( err ) => Err( failed( "reading" , &folder , err ) ),
-			};
+			if !self.files.is_there() {
+				return Ok( Vec::new() );
+			}
+			let size = name( kind , &Id::default() ).and_then( |name| self.files.size( &name ) );
+			let size = size.map_err( |err| failed( "reading" , &self.files , kind , err ) )?;
+			return Ok( vec![ ( Id::default() , u32::try_from( size ).unwrap_or( 0 ) ) ] );
 		}
-		let mut found = Vec::new();
-		let listed = if kind == FileType::Pack {
-			fs::read_dir( &folder ).and_then( |entries| {
-				entries.into_iter().try_for_each( |entry| self.list_folder( &entry?.path() , &mut found ) )
-			})
-		} else {
-			self.list_folder( &folder , &mut found )
-		};
-		listed.map_err( |err| failed( "listing" , &folder , err ) )?;
-		Ok( found )
+		let kept = Kind::parse( if kind == FileType::Pack { "data" } else { kind.dirname() } );
+		let listed = kept.context( "no such files" ).and_then( |kind| self.files.list( kind ) );
+		let listed = listed.map_err( |err| failed( "listing" , &self.files , kind , err ) )?;
+		Ok( listed.iter().filter_map( |( name , size )| Some( ( name.parse().ok()? , u32::try_from( *size ).unwrap_or( u32::MAX ) ) ) ).collect() )
 	}
 
 	fn read_full( &self , kind: FileType , id: &Id ) -> RusticResult<Bytes> {
-		let path = self.path( kind , id );
-		fs::read( &path ).map( Bytes::from ).map_err( |err| failed( "reading" , &path , err ) )
+		let read = name( kind , id ).and_then( |name| self.files.read_all( &name ) );
+		read.map( Bytes::from ).map_err( |err| failed( "reading" , &self.files , kind , err ) )
 	}
 
 	fn read_partial(
@@ -89,23 +74,20 @@ impl ReadBackend for ReadOnlyFolder {
 		offset: u32,
 		length: u32,
 	) -> RusticResult<Bytes> {
-		let path = self.path( kind , id );
 		let read = || {
-			let mut file = File::open( &path )?;
-			file.seek( SeekFrom::Start( offset.into() ) )?;
 			let mut piece = vec![ 0; length as usize ];
-			file.read_exact( &mut piece )?;
+			self.files.read( &name( kind , id )? , offset.into() , Some( length.into() ) )?.read_exact( &mut piece )?;
 			Ok( Bytes::from( piece ) )
 		};
-		read().map_err( |err| failed( "reading" , &path , err ) )
+		read().map_err( |err| failed( "reading" , &self.files , kind , err ) )
 	}
 
 	fn warmup_path( &self , kind: FileType , id: &Id ) -> String {
-		self.path( kind , id ).display().to_string()
+		format!( "{}/{}" , kind.dirname() , id.to_hex().as_str() )
 	}
 }
 
-impl WriteBackend for ReadOnlyFolder {
+impl WriteBackend for ReadOnly {
 	fn create( &self ) -> RusticResult<()> {
 		Err( refused() )
 	}

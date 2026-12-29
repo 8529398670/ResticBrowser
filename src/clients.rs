@@ -13,7 +13,7 @@ use crate::app::App;
 use crate::encryption;
 use crate::errors::{ Result , unavailable };
 use crate::models::clients::{ self , Run };
-use crate::restic::store::{ self , Name };
+use crate::restic::store::Name;
 
 /// Told to pages when a computer, a backup or a run changed.
 pub const TOPIC: &str = "clients";
@@ -247,7 +247,7 @@ pub fn finish_then( app: &App , id: &str , progress: Progress , ended: impl FnOn
 pub fn clear( app: &App , run: &Run ) {
 	if let Some( folder ) = app.restic.get( &run.repo ).ok().and_then( |repo| repo.folder_to_add_to().ok() ) {
 		for name in run.locks.iter().filter_map( |id| Name::new( "locks" , id ).ok() ) {
-			if let Err( err ) = store::remove_lock( &folder , &name ) {
+			if let Err( err ) = folder.remove_lock( &name ) {
 				eprintln!( "[clients] a lock in {} was not removed: {err:#}" , run.repo );
 			}
 		}

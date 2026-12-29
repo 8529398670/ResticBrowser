@@ -9,7 +9,7 @@ pub mod config;
 
 use std::collections::BTreeMap;
 use std::io::{ self , Read , Write };
-use std::path::PathBuf;
+use std::path::{ Path , PathBuf };
 use std::process::{ Child , Command , Stdio };
 use std::sync::{ Arc , LazyLock , Mutex , MutexGuard };
 use std::time::{ Duration , Instant , SystemTime };
@@ -32,6 +32,9 @@ const CONTAINER_RCLONE: &str = "/run/rclone";
 const START_PATIENCE: Duration = Duration::from_secs( 15 );
 /// For one answer. A folder with very many files takes a while to list.
 const ANSWER_PATIENCE: Duration = Duration::from_secs( 5 * 60 );
+/// For a file to be on the remote. A slow connection sends the largest pack for a
+/// while, and rclone itself gives up on one that stands still.
+const SEND_PATIENCE: Duration = Duration::from_secs( 2 * 60 * 60 );
 /// How long a file can stand still while it is read.
 const READ_PATIENCE: Duration = Duration::from_secs( 3 * 60 );
 /// A new server config is looked for this often.
@@ -280,7 +283,9 @@ impl Remotes {
 
 	fn keep( &self , state: &State ) -> Result<()> {
 		let renewed = self.renewed();
-		self.store.write( |tx| {
+		// The saved remotes whose sign-in rclone renewed, with the new one.
+		let changed = |tx: &crate::db::Tx| -> Result<Vec<( remotes::SavedRemote , Section )>> {
+			let mut changed = Vec::new();
 			for one in remotes::list( tx )? {
 				let Some( mut section ) = config::read( &one.section ).unwrap_or_default().pop() else { continue };
 				// One that was changed since rclone got its config is not touched.
@@ -290,10 +295,17 @@ impl Remotes {
 				let token = renewed.get( &one.name ).map( |new| new.get( "token" ) ).unwrap_or_default();
 				if !token.is_empty() && token != section.get( "token" ) {
 					section.settings.insert( "token".into() , token.to_string() );
-					remotes::save( tx , &one.name , &section.write() , &one.root , false )?;
+					changed.push( ( one , section ) );
 				}
 			}
-			Ok( () )
+			Ok( changed )
+		};
+		// Mostly there is none, and this is called before every use of rclone.
+		if self.store.read( |tx| changed( tx ) )?.is_empty() {
+			return Ok( () );
+		}
+		self.store.write( |tx| {
+			changed( tx )?.iter().try_for_each( |( one , section )| remotes::save( tx , &one.name , &section.write() , &one.root , false ) )
 		})
 	}
 
@@ -408,7 +420,7 @@ impl Remotes {
 	#[cfg( unix )]
 	fn new_client( &self ) -> Result<reqwest::Client> {
 		let builder = reqwest::Client::builder().unix_socket( self.socket() ).no_proxy().redirect( reqwest::redirect::Policy::none() );
-		Ok( builder.read_timeout( ANSWER_PATIENCE ).build()? )
+		Ok( builder.build()? )
 	}
 
 	#[cfg( not( unix ) )]
@@ -473,18 +485,83 @@ impl Remotes {
 		answer[ "obscured" ].as_str().map( str::to_string ).context( "rclone gave no password back" )
 	}
 
+	/// Every file below a folder with its size, by its path there.
+	pub fn walk( &self , name: &str , path: &str ) -> Result<Vec<( String , u64 )>> {
+		let ( client , root ) = self.ready( name )?;
+		let top = join( &root , path );
+		let options = json!( { "recurse": true , "filesOnly": true , "noModTime": true , "noMimeType": true } );
+		let answer = call( &client , "operations/list" , json!( { "fs": format!( "{name}:" ) , "remote": top , "opt": options } ) )?;
+		let listed = answer[ "list" ].as_array().map( Vec::as_slice ).unwrap_or_default();
+		let below = |full: &str| full.strip_prefix( &top ).unwrap_or( full ).trim_start_matches( '/' ).to_string();
+		Ok( listed.iter().map( |one| ( below( one[ "Path" ].as_str().unwrap_or_default() ) , one[ "Size" ].as_u64().unwrap_or( 0 ) ) ).collect() )
+	}
+
+	/// How large a file is, or `None` when there is none.
+	pub fn stat( &self , name: &str , path: &str ) -> Result<Option<u64>> {
+		let ( client , root ) = self.ready( name )?;
+		let answer = call( &client , "operations/stat" , json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) } ) )?;
+		Ok( answer[ "item" ][ "Size" ].as_i64().map( |size| u64::try_from( size ).unwrap_or( 0 ) ) )
+	}
+
+	/// Puts a file of this computer on a remote, whole or not at all: rclone
+	/// compares size and hash, where the remote has one. It replaces nothing.
+	pub fn send( &self , file: &Path , name: &str , path: &str ) -> Result<()> {
+		let ( client , root ) = self.ready( name )?;
+		let ( Some( folder ) , Some( own ) ) = ( file.parent() , file.file_name().and_then( |own| own.to_str() ) ) else {
+			bail!( "that is no file to send" );
+		};
+		let ask = json!( {
+			"srcFs": folder , "srcRemote": own,
+			"dstFs": format!( "{name}:" ) , "dstRemote": join( &root , path ),
+			"_config": { "IgnoreExisting": true },
+		});
+		call_for( &client , "operations/copyfile" , ask , SEND_PATIENCE ).map( |_| () )
+	}
+
+	/// Deletes a file. One that is not there is no failure.
+	pub fn delete( &self , name: &str , path: &str ) -> Result<()> {
+		let ( client , root ) = self.ready( name )?;
+		unless_missing( call( &client , "operations/deletefile" , json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) } ) ) )
+	}
+
+	/// Deletes a folder and those in it, as far as they are empty.
+	pub fn delete_empty_folders( &self , name: &str , path: &str ) -> Result<()> {
+		let ( client , root ) = self.ready( name )?;
+		let ask = json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) , "leaveRoot": false } );
+		unless_missing( call( &client , "operations/rmdirs" , ask ) )
+	}
+
+	/// Has restic use a repo on a remote. It starts an rclone of its own, which
+	/// ends with it, and which can add files but not change or delete any.
+	pub fn tell_restic( &self , command: &mut Command , name: &str , path: &str ) -> Result<()> {
+		let ( _ , root ) = self.ready( name )?;
+		command
+			.args( [ "--repo" , &format!( "rclone:{name}:{}" , join( &root , path ) ) ] )
+			.args( [ "-o" , &option( &format!( "rclone.program={}" , quoted( &self.binary ) ) ) ] )
+			.args( [ "-o" , &option( &format!( "rclone.args=serve restic --stdio --append-only --config {}" , quoted( &self.config_file().display().to_string() ) ) ) ] )
+			.env( "HOME" , &self.folder );
+		Ok( () )
+	}
+
 	/// Reads a file, all of it or what comes after its first bytes.
 	pub fn open( &self , name: &str , path: &str , from: u64 ) -> Result<Reading> {
+		self.open_part( name , path , from , None )
+	}
+
+	/// Reads a part of a file: from there on, that many bytes or the rest.
+	pub fn open_part( &self , name: &str , path: &str , from: u64 , length: Option<u64> ) -> Result<Reading> {
 		let ( client , root ) = self.ready( name )?;
 		let full = join( &root , path );
 		let place = format!( "[{name}:]/{full}" );
 		let url = format!( "http://rclone/{}" , utf8_percent_encode( &place , IN_PATH ) );
 		RUNTIME.block_on( async {
 			let mut ask = client.get( url );
-			if from > 0 {
-				ask = ask.header( "Range" , format!( "bytes={from}-" ) );
+			let is_part = from > 0 || length.is_some();
+			if is_part {
+				let last = length.map( |length| ( from + length ).saturating_sub( 1 ).to_string() ).unwrap_or_default();
+				ask = ask.header( "Range" , format!( "bytes={from}-{last}" ) );
 			}
-			let answer = ask.send().await.map_err( gone )?;
+			let answer = tokio::time::timeout( ANSWER_PATIENCE , ask.send() ).await.map_err( |_| too_slow() )?.map_err( gone )?;
 			let status = answer.status();
 			if from > 0 && status == reqwest::StatusCode::OK {
 				bail!( "the remote cannot go on in the middle of a file" );
@@ -517,15 +594,43 @@ fn worded( answer: &str ) -> String {
 	if short.is_empty() { "the remote did not answer".into() } else { short }
 }
 
+fn too_slow() -> anyhow::Error {
+	Failed { message: "the remote did not answer in time".into() , is_missing: false }.into()
+}
+
+fn unless_missing( answer: Result<Value> ) -> Result<()> {
+	match answer {
+		Err( err ) if !err.downcast_ref::<Failed>().is_some_and( |failed| failed.is_missing ) => Err( err ),
+		_ => Ok( () ),
+	}
+}
+
+/// As restic reads `-o`: a line of a CSV file, which can have more than one.
+fn option( text: &str ) -> String {
+	format!( "\"{}\"" , text.replace( '"' , "\"\"" ) )
+}
+
+/// As restic splits an option into arguments.
+fn quoted( text: &str ) -> String {
+	format!( "\"{}\"" , text.replace( '\\' , "\\\\" ).replace( '"' , "\\\"" ) )
+}
+
 fn call( client: &reqwest::Client , what: &str , ask: Value ) -> Result<Value> {
+	call_for( client , what , ask , ANSWER_PATIENCE )
+}
+
+fn call_for( client: &reqwest::Client , what: &str , ask: Value , patience: Duration ) -> Result<Value> {
 	let request = client
 		.post( format!( "http://rclone/{what}" ) )
 		.header( "Content-Type" , "application/json" )
 		.body( ask.to_string() );
 	RUNTIME.block_on( async {
-		let answer = request.send().await.map_err( gone )?;
-		let status = answer.status();
-		let text = answer.text().await.map_err( gone )?;
+		let whole = async {
+			let answer = request.send().await.map_err( gone )?;
+			let status = answer.status();
+			Ok::<_ , anyhow::Error>( ( status , answer.text().await.map_err( gone )? ) )
+		};
+		let ( status , text ) = tokio::time::timeout( patience , whole ).await.map_err( |_| too_slow() )??;
 		if !status.is_success() {
 			let is_missing = status == reqwest::StatusCode::NOT_FOUND;
 			return Err( Failed { message: worded( &text ) , is_missing }.into() );

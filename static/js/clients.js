@@ -213,7 +213,7 @@ const Clients = {
 		Dom.text( Dom.get( "backup-repo-help" ) , this.t( repo.startsWith( "shared:" ) ? "help_shared" : "help_own" ) );
 		Dom.swap( Dom.get( "backup-repo-place" ) , ...Repos.where( Repos.named( repo.slice( repo.indexOf( ":" ) + 1 ) ) ) );
 		const place = this.places.find( ( one ) => one.value === Dom.get( "backup-slot" ).value );
-		Dom.swap( Dom.get( "backup-slot-note" ) , ...( place ? Repos.slotNote( place.slot , this.repoName( this.client ) ) : [] ) );
+		Dom.swap( Dom.get( "backup-slot-note" ) , ...( place ? Repos.placeNote( this.places , place.value , this.repoName( this.client ) ) : [] ) );
 	},
 
 	mark( path ) {

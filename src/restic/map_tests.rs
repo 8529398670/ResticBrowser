@@ -36,7 +36,7 @@ fn never() -> AtomicBool {
 }
 
 fn packs( repo: &Path ) -> BTreeSet<String> {
-	folders( &repo.join( "data" ) ).iter().flat_map( |part| names( &repo.join( "data" ).join( part ) ).unwrap() ).collect()
+	names( &repo.into() , "data" ).unwrap()
 }
 
 /// Changes a byte in the middle of a file.
@@ -53,7 +53,7 @@ fn damage( file: &Path ) {
 fn a_map_is_everything_but_the_contents() {
 	let folder = tempfile::tempdir().unwrap();
 	let ( repo , map ) = ( made().join( "alpha" ) , folder.path().join( "map" ) );
-	let facts = copy( &repo , &password() , None , &map , &never() ).unwrap();
+	let facts = copy( &repo.clone().into() , &password() , None , &map , &never() ).unwrap();
 	assert_eq!( facts.snapshots , 6 );
 	assert_eq!( check_files( &map ).unwrap() , facts );
 
@@ -77,12 +77,12 @@ fn a_map_brings_back_a_repo_that_lost_its_index_and_folders() {
 	let folder = tempfile::tempdir().unwrap();
 	let ( repo , map ) = ( folder.path().join( "repo" ) , folder.path().join( "map" ) );
 	clone( "alpha" , &repo );
-	copy( &repo , &password() , None , &map , &never() ).unwrap();
+	copy( &repo.clone().into() , &password() , None , &map , &never() ).unwrap();
 	let mut tar = Vec::new();
 	pack( &map , &mut tar ).unwrap();
 
 	for name in packs( &map ) {
-		fs::remove_file( repo.join( pack_path( &name ) ) ).unwrap();
+		fs::remove_file( repo.join( path_of( "data" , &name ) ) ).unwrap();
 	}
 	fs::remove_dir_all( repo.join( "index" ) ).unwrap();
 	fs::remove_dir_all( repo.join( "snapshots" ) ).unwrap();
@@ -107,7 +107,7 @@ fn maps_are_made_when_something_changed_and_the_oldest_go() {
 	let make = || {
 		// A map's name has its second in it.
 		std::thread::sleep( std::time::Duration::from_millis( 1100 ) );
-		maps.make( "Beta" , &repo , &password() , 2 , &never() )
+		maps.make( "Beta" , &repo.clone().into() , &password() , 2 , &never() )
 	};
 	let first = make().unwrap().unwrap();
 	assert!( make().unwrap().is_none() );
@@ -129,7 +129,7 @@ fn maps_are_made_when_something_changed_and_the_oldest_go() {
 	#[cfg( unix )]
 	{
 		use std::os::unix::fs::MetadataExt;
-		let key = names( &repo.join( "keys" ) ).unwrap().pop_first().unwrap();
+		let key = names( &repo.clone().into() , "keys" ).unwrap().pop_first().unwrap();
 		let shared = maps.find( &kept[ 0 ] ).unwrap().1.join( "keys" ).join( key );
 		assert_eq!( fs::metadata( shared ).unwrap().nlink() , 2 );
 	}
@@ -137,7 +137,7 @@ fn maps_are_made_when_something_changed_and_the_oldest_go() {
 	// What is damaged in the last map is copied again, not carried on.
 	let last = maps.find( &kept[ 0 ] ).unwrap().1;
 	let held = packs( &last ).pop_first().unwrap();
-	damage( &last.join( pack_path( &held ) ) );
+	damage( &last.join( path_of( "data" , &held ) ) );
 	fs::write( &note , "three" ).unwrap();
 	restic( &repo , &[ "backup" , note.to_str().unwrap() ] );
 	let after = make().unwrap().unwrap();
@@ -147,8 +147,8 @@ fn maps_are_made_when_something_changed_and_the_oldest_go() {
 	let before: Vec<String> = maps.list().into_iter().map( |kept| kept.id ).collect();
 	fs::write( &note , "four" ).unwrap();
 	restic( &repo , &[ "backup" , note.to_str().unwrap() ] );
-	let newest = names( &repo.join( "snapshots" ) ).unwrap();
-	let known = names( &maps.find( &after.id ).unwrap().1.join( "snapshots" ) ).unwrap();
+	let newest = names( &repo.clone().into() , "snapshots" ).unwrap();
+	let known = names( &maps.find( &after.id ).unwrap().1.into() , "snapshots" ).unwrap();
 	damage( &repo.join( "snapshots" ).join( newest.difference( &known ).next().unwrap() ) );
 	let why = make().unwrap_err().to_string();
 	assert!( why.contains( "damaged" ) , "{why}" );

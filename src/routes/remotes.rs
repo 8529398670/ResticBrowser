@@ -8,7 +8,7 @@ use super::restic::library;
 use crate::errors::{ Result , invalid_field };
 use crate::http::Ctx;
 use crate::logs::Kind;
-use crate::models::{ imports , remotes as saved };
+use crate::models::{ copies , imports , moves , remotes as saved , restic_repos };
 use crate::remotes::{ self , Failed , config };
 use crate::restic::importing::{ Kind as What , TOPIC };
 
@@ -194,6 +194,9 @@ pub struct RemoteIn {
 fn remove_remote( c: &Ctx , input: RemoteIn ) -> Result<RemoteChangedOut> {
 	c.app.instances.control().store.write( |tx| {
 		imports::check_remote_free( tx , &input.name )?;
+		restic_repos::check_remote_free( tx , &input.name )?;
+		moves::check_remote_free( tx , &input.name )?;
+		copies::check_remote_free( tx , &input.name )?;
 		saved::remove( tx , &input.name )
 	})?;
 	c.audit( Kind::Admin , "remote removed" , json!( { "remote": input.name } ) );

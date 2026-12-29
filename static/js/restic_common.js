@@ -35,6 +35,7 @@ const Repos = {
 			await Clients.init();
 			await MergeScreen.init();
 			await Moves.init();
+			await Copies.init();
 			await Remotes.init();
 		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
@@ -159,18 +160,19 @@ const Repos = {
 
 	// A drive as its owner knows it: "storage · internal NVMe".
 	driveName( location ) {
-		const kind = location.connection ? I18n.get( "backups.connection_" + location.connection ) : "";
+		const kind = location.remote && location.model ? location.model : location.connection ? I18n.get( "backups.connection_" + location.connection ) : "";
 		return [ location.label || location.model || location.device , kind ].filter( Boolean ).join( " · " );
 	},
 
 	// The rest of what is known of it.
 	driveFacts( location ) {
 		const size = location.total_bytes ? Dom.size( location.total_bytes ) : "";
-		return [ location.label ? location.model : "" , location.device , location.filesystem , size ].filter( Boolean ).join( " · " );
+		return [ location.label && !location.remote ? location.model : "" , location.device , location.filesystem , size ].filter( Boolean ).join( " · " );
 	},
 
-	// One drive of a menu to pick from.
+	// One drive or remote of a menu to pick from.
 	slotOption( slot ) {
+		if ( slot.remote ) return this.driveName( slot.location );
 		const size = Dom.size( slot.free_bytes || 0 );
 		const name = this.driveName( slot.location );
 		return name ? this.fill( "slot_option_named" , { name: name , size: size , slot: slot.number } ) : this.fill( "slot_option" , { slot: slot.number , size: size } );
@@ -179,11 +181,34 @@ const Repos = {
 	// Under such a menu: the drive in full, and the folder a new repo gets.
 	slotNote( slot , ...folders ) {
 		if ( !slot ) return [];
-		const path = [ slot.location.path , ...folders.map( ( folder ) => folder.trim().replace( /^\/+|\/+$/g , "" ) ) ].filter( Boolean ).join( "/" );
+		const below = folders.map( ( folder ) => folder.trim().replace( /^\/+|\/+$/g , "" ) ).filter( Boolean ).join( "/" );
+		const path = slot.location.path + ( below && !slot.remote ? "/" : "" ) + below;
 		return [
-			Dom.el( "div" , { class: "text-break" , text: this.driveFacts( slot.location ) } ),
+			...( slot.remote ? [] : [ Dom.el( "div" , { class: "text-break" , text: this.driveFacts( slot.location ) } ) ] ),
 			Dom.el( "div" , { class: "text-break" , children: [ document.createTextNode( I18n.get( "backups.new_path" ) + " " ) , Dom.el( "code" , { text: path } ) ] } ),
 		];
+	},
+
+	// The remotes that can be used, as slots like those of the drives.
+	remoteSlots( remotes ) {
+		return remotes.filter( ( one ) => !one.problem ).map( ( one ) => ( {
+			remote: one.name,
+			free_bytes: null,
+			location: { remote: one.name , path: one.name + ":" , label: one.name , model: one.kind , connection: "remote" , device: "" , filesystem: "" , total_bytes: null , free_bytes: null },
+		} ) );
+	},
+
+	// What the server is told of a place picked in such a menu.
+	placeOf( value ) {
+		return value.startsWith( "remote:" ) ? { remote: value.slice( 7 ) } : { slot: Number( value ) };
+	},
+
+	// Under a menu of drives and remotes: the place in full, and what to expect
+	// of a remote.
+	placeNote( places , value , ...folders ) {
+		const place = places.find( ( one ) => one.value === value );
+		if ( !place ) return [];
+		return this.slotNote( place.slot , ...folders ).concat( place.slot.remote ? [ Dom.el( "div" , { class: "mt-1" , text: I18n.get( "backups.remote_slow" ) } ) ] : [] );
 	},
 
 	// Where a repo is: the path, and the drive below it. Nothing for someone

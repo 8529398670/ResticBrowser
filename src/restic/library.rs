@@ -7,6 +7,9 @@ use std::sync::{ Arc , Mutex , MutexGuard };
 
 use arc_swap::ArcSwap;
 
+use super::copying::Copier;
+use super::far::Far;
+use super::files::Files;
 use super::map::{ Kept , Maps };
 use super::importing::Importer;
 use super::merge::Merger;
@@ -23,7 +26,7 @@ use crate::encryption::Key;
 use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
-use crate::models::{ imports , merges , moves };
+use crate::models::{ copies , imports , merges , moves };
 use crate::remotes::Remotes;
 use crate::models::restic_repos::{ self , SavedRepo };
 use crate::time::Time;
@@ -36,12 +39,12 @@ const SCAN_STACK: usize = 256 << 20;
 /// Where a repo is.
 enum Spot {
 	/// Where its entry in config.yaml says.
-	Fixed( PathBuf ),
+	Fixed( Files ),
 	/// On whatever slot its drive is in now, if it is in one.
 	Slot {
 		fingerprint: String,
 		slots: PathBuf,
-		now: Mutex<Option<PathBuf>>,
+		now: Mutex<Option<Files>>,
 		drive: Mutex<Drive>,
 		/// Copies that are not the repo, though they look it.
 		kept: Mutex<Vec<Place>>,
@@ -59,6 +62,8 @@ pub struct Repo {
 	pub(super) closing: AtomicBool,
 	/// An import adds to it now.
 	pub(super) importing: AtomicBool,
+	/// A copy is made of it now.
+	pub(super) copying: AtomicBool,
 	/// It changes places now: nothing may be added.
 	pub(super) moving: AtomicBool,
 	problem: Mutex<Option<String>>,
@@ -75,12 +80,12 @@ pub struct Repo {
 
 impl Repo {
 	/// The repo's folder, if the repo is there now.
-	pub fn folder( &self ) -> Option<PathBuf> {
+	pub fn folder( &self ) -> Option<Files> {
 		match &self.spot {
-			Spot::Fixed( folder ) => reader::is_connected( folder ).then( || folder.clone() ),
+			Spot::Fixed( folder ) => folder.is_there().then( || folder.clone() ),
 			// Another drive can be in the slot by now.
-			Spot::Slot { fingerprint , now , .. } => lock( now ).clone().filter( |folder| {
-				slots::fingerprint( folder ).as_ref() == Some( fingerprint ) && !self.is_kept_copy( folder )
+			Spot::Slot { fingerprint , now , .. } => lock( now ).clone().filter( |files| {
+				files.fingerprint().as_ref() == Some( fingerprint ) && !files.folder().is_some_and( |folder| self.is_kept_copy( folder ) )
 			}),
 		}
 	}
@@ -106,7 +111,7 @@ impl Repo {
 	}
 
 	/// Its new place, once it is there whole.
-	pub(super) fn now_at( &self , folder: PathBuf , place: &Place , all_kept: Vec<Place> ) {
+	pub(super) fn now_at( &self , folder: Files , place: &Place , all_kept: Vec<Place> ) {
 		if let Spot::Slot { now , drive , kept , .. } = &self.spot {
 			// In this order, or the new place could count as a kept copy.
 			*lock( kept ) = all_kept;
@@ -135,8 +140,16 @@ impl Repo {
 		self.folder().is_some()
 	}
 
+	/// The remote it is on, whether or not that answers.
+	pub fn far( &self ) -> Option<Arc<Far>> {
+		match self.last_folder() {
+			Some( Files::Far( far ) ) => Some( far ),
+			_ => None,
+		}
+	}
+
 	/// Where it is, or was last: the folder as this process sees it.
-	fn last_folder( &self ) -> Option<PathBuf> {
+	fn last_folder( &self ) -> Option<Files> {
 		match &self.spot {
 			Spot::Fixed( folder ) => Some( folder.clone() ),
 			Spot::Slot { now , .. } => lock( now ).clone(),
@@ -145,7 +158,7 @@ impl Repo {
 
 	/// The drive it is on, or was on last.
 	pub fn drive( &self ) -> Drive {
-		let now = self.folder().and_then( |folder| places::drive_of( &folder ) );
+		let now = self.folder().and_then( |folder| places::drive_of( folder.folder()? ) );
 		now.unwrap_or_else( || match &self.spot {
 			Spot::Fixed( _ ) => Drive::default(),
 			Spot::Slot { drive , .. } => lock( drive ).clone(),
@@ -157,12 +170,12 @@ impl Repo {
 	pub fn is_writable( &self ) -> bool {
 		IN_CONTAINER
 			&& self.is_added()
-			&& self.folder().is_some_and( |folder| disk::is_read_only( &folder ) == Some( false ) )
+			&& self.folder().is_some_and( |folder| folder.is_mounted_writable() )
 	}
 
 	/// It does not have as many snapshots as were read: `ready` of them.
 	pub fn is_behind( &self , ready: usize ) -> bool {
-		let there = self.folder().and_then( |folder| super::store::list( &folder , super::store::Kind::Snapshot ).ok() );
+		let there = self.folder().and_then( |folder| folder.list( super::store::Kind::Snapshot ).ok() );
 		there.is_some_and( |there| there.len() != ready )
 	}
 
@@ -172,7 +185,7 @@ impl Repo {
 	}
 
 	/// The folder to add files in, while the repo accepts them.
-	pub fn folder_to_add_to( &self ) -> Result<PathBuf> {
+	pub fn folder_to_add_to( &self ) -> Result<Files> {
 		if !self.accepts_backups() {
 			return Err( conflict( format!( "{} does not accept backups" , self.entry.name ) ).into() );
 		}
@@ -181,7 +194,7 @@ impl Repo {
 		}
 		let folder =
 			self.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
-		writable( &folder )?;
+		folder.check_writable()?;
 		Ok( folder )
 	}
 
@@ -192,7 +205,7 @@ impl Repo {
 
 	pub fn fingerprint( &self ) -> Option<String> {
 		match &self.spot {
-			Spot::Fixed( folder ) => slots::fingerprint( folder ),
+			Spot::Fixed( folder ) => folder.fingerprint(),
 			Spot::Slot { fingerprint , .. } => Some( fingerprint.clone() ),
 		}
 	}
@@ -223,7 +236,7 @@ impl Repo {
 		lock( &self.map_problem ).clone()
 	}
 
-	fn here( &self ) -> Result<PathBuf> {
+	fn here( &self ) -> Result<Files> {
 		self.folder().ok_or_else( || anyhow::anyhow!( "the repo is not there: is the drive connected?" ) )
 	}
 }
@@ -231,7 +244,10 @@ impl Repo {
 /// What the owner says of a repo to add.
 pub struct NewRepo<'a> {
 	pub name: &'a str,
-	/// Below the slots folder, as [`Library::drives`] gave it.
+	/// Empty for a drive in a slot.
+	pub remote: &'a str,
+	/// Below the slots folder, as [`Library::drives`] gave it. On a remote, the
+	/// repo's folder there.
 	pub path: &'a str,
 	pub password: &'a str,
 	pub view: &'a str,
@@ -241,9 +257,11 @@ pub struct NewRepo<'a> {
 /// What the owner says of a repo to make.
 pub struct FreshRepo<'a> {
 	pub name: &'a str,
+	/// Empty for a drive in a slot.
+	pub remote: &'a str,
 	pub slot: u32,
-	/// The folder on the drive to make the repo's own folder in. Empty for the
-	/// top of the drive.
+	/// The folder on the drive or remote to make the repo's own folder in. Empty
+	/// for the top of it.
 	pub folder: &'a str,
 	pub password: &'a str,
 	/// Linked computers may back up to it at once.
@@ -268,6 +286,7 @@ pub struct Library {
 	pub merges: Merger,
 	pub moves: Mover,
 	pub imports: Importer,
+	pub copies: Copier,
 	pub remotes: Arc<Remotes>,
 	pub(super) stop: AtomicBool,
 }
@@ -296,6 +315,7 @@ impl Library {
 	/// `store` is `control.db`.
 	pub fn open( config: &Config , app_dir: &Path , root: &Key , store: Arc<Store> ) -> Library {
 		let folder = app_dir.join( "restic" );
+		Far::sweep( &folder.join( "remote" ) );
 		let binary = if IN_CONTAINER { "/usr/local/bin/restic" } else { &config.restic.binary };
 		let most = usize::try_from( config.restic.max_processes ).unwrap_or( 1 );
 		let library = Library {
@@ -311,6 +331,7 @@ impl Library {
 			merges: Merger::default(),
 			moves: Mover::default(),
 			imports: Importer::default(),
+			copies: Copier::default(),
 			remotes: Arc::new( Remotes::new( config , store.clone() ) ),
 			stop: AtomicBool::new( false ),
 			folder,
@@ -322,7 +343,7 @@ impl Library {
 			.into_iter()
 			.map( |entry| {
 				let ( folder , password ) = ( entry.folder() , Password::File( entry.password() ) );
-				library.repo( entry , Spot::Fixed( folder ) , password )
+				library.repo( entry , Spot::Fixed( folder.into() ) , password )
 			})
 			.collect();
 		let saved = library.store.read( restic_repos::list ).unwrap_or_else( |err| {
@@ -358,6 +379,7 @@ impl Library {
 			accepts_backups: AtomicBool::new( false ),
 			closing: AtomicBool::new( false ),
 			importing: AtomicBool::new( false ),
+			copying: AtomicBool::new( false ),
 			moving: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
@@ -371,7 +393,10 @@ impl Library {
 	}
 
 	fn added( &self , saved: SavedRepo , password: String ) -> Arc<Repo> {
-		let now = self.slots.as_ref().map( |slots| slots.join( &saved.path ) );
+		let now = match saved.remote.as_str() {
+			"" => self.slots.as_ref().map( |slots| Files::from( slots.join( &saved.path ) ) ),
+			remote => Some( Files::Far( self.far( remote , &saved.path ) ) ),
+		};
 		let spot = Spot::Slot {
 			fingerprint: saved.fingerprint,
 			slots: self.slots.clone().unwrap_or_default(),
@@ -389,6 +414,36 @@ impl Library {
 		let repo = self.repo( entry , spot , Password::Text( password ) );
 		repo.accepts_backups.store( saved.accepts_backups , Ordering::Relaxed );
 		repo
+	}
+
+	/// A folder on a remote. What it says of itself is not known yet.
+	pub fn far( &self , remote: &str , folder: &str ) -> Arc<Far> {
+		Arc::new( Far::new( self.remotes.clone() , remote , folder , &self.folder.join( "remote" ) ) )
+	}
+
+	/// Asks the remotes whether the repos on them are there. Answers what
+	/// changed, and scans those that are back.
+	pub fn look_at_remotes( &self , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
+		let mut back = Vec::new();
+		let ( mut notes , mut is_new ) = ( Vec::new() , false );
+		for repo in self.repos().iter() {
+			let Some( far ) = repo.far() else { continue };
+			let before = ( repo.is_connected() , far.problem() );
+			far.look_if_due();
+			let now = ( repo.is_connected() , far.problem() );
+			is_new |= before != now;
+			if before.0 != now.0 {
+				notes.push( format!( "{}: {}" , repo.entry.name , if now.0 { "connected" } else { &now.1 } ) );
+				if now.0 { back.push( repo.entry.name.clone() ) }
+			}
+		}
+		if is_new {
+			changed();
+		}
+		if !back.is_empty() {
+			self.refresh_some( |repo| back.contains( &repo.entry.name ) , changed )?;
+		}
+		Ok( notes.join( "; " ) )
 	}
 
 	pub fn repos( &self ) -> Arc<Vec<Arc<Repo>>> {
@@ -414,6 +469,7 @@ impl Library {
 		self.merges.stop();
 		self.moves.stop();
 		self.imports.stop();
+		self.copies.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
 
@@ -442,8 +498,8 @@ impl Library {
 		if !repo.is_added() {
 			return ( None , repo.entry.path.clone() );
 		}
-		let folder = repo.last_folder().unwrap_or_default();
-		let path = self.slots.as_ref().and_then( |slots| folder.strip_prefix( slots ).ok() );
+		let folder = repo.last_folder();
+		let path = self.slots.as_ref().and_then( |slots| folder.as_ref()?.folder()?.strip_prefix( slots ).ok() );
 		let path = path.map_or_else( || repo.entry.path.clone() , |path| path.to_string_lossy().into_owned() );
 		( path.split( '/' ).next().and_then( |slot| slot.parse().ok() ) , self.on_host( &path ) )
 	}
@@ -458,15 +514,19 @@ impl Library {
 			// Where it was, unless it is only somewhere else: a drive and its
 			// copy can both be in.
 			let old = lock( now ).clone();
+			if let Some( Files::Far( _ ) ) = old {
+				continue;
+			}
 			let mut places =
 				drives.repos.iter().filter( |found| found.fingerprint == *fingerprint && !repo.is_kept_copy( &found.folder ) );
-			let there = places.clone().find( |found| Some( &found.folder ) == old.as_ref() );
+			let there = places.clone().find( |found| old.as_ref().is_some_and( |old| *old == found.folder ) );
 			let Some( found ) = there.or_else( || places.next() ) else { continue };
 			let found_on = places::drive_of( &found.folder ).unwrap_or_default();
 			if there.is_none() || *lock( drive ) != found_on {
-				*lock( now ) = Some( found.folder.clone() );
+				*lock( now ) = Some( found.folder.clone().into() );
 				*lock( drive ) = found_on.clone();
-				let saved = self.store.write( |tx| restic_repos::set_place( tx , &repo.entry.name , &found.path , &found_on ) );
+				let place = Place { path: found.path.clone() , drive: found_on , ..Place::default() };
+				let saved = self.store.write( |tx| restic_repos::set_place( tx , &repo.entry.name , &place ) );
 				if let Err( err ) = saved {
 					eprintln!( "[restic] {}: its new place was not kept: {err:#}" , repo.entry.name );
 				}
@@ -506,10 +566,16 @@ impl Library {
 		if is_taken( &self.repos() , fresh.name ) {
 			return Err( name_taken() );
 		}
-		let ( path , folder ) = self.free_place( fresh.slot , &below , fresh.name )?;
-		self.runner.init( &folder , fresh.password )?;
+		let ( path , files ) = if fresh.remote.is_empty() {
+			let ( path , folder ) = self.free_place( fresh.slot , &below , fresh.name )?;
+			( path , folder.into() )
+		} else {
+			self.free_far_place( fresh.remote , &below , fresh.name )?
+		};
+		self.runner.init( &files , fresh.password )?;
 		let new = NewRepo {
 			name: fresh.name,
+			remote: fresh.remote,
 			path: &path,
 			password: fresh.password,
 			view: "merged",
@@ -546,6 +612,21 @@ impl Library {
 		Ok( ( path , folder ) )
 	}
 
+	/// A folder on a remote that a repo can be put in: not there yet, and not in
+	/// another repo.
+	pub(super) fn free_far_place( &self , remote: &str , below: &[ &str ] , name: &str ) -> Result<( String , Files )> {
+		self.remotes.get( remote )?;
+		let path = below.iter().copied().chain( [ name ] ).collect::<Vec<_>>().join( "/" );
+		let far = self.far( remote , &path );
+		if self.repos().iter().filter_map( |repo| repo.far() ).any( |own| own.overlaps( &far ) ) {
+			return Err( conflict( "that folder has a repo, or is inside one" ).field( "folder" ).into() );
+		}
+		if far.exists()? {
+			return Err( conflict( format!( "there is a folder {path} on {remote} already" ) ).field( "name" ).into() );
+		}
+		Ok( ( path , Files::Far( far ) ) )
+	}
+
 	/// Lets linked computers add to a repo, or no longer.
 	pub fn set_accepts_backups( &self , name: &str , accepts: bool ) -> Result<()> {
 		let _turn = lock( &self.changing );
@@ -554,7 +635,7 @@ impl Library {
 			self.store.read( |tx| merges::check_free( tx , name ) )?;
 			let folder =
 				repo.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
-			writable( &folder )?;
+			folder.check_writable()?;
 		}
 		self.store.write( |tx| restic_repos::set_accepts_backups( tx , name , accepts ) )?;
 		repo.accepts_backups.store( accepts , Ordering::Relaxed );
@@ -566,29 +647,45 @@ impl Library {
 		if is_taken( &repos , new.name ) {
 			return Err( name_taken() );
 		}
-		// Only a path that was found is ever opened.
-		let found = self.drives().repos.into_iter().find( |found| found.path == new.path );
-		let found = found.ok_or_else( || not_found( "that repo is not on a drive in a slot now" ) )?;
+		let ( place , fingerprint , files ) = if new.remote.is_empty() {
+			// Only a path that was found is ever opened.
+			let found = self.drives().repos.into_iter().find( |found| found.path == new.path );
+			let found = found.ok_or_else( || not_found( "that repo is not on a drive in a slot now" ) )?;
+			let drive = places::drive_of( &found.folder ).unwrap_or_default();
+			( Place { path: found.path , drive , ..Place::default() } , found.fingerprint , Files::from( found.folder ) )
+		} else {
+			self.remotes.get( new.remote )?;
+			let far = self.far( new.remote , &crate::remotes::clean( new.path )? );
+			if let Err( err ) = far.look() {
+				let problem = if far.problem().is_empty() { format!( "{err:#}" ) } else { far.problem() };
+				return Err( conflict( format!( "{}: {problem}" , new.remote ) ).field( "path" ).into() );
+			}
+			( Place::far( new.remote , &far.folder ) , far.fingerprint().unwrap_or_default() , Files::Far( far ) )
+		};
 		if let Some( own ) =
-			repos.iter().find( |repo| repo.is_added() && repo.fingerprint().as_ref() == Some( &found.fingerprint ) )
+			repos.iter().find( |repo| repo.is_added() && repo.fingerprint().as_ref() == Some( &fingerprint ) )
 		{
 			return Err( conflict( format!( "this repo is here already, as {}" , own.entry.name ) ).into() );
 		}
-		opens( &found.folder , new.password )?;
+		opens( &files , new.password )?;
 		let saved = SavedRepo {
 			name: new.name.to_string(),
-			path: found.path,
-			fingerprint: found.fingerprint,
+			remote: place.remote,
+			path: place.path,
+			fingerprint,
 			view: new.view.to_string(),
 			missing_files: new.missing_files.to_string(),
 			password: String::new(),
 			accepts_backups,
-			drive: places::drive_of( &found.folder ).unwrap_or_default(),
+			drive: place.drive,
 			kept: Vec::new(),
 			created_at: Some( Time::now() ),
 		};
 		self.store.write( |tx| restic_repos::save( tx , saved.clone() , new.password ) )?;
 		let repo = self.added( saved , new.password.to_string() );
+		if let Some( far ) = repo.far() {
+			let _ = far.look();
+		}
 		let mut all = repos.to_vec();
 		all.push( repo.clone() );
 		self.repos.store( Arc::new( all ) );
@@ -616,6 +713,7 @@ impl Library {
 			merges::check_free( tx , name )?;
 			moves::check_free( tx , name )?;
 			imports::check_free( tx , name )?;
+			copies::forget_repo( tx , name )?;
 			restic_repos::remove( tx , name )
 		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();
@@ -770,6 +868,15 @@ fn check_name( name: &str ) -> Result<()> {
 	Err( invalid_field( "name" , message ).into() )
 }
 
+/// A repo's own folder, given as `backups/photos`: those above it, and its name.
+pub(super) fn whole_folder( text: &str ) -> Result<( Vec<&str> , &str )> {
+	let ( above , name ) = text.trim_end_matches( '/' ).rsplit_once( '/' ).unwrap_or( ( "" , text.trim_end_matches( '/' ) ) );
+	match folder_below( name )?[ .. ] {
+		[ name ] => Ok( ( folder_below( above )? , name ) ),
+		_ => Err( invalid_field( "folder" , "say which folder the repo is to be in" ).into() ),
+	}
+}
+
 /// The parts of a folder on a drive. Only as deep as a repo is looked for.
 pub(super) fn folder_below( text: &str ) -> Result<Vec<&str>> {
 	let parts: Vec<&str> = text.split( '/' ).map( str::trim ).filter( |part| !part.is_empty() ).collect();
@@ -797,7 +904,7 @@ fn check_password( password: &str ) -> Result<()> {
 	Ok( () )
 }
 
-fn opens( folder: &Path , password: &str ) -> Result<()> {
+fn opens( folder: impl Into<Files> , password: &str ) -> Result<()> {
 	match reader::open( folder , &Password::Text( password.to_string() ) ) {
 		Ok( _ ) => Ok( () ),
 		Err( err ) if err.is::<WrongPassword>() => {

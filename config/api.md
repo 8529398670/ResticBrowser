@@ -68,6 +68,12 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/clients/{id}/tasks/{task}/delete`](#post-apiownerclientsidtaskstaskdelete) | Remove a backup | browser session only, the owner |
 | POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
 | GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
+| GET | [`/api/owner/copies`](#get-apiownercopies) | The copies of repos | browser session only, the owner |
+| POST | [`/api/owner/copies`](#post-apiownercopies) | Copy a repo | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}`](#post-apiownercopiesid) | Change a copy | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/run`](#post-apiownercopiesidrun) | Bring a copy up to date | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
 | GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
 | GET | [`/api/owner/imports`](#get-apiownerimports) | The imports | browser session only, the owner |
@@ -696,6 +702,209 @@ How a backup went, the newest run first. The last 50 are kept.
 | `runs[].started_at` | string (date-time) or null | yes |  |  |
 | `runs[].state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
 
+### GET /api/owner/copies
+
+The copies of repos
+
+The copies of repos, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `copies` | array of object | yes |  |  |
+| `copies[].at` | string or null | yes |  |  |
+| `copies[].bytes` | integer | yes |  | How large the repo was at the last look. |
+| `copies[].bytes_per_second` | integer or null | yes |  |  |
+| `copies[].done_bytes` | integer | yes |  |  |
+| `copies[].ended_at` | string (date-time) or null | yes |  |  |
+| `copies[].id` | string | yes |  |  |
+| `copies[].last_success` | string (date-time) or null | yes |  | The copy has all the repo had then. |
+| `copies[].next_at` | string (date-time) or null | yes |  |  |
+| `copies[].paused` | boolean | yes |  |  |
+| `copies[].phase` | string or null | yes |  | What it does while it runs: copying or checking. Null while another copy goes first. |
+| `copies[].problem` | string | yes |  | Why it waits or failed. |
+| `copies[].repo` | string | yes |  |  |
+| `copies[].retry_at` | string (date-time) or null | yes |  |  |
+| `copies[].seconds_left` | integer or null | yes |  |  |
+| `copies[].sent_bytes` | integer | yes |  |  |
+| `copies[].sent_files` | integer | yes |  | What this run, or the last one, sent. |
+| `copies[].started_at` | string (date-time) or null | yes |  |  |
+| `copies[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `copies[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `copies[].to` | object | yes |  |  |
+| `copies[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `copies[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `copies[].to.filesystem` | string | yes |  |  |
+| `copies[].to.free_bytes` | integer or null | yes |  |  |
+| `copies[].to.label` | string | yes |  | The name the drive was given. |
+| `copies[].to.model` | string | yes |  |  |
+| `copies[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `copies[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `copies[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `copies[].to.total_bytes` | integer or null | yes |  |  |
+| `copies[].total_bytes` | integer | yes |  | Of this phase. |
+| `copies[].whole` | boolean | yes |  | All of the repo was there once, and was read back. |
+| `copies[].zone` | string | yes |  |  |
+| `old_on_remotes` | array of object | yes |  |  |
+| `old_on_remotes[].folder` | string | yes |  |  |
+| `old_on_remotes[].remote` | string | yes |  |  |
+| `old_on_remotes[].repo` | string | yes |  |  |
+
+### POST /api/owner/copies
+
+Copy a repo
+
+Keep a copy of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the copy.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM to bring the copy up to date every day. Left out, it is copied once. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
+| `remote` | string | no | default `` | The remote to copy it to. Empty for a drive in a slot. |
+| `repo` | string | yes |  | An added repo. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to copy it to, if not to a remote. The drive has to be mounted writable. |
+| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/copies/{id}
+
+Change a copy
+
+Change when a copy is brought up to date. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM, or empty for one that is brought up to date only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `paused` | boolean | no |  |  |
+| `zone` | string | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/delete
+
+Remove a copy
+
+No longer keep a copy. Its files stay as an old copy of the repo, unless they are to be deleted.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `delete_files` | boolean | no | default `false` | Delete its files too: only restic's own, and only when the repo has every one of them. A copy that never was whole is always deleted. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/run
+
+Bring a copy up to date
+
+Bring a copy up to date now. A stopped or failed one goes on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/stop
+
+Stop a copy
+
+Stop copying. What was sent stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### GET /api/owner/drives
 
 Drives and the repos on them
@@ -717,20 +926,22 @@ The drives in the slots, and the restic repos found on them.
 | `repos` | array of object | yes |  |  |
 | `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
 | `repos[].full_path` | string | yes |  | The whole path on the server. |
+| `repos[].kept_copy` | boolean | yes |  | It is a copy that is kept up to date (GET /api/owner/copies). |
 | `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
 | `slots` | array of object | yes |  | The slots with something in them. |
 | `slots[].free_bytes` | integer or null | yes |  |  |
 | `slots[].location` | object | yes |  |  |
-| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
 | `slots[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `slots[].location.filesystem` | string | yes |  |  |
 | `slots[].location.free_bytes` | integer or null | yes |  |  |
 | `slots[].location.label` | string | yes |  | The name the drive was given. |
 | `slots[].location.model` | string | yes |  |  |
-| `slots[].location.path` | string | yes |  | The whole path on the server. |
-| `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `slots[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `slots[].location.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `slots[].location.total_bytes` | integer or null | yes |  |  |
 | `slots[].number` | integer | yes |  |  |
 | `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
@@ -789,14 +1000,15 @@ The imports, and how far each is.
 | `imports[].folder` | string | yes |  | The folder on the remote. |
 | `imports[].folders` | integer | yes |  | What this run looked at and read. A file that did not change is not read. |
 | `imports[].from` | object or null | yes |  | The folder on a drive. Null for a remote. |
-| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
 | `imports[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `imports[].from.filesystem` | string | yes |  |  |
 | `imports[].from.free_bytes` | integer or null | yes |  |  |
 | `imports[].from.label` | string | yes |  | The name the drive was given. |
 | `imports[].from.model` | string | yes |  |  |
-| `imports[].from.path` | string | yes |  | The whole path on the server. |
-| `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `imports[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `imports[].from.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `imports[].from.total_bytes` | integer or null | yes |  |  |
 | `imports[].id` | string | yes |  |  |
 | `imports[].last_success` | string (date-time) or null | yes |  |  |
@@ -1242,14 +1454,15 @@ The moves of repos, newest first, and how far each is.
 | `moves[].ended_at` | string (date-time) or null | yes |  |  |
 | `moves[].files_left` | integer | yes |  | Files in the old folder that are not restic's, and stayed. |
 | `moves[].from` | object or null | yes |  | Null when the folder was renamed, which leaves nothing at the old place. |
-| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
 | `moves[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `moves[].from.filesystem` | string | yes |  |  |
 | `moves[].from.free_bytes` | integer or null | yes |  |  |
 | `moves[].from.label` | string | yes |  | The name the drive was given. |
 | `moves[].from.model` | string | yes |  |  |
-| `moves[].from.path` | string | yes |  | The whole path on the server. |
-| `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `moves[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `moves[].from.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `moves[].from.total_bytes` | integer or null | yes |  |  |
 | `moves[].id` | string | yes |  |  |
 | `moves[].keep_old` | boolean | yes |  |  |
@@ -1263,14 +1476,15 @@ The moves of repos, newest first, and how far each is.
 | `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
 | `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
 | `moves[].to` | object or null | yes |  |  |
-| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
 | `moves[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `moves[].to.filesystem` | string | yes |  |  |
 | `moves[].to.free_bytes` | integer or null | yes |  |  |
 | `moves[].to.label` | string | yes |  | The name the drive was given. |
 | `moves[].to.model` | string | yes |  |  |
-| `moves[].to.path` | string | yes |  | The whole path on the server. |
-| `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `moves[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `moves[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `moves[].to.total_bytes` | integer or null | yes |  |  |
 | `moves[].total_bytes` | integer | yes |  | Of this phase. |
 
@@ -1524,7 +1738,8 @@ Add a restic repo that is on a drive in a slot, and start reading it.
 | `missing_files` | string | no | one of `grey`, `hidden`; default `grey` |  |
 | `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. |
 | `password` | string | yes | at most 1000 characters | The repo's password. It is tried first, and kept encrypted. |
-| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. On a remote, the repo's folder there. |
+| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
 | `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | The view shown until someone picks another. |
 
 **Reply 201**: Success
@@ -1549,10 +1764,11 @@ Make a new, empty restic repo on a drive in a slot, for linked computers to back
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | no | at most 400 characters; default `` | The folder on the drive to put it in, such as backups. Empty for the top of the drive. |
+| `folder` | string | no | at most 400 characters; default `` | The folder on the drive or remote to put it in, such as backups. Empty for the top of the drive. |
 | `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too. |
 | `password` | string | no | at most 1000 characters; default `` | The repo's password. Empty makes one. |
-| `slot` | integer | yes | 1 to 10 | The slot of the drive to make it on. The drive has to be mounted writable. |
+| `remote` | string | no | default `` | The remote to make it on. Empty for a drive in a slot. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to make it on, if it is not on a remote. The drive has to be mounted writable. |
 
 **Reply 201**: Success
 
@@ -1641,9 +1857,10 @@ Move an added repo to another drive or folder. Every file is copied and read bac
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive, such as backups/photos. It must not be there yet. |
+| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
 | `keep_old` | boolean | no | default `false` | Leave the old copy where it is. By default it is deleted once every file of the new one was read back. |
-| `slot` | integer | yes | 1 to 10 | The slot of the drive to move it to. The drive has to be mounted writable. |
+| `remote` | string | no | default `` | The remote to move it to. Empty for a drive in a slot. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to move it to, if not to a remote. The drive has to be mounted writable. |
 
 **Reply 202**: Success
 
@@ -1673,7 +1890,8 @@ Delete the copy a move left at the old place. Only restic's own files go, and on
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it, or the folder on the remote. |
+| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
 
 **Reply 202**: Success
 
@@ -1784,14 +2002,15 @@ The restic repos, what is known of each, and how its scan is doing.
 | `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
 | `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
 | `repos[].location` | object or null | yes |  | Where it is, or was last when it is not connected. Only admins are told. |
-| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
 | `repos[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `repos[].location.filesystem` | string | yes |  |  |
 | `repos[].location.free_bytes` | integer or null | yes |  |  |
 | `repos[].location.label` | string | yes |  | The name the drive was given. |
 | `repos[].location.model` | string | yes |  |  |
-| `repos[].location.path` | string | yes |  | The whole path on the server. |
-| `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `repos[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `repos[].location.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `repos[].location.total_bytes` | integer or null | yes |  |  |
 | `repos[].map` | object or null | yes |  | The newest reconstruction map. |
 | `repos[].map.bytes` | integer | yes |  |  |

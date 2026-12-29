@@ -34,18 +34,19 @@ const ReposScreen = {
 		}
 	},
 
-	// Only what the server found on the drives can be added, so there is a list
-	// to pick from and no path to type.
+	// Of the drives only what the server found can be added, so there is a list
+	// to pick from. A remote is not searched: that could take hours.
 	async onAdd() {
-		let drives;
+		let drives , remotes;
 		try {
-			drives = await Repos.get( "/api/owner/drives" );
+			[ drives , remotes ] = await Promise.all( [ Repos.get( "/api/owner/drives" ) , Repos.get( "/api/owner/remotes" ) ] );
 		} catch ( error ) {
 			App.showError( error.message );
 			return;
 		}
+		const far = Repos.remoteSlots( remotes.remotes ).map( ( slot ) => ( { value: "remote:" + slot.remote , label: Repos.fill( "add_on_remote" , { name: slot.remote } ) , slot: slot } ) );
 		const found = drives.repos.filter( ( repo ) => !repo.added_as );
-		if ( found.length === 0 ) {
+		if ( found.length + far.length === 0 ) {
 			const why = !drives.enabled ? "slots_off" : drives.slots.length === 0 ? "slots_empty" : drives.repos.length > 0 ? "all_added" : "none_found";
 			App.showError( I18n.get( "backups." + why ) );
 			return;
@@ -60,47 +61,66 @@ const ReposScreen = {
 			title: I18n.get( "backups.add_repo" ),
 			submit: I18n.get( "backups.add_submit" ),
 			fields: [
-				{ name: "path" , label: I18n.get( "backups.add_which" ) , type: "select" , options: found.map( ( repo ) => ( { value: repo.path , label: place( repo ) } ) ),
+				{ name: "path" , label: I18n.get( "backups.add_which" ) , type: "select" , options: found.map( ( repo ) => ( { value: repo.path , label: place( repo ) } ) ).concat( far ),
 					help: drives.cut ? I18n.get( "backups.add_cut" ) : "" },
+				{ name: "folder" , label: I18n.get( "backups.add_folder" ) , maxLength: 1000 , help: I18n.get( "backups.add_folder_help" ) , when: ( values ) => values.path.startsWith( "remote:" ) , suggest: ( values ) => this.suggest( { ...values , place: values.path } ) },
 				{ name: "name" , label: I18n.get( "backups.add_name" ) , maxLength: 40 , help: I18n.get( "backups.add_name_help" ) },
 				{ name: "password" , label: I18n.get( "backups.password_label" ) , type: "password" , required: true , maxLength: 1000 , help: I18n.get( "backups.password_help" ) },
 			],
 			note: ( values ) => {
+				if ( values.path.startsWith( "remote:" ) ) return [ Dom.el( "div" , { text: I18n.get( "backups.remote_slow" ) } ) ];
 				const repo = found.find( ( one ) => one.path === values.path );
 				return repo ? [ Dom.el( "code" , { class: "text-break" , text: repo.full_path } ) ] : [];
 			},
 			save: async ( values ) => {
-				const folder = values.path.split( "/" ).pop().replace( /[^A-Za-z0-9_-]+/g , "-" ).replace( /^[-_]+/ , "" ).slice( 0 , 40 );
+				const at = values.path.startsWith( "remote:" ) ? { ...Repos.placeOf( values.path ) , path: values.folder } : { path: values.path };
+				const folder = ( at.path || at.remote ).split( "/" ).filter( Boolean ).pop().replace( /[^A-Za-z0-9_-]+/g , "-" ).replace( /^[-_]+/ , "" ).slice( 0 , 40 );
 				const name = values.name || folder;
-				await Api.post( "/api/owner/repos" , { name: name , path: values.path , password: values.password } );
+				await Api.post( "/api/owner/repos" , { name: name , ...at , password: values.password } );
 				return name;
 			},
 		});
 		if ( added ) Dom.toast( Repos.fill( "repo_added" , { name: added } ) , "ok" );
 	},
 
-	// The drives a new repo can be made on, as options of a select.
+	// The drives and remotes a repo can be put on, as options of a select.
 	async places() {
-		const drives = await Repos.get( "/api/owner/drives" );
-		return drives.slots.filter( ( slot ) => slot.takes_repos ).map( ( slot ) => ( {
-			value: String( slot.number ),
+		const [ drives , remotes ] = await Promise.all( [ Repos.get( "/api/owner/drives" ) , Repos.get( "/api/owner/remotes" ) ] );
+		return drives.slots.filter( ( slot ) => slot.takes_repos ).concat( Repos.remoteSlots( remotes.remotes ) ).map( ( slot ) => ( {
+			value: slot.remote ? "remote:" + slot.remote : String( slot.number ),
 			label: Repos.slotOption( slot ),
 			slot: slot,
 		} ) );
 	},
 
+	// The folders beside the one that is being typed, for a Dom.form field. Null
+	// while there is nothing new to say.
+	async suggest( values ) {
+		const at = Repos.placeOf( values.place );
+		const above = values.folder.split( "/" ).slice( 0 , -1 ).filter( Boolean ).join( "/" );
+		const path = at.remote ? above : [ at.slot , above ].filter( Boolean ).join( "/" );
+		const key = ( at.remote || "" ) + ":" + path;
+		if ( key === ReposScreen.suggested ) return null;
+		ReposScreen.suggested = key;
+		try {
+			const answer = await Repos.get( "/api/owner/import-folders" , { remote: at.remote || "" , path: path } );
+			return answer.folders.map( ( name ) => ( above ? above + "/" : "" ) + name );
+		} catch ( error ) { return []; }
+	},
+
 	async onCreate() {
 		let places;
 		try { places = await this.places(); } catch ( error ) { return App.showError( error.message ); }
-		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_writable" ) );
+		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_place" ) );
 		const made = await Dom.form( {
 			title: I18n.get( "backups.create_repo" ),
 			fields: [
 				{ name: "name" , label: I18n.get( "backups.table_name" ) , required: true , maxLength: 40 , help: I18n.get( "backups.create_name_help" ) },
-				{ name: "slot" , label: I18n.get( "backups.create_slot" ) , type: "select" , options: places },
+				{ name: "place" , label: I18n.get( "backups.create_place" ) , type: "select" , options: places },
+				{ name: "folder" , label: I18n.get( "backups.create_folder" ) , maxLength: 400 , help: I18n.get( "backups.create_folder_help" ) , suggest: this.suggest },
 			],
-			note: ( values ) => Repos.slotNote( places.find( ( place ) => place.value === values.slot ).slot , values.name ),
-			save: ( values ) => this.create( values.name , values.slot ),
+			note: ( values ) => Repos.placeNote( places , values.place , values.folder , values.name ),
+			save: ( values ) => this.create( values.name , values.place , values.folder ),
 		});
 		if ( !made ) return;
 		if ( made.problem ) App.showError( made.problem );
@@ -110,11 +130,11 @@ const ReposScreen = {
 	// The password is made here, so it is known even if the answer never comes.
 	// Only a plain refusal means there is no repo; after anything else there may
 	// be one, and what went wrong is answered with the password.
-	async create( name , slot ) {
+	async create( name , place , folder = "" ) {
 		const password = Repos.newPassword();
 		const made = { name: name , password: password , problem: "" };
 		try {
-			await Api.post( "/api/owner/repos/create" , { name: name , slot: Number( slot ) , password: password } );
+			await Api.post( "/api/owner/repos/create" , { name: name , ...Repos.placeOf( place ) , folder: folder , password: password } );
 		} catch ( error ) {
 			if ( error.status >= 400 && error.status < 500 ) throw error;
 			made.problem = error.message;
@@ -193,7 +213,7 @@ const ReposScreen = {
 		}
 		if ( Repos.isOwner && repo.added ) {
 			buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
-			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) );
+			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) , button( "copy_button" , () => Copies.onCopy( repo ) ) );
 			buttons.push( button( "password_button" , () => this.onPassword( repo ) ) , button( "remove_button" , () => this.onRemove( repo ) , "danger" ) );
 		}
 		// The table is wide as it is, so only the first button shows.
@@ -244,7 +264,8 @@ const ReposScreen = {
 			inside.map( ( repo ) => Dom.el( "div" , { children: [
 				Dom.el( "span" , { class: "text-break" , text: repo.added_as || repo.path.split( "/" ).pop() } ),
 				...( repo.added_as ? [] : [ document.createTextNode( " " ) , Dom.badge( I18n.get( "backups.not_added" ) ) ] ),
-				...( repo.old_copy ? [
+				...( repo.kept_copy ? [ document.createTextNode( " " ) , Dom.badge( I18n.get( "copies.badge" ) , "info" ) ] : [] ),
+				...( repo.old_copy && !repo.kept_copy ? [
 					document.createTextNode( " " ) , Dom.badge( I18n.get( "moves.old_copy" ) , "warning" ) , document.createTextNode( " " ),
 					Dom.el( "button" , { class: "btn btn-sm btn-outline-danger my-1" , text: I18n.get( "moves.delete_old" ) , attrs: { type: "button" , "aria-label": I18n.get( "moves.delete_old_label" ).replace( "{name}" , () => repo.added_as ) } , on: { click: () => Moves.onDeleteOld( repo , slot ) } } ),
 				] : [] ),
@@ -256,7 +277,7 @@ const ReposScreen = {
 		const rows = Repos.list.map( ( repo ) => Dom.el( "tr" , { attrs: { "data-key": "repo-" + repo.name } , children: [
 			Dom.el( "td" , { class: "fw-semibold" , text: repo.name } ),
 			Dom.el( "td" , { children: [ this.status( repo ) ].concat( repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.accepts" ) } ) ] : [] , repo.writable && !repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.drive_writable" ) } ) ] : [] , repo.problem && !repo.scanning ? [ Dom.el( "div" , { class: "small text-break mt-1" , text: repo.problem } ) ] : [] ) } ),
-			...( Repos.isAdmin ? [ Dom.el( "td" , { children: Repos.where( repo ) } ) ] : [] ),
+			...( Repos.isAdmin ? [ Dom.el( "td" , { children: [ ...Repos.where( repo ) , ...Copies.lines( repo ) ] } ) ] : [] ),
 			Dom.el( "td" , { text: repo.snapshots.toLocaleString() } ),
 			Dom.el( "td" , { text: repo.files.toLocaleString() } ),
 			Dom.el( "td" , { children: [ Dom.when( repo.latest_snapshot , I18n.get( "backups.no_snapshots" ) ) ] } ),

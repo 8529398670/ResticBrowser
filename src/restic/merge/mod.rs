@@ -25,6 +25,7 @@ use rustic_core::{ BackupOptions , IndexedFullStatus , Repository , TreeId , las
 use self::hashes::Hashes;
 use self::source::{ Source , Step };
 use self::target::Target;
+use super::files::Files;
 use super::library::{ Library , Repo };
 use super::names;
 use super::pace::Pace;
@@ -172,7 +173,7 @@ impl Live {
 pub struct Merger {
 	running: Mutex<Option<Arc<Live>>>,
 	/// How large repos are, by their folder and their number of snapshots.
-	sizes: Mutex<HashMap<( PathBuf , usize ) , u64>>,
+	sizes: Mutex<HashMap<( String , usize ) , u64>>,
 }
 
 impl Merger {
@@ -200,12 +201,12 @@ impl Merger {
 	}
 
 	/// How large a repo is on its drive.
-	pub fn size_of( &self , folder: &Path , snapshots: usize ) -> Result<u64> {
-		let key = ( folder.to_path_buf() , snapshots );
+	pub fn size_of( &self , files: &Files , snapshots: usize ) -> Result<u64> {
+		let key = ( files.to_string() , snapshots );
 		if let Some( size ) = lock( &self.sizes ).get( &key ) {
 			return Ok( *size );
 		}
-		let size = super::store::list( folder , super::store::Kind::Data )?.iter().map( |( _ , size )| size ).sum();
+		let size = files.list( super::store::Kind::Data )?.iter().map( |( _ , size )| size ).sum();
 		lock( &self.sizes ).insert( key , size );
 		Ok( size )
 	}
@@ -345,7 +346,7 @@ impl Work<'_> {
 		if self.live.is_stopping() { Err( Stopped.into() ) } else { Ok( () ) }
 	}
 
-	fn repo( &self , name: &str ) -> Result<( Arc<Repo> , PathBuf )> {
+	fn repo( &self , name: &str ) -> Result<( Arc<Repo> , Files )> {
 		let repo = self.library.get( name )?;
 		let folder = repo.folder().with_context( || format!( "the drive with {name} is not connected" ) )?;
 		Ok( ( repo , folder ) )
@@ -353,7 +354,7 @@ impl Work<'_> {
 
 	fn open_old( &self , name: &str ) -> Result<Old> {
 		let ( repo , folder ) = self.repo( name )?;
-		let backend = Arc::new( super::backend::ReadOnlyFolder::new( &folder ) );
+		let backend = Arc::new( super::backend::ReadOnly::new( folder ) );
 		let opened = reader::unlock( backend , &repo.password() , Some( &self.cache() ) )?;
 		let snapshots = opened.get_all_snapshots()?;
 		Ok( Old {

@@ -9,12 +9,13 @@ use std::sync::Mutex;
 use bytes::Bytes;
 use rustic_core::{ BytesList , ErrorKind , FileType , Id , ReadBackend , RusticError , RusticResult , WriteBackend };
 
-use crate::restic::backend::ReadOnlyFolder;
-use crate::restic::store::{ self , Added , Name };
+use crate::restic::backend::ReadOnly;
+use crate::restic::files::Files;
+use crate::restic::store::{ Added , Name };
 
 pub struct Target {
-	folder: PathBuf,
-	inside: ReadOnlyFolder,
+	files: Files,
+	inside: ReadOnly,
 	/// Where the snapshots of steps are.
 	aside: PathBuf,
 	/// Snapshots go into the repo.
@@ -28,7 +29,7 @@ pub struct Target {
 
 impl std::fmt::Debug for Target {
 	fn fmt( &self , f: &mut std::fmt::Formatter ) -> std::fmt::Result {
-		write!( f , "Target({})" , self.folder.display() )
+		write!( f , "Target({})" , self.files )
 	}
 }
 
@@ -37,10 +38,10 @@ fn refused( message: String ) -> Box<RusticError> {
 }
 
 impl Target {
-	pub fn new( folder: &Path , aside: &Path , wrote: Box<dyn Fn( u64 ) + Send + Sync> ) -> Target {
+	pub fn new( files: &Files , aside: &Path , wrote: Box<dyn Fn( u64 ) + Send + Sync> ) -> Target {
 		Target {
-			folder: folder.to_path_buf(),
-			inside: ReadOnlyFolder::new( folder ),
+			files: files.clone(),
+			inside: ReadOnly::new( files.clone() ),
 			aside: aside.to_path_buf(),
 			is_final: AtomicBool::new( false ),
 			last_snapshot: Mutex::default(),
@@ -133,7 +134,7 @@ impl WriteBackend for Target {
 			FileType::Snapshot => "snapshots",
 			FileType::Config | FileType::Key => return Err( refused( "no such file is added here".into() ) ),
 		};
-		let added = Name::new( folder , &name ).and_then( |name| store::add( &self.folder , &name , content.reader() , || Ok( () ) ) );
+		let added = Name::new( folder , &name ).and_then( |name| self.files.add( &name , content.reader() , || Ok( () ) ) );
 		match added {
 			Ok( Added::New( size ) ) => {
 				( self.wrote )( size );

@@ -31,7 +31,9 @@ pub struct Drive {
 #[derive( Debug , Clone , Default , PartialEq , Eq , Serialize , Deserialize )]
 #[serde( default )]
 pub struct Place {
-	/// Below the slots folder: `1/backups/photos`.
+	/// The remote it is on. Empty for a drive in a slot.
+	pub remote: String,
+	/// Below the slots folder: `1/backups/photos`. On a remote, the folder there.
 	pub path: String,
 	/// Its path on the drive itself, which stays when the drive goes to another
 	/// slot. Only known on Linux.
@@ -45,11 +47,19 @@ impl Place {
 		let folder = slots.join( path );
 		let mount = fs::read_to_string( MOUNTS ).ok().and_then( |all| mount_of( &all , &folder ) );
 		let inside = mount.as_ref().and_then( |mount| inside( mount , &folder ) ).unwrap_or_default();
-		Place { path: path.to_string() , inside , drive: mount.as_ref().map( drive ).unwrap_or_default() }
+		Place { remote: String::new() , path: path.to_string() , inside , drive: mount.as_ref().map( drive ).unwrap_or_default() }
+	}
+
+	/// On a remote.
+	pub fn far( remote: &str , path: &str ) -> Place {
+		Place { remote: remote.to_string() , path: path.to_string() , ..Place::default() }
 	}
 
 	/// The same place on the same drive, whatever slot that is in.
 	pub fn is( &self , other: &Place ) -> bool {
+		if !self.remote.is_empty() || !other.remote.is_empty() {
+			return self.remote == other.remote && self.path == other.path;
+		}
 		if self.is_known() && other.is_known() {
 			return self.drive.uuid == other.drive.uuid && self.inside == other.inside;
 		}
@@ -247,7 +257,7 @@ E:ID_FS_TYPE=exfat
 			let folder = Path::new( "/slots" ).join( path );
 			let mount = mount_of( MOUNTINFO , &folder ).unwrap();
 			let drive = Drive { uuid: uuid.into() , ..Drive::default() };
-			Place { path: path.into() , inside: inside( &mount , &folder ).unwrap() , drive }
+			Place { path: path.into() , inside: inside( &mount , &folder ).unwrap() , drive , ..Place::default() }
 		};
 		assert_eq!( place( "1/RESTIC/School" , "" ).inside , "/RESTIC/School/" );
 		assert_eq!( place( "2/x" , "" ).inside , "/restic-clients/x/" );

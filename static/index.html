@@ -870,6 +870,15 @@
 							<div id="moves-list" class="merge-stack"></div>
 						</div>
 					</section>
+					<!-- Copies of repos kept elsewhere, for the owner (restic_copies.js). -->
+					<section id="copies-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="copies.heading"></h3>
+							<p class="text-body-secondary" data-i18n="copies.help"></p>
+							<div id="copies-list" class="merge-stack"></div>
+							<div id="copies-old"></div>
+						</div>
+					</section>
 					<!-- What is in each slot, for the owner. -->
 					<section id="drives-card" class="card" hidden>
 						<div class="card-body">
@@ -1829,7 +1838,7 @@
 						<div id="backup-repo-place" class="mt-1"></div>
 					</div>
 					<div id="backup-drive-field">
-						<label for="backup-slot" class="form-label" data-i18n="clients.slot"></label>
+						<label for="backup-slot" class="form-label" data-i18n="backups.create_place"></label>
 						<select id="backup-slot" class="form-select" aria-describedby="backup-slot-note"></select>
 						<div id="backup-slot-note" class="form-text"></div>
 					</div>
@@ -1895,7 +1904,7 @@
 								<input id="import-new-name" class="form-control" type="text" maxlength="40" spellcheck="false" />
 							</div>
 							<div>
-								<label for="import-slot" class="form-label" data-i18n="clients.slot"></label>
+								<label for="import-slot" class="form-label" data-i18n="backups.create_place"></label>
 								<select id="import-slot" class="form-select" aria-describedby="import-slot-note"></select>
 								<div id="import-slot-note" class="form-text"></div>
 							</div>
@@ -1998,6 +2007,7 @@
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
 	<script src="/js/restic_moves.js"></script>
+	<script src="/js/restic_copies.js"></script>
 	<script src="/js/restic_remotes.js"></script>
 	<script src="/js/restic_merge.js"></script>
 	<script src="/js/clients.js"></script>

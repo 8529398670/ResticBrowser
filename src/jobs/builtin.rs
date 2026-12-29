@@ -19,6 +19,10 @@ const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
 pub const MERGE: &str = "merge";
 /// The job that moves repos to another place.
 pub const MOVES: &str = "moves";
+/// The job that looks whether the repos on remotes are there.
+pub const REMOTES: &str = "remotes";
+/// The job that keeps copies of repos up to date.
+pub const COPIES: &str = "copies";
 /// The job that imports files into repos.
 pub const IMPORTS: &str = "imports";
 /// How soon a sign-in that rclone renewed is saved.
@@ -69,7 +73,8 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 		defs.push( def( MERGE , SLOTS_EVERY , blocking( app , run_merge ) ) );
 		defs.push( def( MOVES , SLOTS_EVERY , blocking( app , run_moves ) ) );
 		defs.push( def( IMPORTS , SLOTS_EVERY , blocking( app , run_imports ) ) );
-		defs.push( def( "remotes" , REMOTES_EVERY , blocking( app , keep_sign_ins ) ) );
+		defs.push( def( COPIES , SLOTS_EVERY , blocking( app , run_copies ) ) );
+		defs.push( def( REMOTES , REMOTES_EVERY , blocking( app , look_at_remotes ) ) );
 	}
 	defs.push( def( "clients" , CLIENTS_EVERY , blocking( app , crate::clients::end_silent_runs ) ) );
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
@@ -105,9 +110,13 @@ fn run_imports( app: &App ) -> Result<String> {
 	app.run_imports()
 }
 
-fn keep_sign_ins( app: &App ) -> Result<String> {
+fn look_at_remotes( app: &App ) -> Result<String> {
 	app.restic.remotes.keep_sign_ins()?;
-	Ok( String::new() )
+	app.restic.look_at_remotes( &|| app.repos_changed() )
+}
+
+fn run_copies( app: &App ) -> Result<String> {
+	app.run_copies()
 }
 
 /// Looks every hour, and makes a map only where one is due.

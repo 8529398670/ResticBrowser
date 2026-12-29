@@ -16187,6 +16187,716 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/copies": {
+      "get": {
+        "description": "The copies of repos, and how far each is.",
+        "operationId": "get_api_owner_copies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "copies": {
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bytes": {
+                            "description": "How large the repo was at the last look.",
+                            "type": "integer"
+                          },
+                          "bytes_per_second": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "done_bytes": {
+                            "type": "integer"
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_success": {
+                            "description": "The copy has all the repo had then.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "next_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "paused": {
+                            "type": "boolean"
+                          },
+                          "phase": {
+                            "description": "What it does while it runs: copying or checking. Null while another copy goes first.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "problem": {
+                            "description": "Why it waits or failed.",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "retry_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "seconds_left": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "sent_bytes": {
+                            "type": "integer"
+                          },
+                          "sent_files": {
+                            "description": "What this run, or the last one, sent.",
+                            "type": "integer"
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, waiting, stopped, failed or done.",
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "description": "It was asked to stop and is about to.",
+                            "type": "boolean"
+                          },
+                          "to": {
+                            "properties": {
+                              "connection": {
+                                "description": "usb, nvme, sata, sd, virtual or remote.",
+                                "type": "string"
+                              },
+                              "device": {
+                                "description": "The partition, such as /dev/sdb2.",
+                                "type": "string"
+                              },
+                              "filesystem": {
+                                "type": "string"
+                              },
+                              "free_bytes": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "description": "The name the drive was given.",
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                "type": "string"
+                              },
+                              "remote": {
+                                "description": "The remote it is on. Empty for a drive.",
+                                "type": "string"
+                              },
+                              "slot": {
+                                "description": "Null for a repo listed in config.yaml, and for a remote.",
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "total_bytes": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "connection",
+                              "device",
+                              "filesystem",
+                              "free_bytes",
+                              "label",
+                              "model",
+                              "path",
+                              "remote",
+                              "slot",
+                              "total_bytes"
+                            ],
+                            "type": "object"
+                          },
+                          "total_bytes": {
+                            "description": "Of this phase.",
+                            "type": "integer"
+                          },
+                          "whole": {
+                            "description": "All of the repo was there once, and was read back.",
+                            "type": "boolean"
+                          },
+                          "zone": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "bytes",
+                          "bytes_per_second",
+                          "done_bytes",
+                          "ended_at",
+                          "id",
+                          "last_success",
+                          "next_at",
+                          "paused",
+                          "phase",
+                          "problem",
+                          "repo",
+                          "retry_at",
+                          "seconds_left",
+                          "sent_bytes",
+                          "sent_files",
+                          "started_at",
+                          "state",
+                          "stopping",
+                          "to",
+                          "total_bytes",
+                          "whole",
+                          "zone"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "old_on_remotes": {
+                      "items": {
+                        "properties": {
+                          "folder": {
+                            "type": "string"
+                          },
+                          "remote": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "folder",
+                          "remote",
+                          "repo"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "copies",
+                    "old_on_remotes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The copies of repos",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      },
+      "post": {
+        "description": "Keep a copy of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the copy.",
+        "operationId": "post_api_owner_copies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM to bring the copy up to date every day. Left out, it is copied once.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "folder": {
+                    "description": "The whole folder on that drive or remote, such as backups/photos. It must not be there yet.",
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote to copy it to. Empty for a drive in a slot.",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "An added repo.",
+                    "type": "string"
+                  },
+                  "slot": {
+                    "default": 1,
+                    "description": "The slot of the drive to copy it to, if not to a remote. The drive has to be mounted writable.",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "zone": {
+                    "default": "UTC",
+                    "description": "The time zone of that time, such as Europe/Berlin.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Copy a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}": {
+      "post": {
+        "description": "Change when a copy is brought up to date. What is left out stays as it is.",
+        "operationId": "post_api_owner_copies_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM, or empty for one that is brought up to date only when asked.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "zone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a copy",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/delete": {
+      "post": {
+        "description": "No longer keep a copy. Its files stay as an old copy of the repo, unless they are to be deleted.",
+        "operationId": "post_api_owner_copies_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "delete_files": {
+                    "default": false,
+                    "description": "Delete its files too: only restic's own, and only when the repo has every one of them. A copy that never was whole is always deleted.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a copy",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/run": {
+      "post": {
+        "description": "Bring a copy up to date now. A stopped or failed one goes on from where it was.",
+        "operationId": "post_api_owner_copies_id_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Bring a copy up to date",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/stop": {
+      "post": {
+        "description": "Stop copying. What was sent stays, and it can go on from there.",
+        "operationId": "post_api_owner_copies_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a copy",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/drives": {
       "get": {
         "description": "The drives in the slots, and the restic repos found on them.",
@@ -16223,6 +16933,10 @@
                             "description": "The whole path on the server.",
                             "type": "string"
                           },
+                          "kept_copy": {
+                            "description": "It is a copy that is kept up to date (GET /api/owner/copies).",
+                            "type": "boolean"
+                          },
                           "old_copy": {
                             "description": "It is not that repo, but the copy a move left at its old place.",
                             "type": "boolean"
@@ -16238,6 +16952,7 @@
                         "required": [
                           "added_as",
                           "full_path",
+                          "kept_copy",
                           "old_copy",
                           "path",
                           "slot"
@@ -16259,7 +16974,7 @@
                           "location": {
                             "properties": {
                               "connection": {
-                                "description": "usb, nvme, sata, sd or virtual.",
+                                "description": "usb, nvme, sata, sd, virtual or remote.",
                                 "type": "string"
                               },
                               "device": {
@@ -16283,11 +16998,15 @@
                                 "type": "string"
                               },
                               "path": {
-                                "description": "The whole path on the server.",
+                                "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                "type": "string"
+                              },
+                              "remote": {
+                                "description": "The remote it is on. Empty for a drive.",
                                 "type": "string"
                               },
                               "slot": {
-                                "description": "Null for a repo listed in config.yaml.",
+                                "description": "Null for a repo listed in config.yaml, and for a remote.",
                                 "type": [
                                   "integer",
                                   "null"
@@ -16308,6 +17027,7 @@
                               "label",
                               "model",
                               "path",
+                              "remote",
                               "slot",
                               "total_bytes"
                             ],
@@ -16524,7 +17244,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "description": "usb, nvme, sata, sd, virtual or remote.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -16548,11 +17268,15 @@
                                     "type": "string"
                                   },
                                   "path": {
-                                    "description": "The whole path on the server.",
+                                    "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                    "type": "string"
+                                  },
+                                  "remote": {
+                                    "description": "The remote it is on. Empty for a drive.",
                                     "type": "string"
                                   },
                                   "slot": {
-                                    "description": "Null for a repo listed in config.yaml.",
+                                    "description": "Null for a repo listed in config.yaml, and for a remote.",
                                     "type": [
                                       "integer",
                                       "null"
@@ -16573,6 +17297,7 @@
                                   "label",
                                   "model",
                                   "path",
+                                  "remote",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -20127,7 +20852,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "description": "usb, nvme, sata, sd, virtual or remote.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -20151,11 +20876,15 @@
                                     "type": "string"
                                   },
                                   "path": {
-                                    "description": "The whole path on the server.",
+                                    "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                    "type": "string"
+                                  },
+                                  "remote": {
+                                    "description": "The remote it is on. Empty for a drive.",
                                     "type": "string"
                                   },
                                   "slot": {
-                                    "description": "Null for a repo listed in config.yaml.",
+                                    "description": "Null for a repo listed in config.yaml, and for a remote.",
                                     "type": [
                                       "integer",
                                       "null"
@@ -20176,6 +20905,7 @@
                                   "label",
                                   "model",
                                   "path",
+                                  "remote",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -20240,7 +20970,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "description": "usb, nvme, sata, sd, virtual or remote.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -20264,11 +20994,15 @@
                                     "type": "string"
                                   },
                                   "path": {
-                                    "description": "The whole path on the server.",
+                                    "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                    "type": "string"
+                                  },
+                                  "remote": {
+                                    "description": "The remote it is on. Empty for a drive.",
                                     "type": "string"
                                   },
                                   "slot": {
-                                    "description": "Null for a repo listed in config.yaml.",
+                                    "description": "Null for a repo listed in config.yaml, and for a remote.",
                                     "type": [
                                       "integer",
                                       "null"
@@ -20289,6 +21023,7 @@
                                   "label",
                                   "model",
                                   "path",
+                                  "remote",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -21424,8 +22159,13 @@
                     "type": "string"
                   },
                   "path": {
-                    "description": "As GET /api/owner/drives gave it.",
+                    "description": "As GET /api/owner/drives gave it. On a remote, the repo's folder there.",
                     "maxLength": 4000,
+                    "type": "string"
+                  },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote it is on. Empty for a drive in a slot.",
                     "type": "string"
                   },
                   "view": {
@@ -21517,7 +22257,7 @@
                   },
                   "folder": {
                     "default": "",
-                    "description": "The folder on the drive to put it in, such as backups. Empty for the top of the drive.",
+                    "description": "The folder on the drive or remote to put it in, such as backups. Empty for the top of the drive.",
                     "maxLength": 400,
                     "type": "string"
                   },
@@ -21532,16 +22272,21 @@
                     "maxLength": 1000,
                     "type": "string"
                   },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote to make it on. Empty for a drive in a slot.",
+                    "type": "string"
+                  },
                   "slot": {
-                    "description": "The slot of the drive to make it on. The drive has to be mounted writable.",
+                    "default": 1,
+                    "description": "The slot of the drive to make it on, if it is not on a remote. The drive has to be mounted writable.",
                     "maximum": 10,
                     "minimum": 1,
                     "type": "integer"
                   }
                 },
                 "required": [
-                  "name",
-                  "slot"
+                  "name"
                 ],
                 "type": "object"
               }
@@ -21793,7 +22538,7 @@
                     "type": "string"
                   },
                   "folder": {
-                    "description": "The whole folder on that drive, such as backups/photos. It must not be there yet.",
+                    "description": "The whole folder on that drive or remote, such as backups/photos. It must not be there yet.",
                     "maxLength": 500,
                     "minLength": 1,
                     "type": "string"
@@ -21803,16 +22548,21 @@
                     "description": "Leave the old copy where it is. By default it is deleted once every file of the new one was read back.",
                     "type": "boolean"
                   },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote to move it to. Empty for a drive in a slot.",
+                    "type": "string"
+                  },
                   "slot": {
-                    "description": "The slot of the drive to move it to. The drive has to be mounted writable.",
+                    "default": 1,
+                    "description": "The slot of the drive to move it to, if not to a remote. The drive has to be mounted writable.",
                     "maximum": 10,
                     "minimum": 1,
                     "type": "integer"
                   }
                 },
                 "required": [
-                  "folder",
-                  "slot"
+                  "folder"
                 ],
                 "type": "object"
               }
@@ -21898,8 +22648,13 @@
                     "type": "string"
                   },
                   "path": {
-                    "description": "As GET /api/owner/drives gave it.",
+                    "description": "As GET /api/owner/drives gave it, or the folder on the remote.",
                     "maxLength": 4000,
+                    "type": "string"
+                  },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote it is on. Empty for a drive in a slot.",
                     "type": "string"
                   }
                 },
@@ -23745,7 +24500,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "description": "usb, nvme, sata, sd, virtual or remote.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -23769,11 +24524,15 @@
                                     "type": "string"
                                   },
                                   "path": {
-                                    "description": "The whole path on the server.",
+                                    "description": "The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.",
+                                    "type": "string"
+                                  },
+                                  "remote": {
+                                    "description": "The remote it is on. Empty for a drive.",
                                     "type": "string"
                                   },
                                   "slot": {
-                                    "description": "Null for a repo listed in config.yaml.",
+                                    "description": "Null for a repo listed in config.yaml, and for a remote.",
                                     "type": [
                                       "integer",
                                       "null"
@@ -23794,6 +24553,7 @@
                                   "label",
                                   "model",
                                   "path",
+                                  "remote",
                                   "slot",
                                   "total_bytes"
                                 ],

@@ -2,7 +2,7 @@
 //! and `restic check` for a merged one.
 
 use std::io::{ self , Read , Write };
-use std::path::{ Path , PathBuf };
+use std::path::PathBuf;
 use std::process::{ Child , ChildStdout , Command , Stdio };
 use std::sync::{ Arc , Condvar , Mutex };
 use std::sync::atomic::{ AtomicBool , Ordering };
@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 
+use super::files::Files;
 use super::names;
 use super::reader::Password;
 use crate::errors::{ Result , refuse };
@@ -37,7 +38,7 @@ impl Archive {
 
 /// What to take out of a repo.
 pub struct Wanted<'a> {
-	pub repo: &'a Path,
+	pub repo: &'a Files,
 	pub password: &'a Password,
 	pub snapshot: &'a str,
 	pub path: &'a str,
@@ -64,10 +65,9 @@ impl Runner {
 		let mut command = Command::new( &self.binary );
 		command
 			.env_clear()
-			.args( [ "--quiet" , "--no-lock" , "--repo" ] )
-			.arg( wanted.repo )
-			.arg( "--cache-dir" )
+			.args( [ "--quiet" , "--no-lock" , "--cache-dir" ] )
 			.arg( &self.cache );
+		wanted.repo.tell_restic( &mut command )?;
 		if let Password::File( path ) = wanted.password {
 			command.arg( "--password-file" ).arg( path );
 		}
@@ -118,9 +118,11 @@ impl Runner {
 	}
 
 	/// Makes a new, empty repo in a folder that is not there yet.
-	pub fn init( &self , folder: &Path , password: &str ) -> Result<()> {
+	pub fn init( &self , folder: &Files , password: &str ) -> Result<()> {
 		let mut command = Command::new( &self.binary );
-		command.env_clear().args( [ "--quiet" , "--no-cache" , "--repo" ] ).arg( folder ).arg( "init" );
+		command.env_clear().args( [ "--quiet" , "--no-cache" ] );
+		folder.tell_restic( &mut command )?;
+		command.arg( "init" );
 		if let Some( path ) = std::env::var_os( "PATH" ) {
 			command.env( "PATH" , path );
 		}
@@ -143,9 +145,10 @@ impl Runner {
 
 	/// Has restic look for anything wrong with how a repo fits together. It
 	/// does not read the contents of files.
-	pub fn check( &self , folder: &Path , password: &Password , stop: &AtomicBool ) -> Result<()> {
+	pub fn check( &self , folder: &Files , password: &Password , stop: &AtomicBool ) -> Result<()> {
 		let mut command = Command::new( &self.binary );
-		command.env_clear().args( [ "--quiet" , "--no-lock" , "--repo" ] ).arg( folder );
+		command.env_clear().args( [ "--quiet" , "--no-lock" ] );
+		folder.tell_restic( &mut command )?;
 		command.arg( "--cache-dir" ).arg( &self.cache );
 		if let Password::File( path ) = password {
 			command.arg( "--password-file" ).arg( path );
