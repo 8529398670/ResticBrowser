@@ -332,14 +332,14 @@ fn list_client_folders( c: &Ctx , input: ListClientFoldersIn ) -> Result<ListCli
 // ---------------------------------------------------------------------------
 // Backups
 
-fn check_time( at: &str ) -> Result<()> {
+pub(super) fn check_time( at: &str ) -> Result<()> {
 	if wire::clock( at ).is_none() {
 		return Err( invalid_field( "at" , "at must be a time such as 03:30" ).into() );
 	}
 	Ok( () )
 }
 
-fn check_excludes( excludes: &[ String ] ) -> Result<()> {
+pub(super) fn check_excludes( excludes: &[ String ] ) -> Result<()> {
 	let is_sound = |line: &String| {
 		!line.trim().is_empty() && line.len() <= 1000 && !line.contains( [ '\n' , '\r' , '\0' ] )
 	};

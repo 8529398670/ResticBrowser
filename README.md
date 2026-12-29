@@ -64,6 +64,20 @@ docker/slots.sh mount 1 /dev/sdb1 --writable --keep
 
 An old copy is never used in place of the repo, not even while the drive of the repo is away. A repo listed in `config.yaml` is moved by hand.
 
+## Import from Samba shares and clouds
+
+The Remotes screen lists folders that are somewhere else, and imports them into a restic repo. It uses [rclone](https://rclone.org), which is in the image.
+
+- **The server's own rclone config** is found by itself. `docker.rclone_dir` (`~/.config/rclone`) is mounted read-only, and a remote you add to it with `rclone config` shows up within seconds.
+- **Add a Samba share** needs the server, the share and a user.
+- **Paste an rclone config** takes what `rclone config show` prints on another computer.
+
+What you add in the app is encrypted in the database. rclone gets it through a file that is only in memory. Settings that run a program or read a file on the server are refused, and so are remotes of type `local`.
+
+An import copies a folder of a remote, or of a drive in a slot, into a repo as a snapshot, once or every day. Files go straight into the repo, so it needs no room for a copy. Files with the same size and date as last time are not read again. An import that was cut off goes on, waits for a remote or drive that is away, and lists every file it could not read.
+
+A repo that is imported into has to be on a drive that is mounted writable.
+
 ## Or list a repo in config.yaml
 
 1. Write the repo's password into a file outside this folder that only you can read:

@@ -8,6 +8,7 @@ use std::sync::{ Arc , Mutex , MutexGuard };
 use arc_swap::ArcSwap;
 
 use super::map::{ Kept , Maps };
+use super::importing::Importer;
 use super::merge::Merger;
 use super::moving::Mover;
 use super::places::{ self , Drive , Place };
@@ -22,7 +23,8 @@ use crate::encryption::Key;
 use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
-use crate::models::{ merges , moves };
+use crate::models::{ imports , merges , moves };
+use crate::remotes::Remotes;
 use crate::models::restic_repos::{ self , SavedRepo };
 use crate::time::Time;
 
@@ -55,6 +57,8 @@ pub struct Repo {
 	accepts_backups: AtomicBool,
 	/// It is about to change places: no backup to it may start.
 	pub(super) closing: AtomicBool,
+	/// An import adds to it now.
+	pub(super) importing: AtomicBool,
 	/// It changes places now: nothing may be added.
 	pub(super) moving: AtomicBool,
 	problem: Mutex<Option<String>>,
@@ -263,6 +267,8 @@ pub struct Library {
 	pub runner: Runner,
 	pub merges: Merger,
 	pub moves: Mover,
+	pub imports: Importer,
+	pub remotes: Arc<Remotes>,
 	pub(super) stop: AtomicBool,
 }
 
@@ -295,7 +301,6 @@ impl Library {
 		let library = Library {
 			repos: ArcSwap::default(),
 			changing: Mutex::default(),
-			store,
 			root: root.clone(),
 			encrypt: config.server.encrypt_at_rest,
 			slots: slots::root( config ),
@@ -305,8 +310,11 @@ impl Library {
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
 			merges: Merger::default(),
 			moves: Mover::default(),
+			imports: Importer::default(),
+			remotes: Arc::new( Remotes::new( config , store.clone() ) ),
 			stop: AtomicBool::new( false ),
 			folder,
+			store,
 		};
 		// Checked when the file was read, so nothing is wrong with them here.
 		let mut repos: Vec<Arc<Repo>> = settings::read( &config.restic.repos )
@@ -349,6 +357,7 @@ impl Library {
 			password: Mutex::new( password ),
 			accepts_backups: AtomicBool::new( false ),
 			closing: AtomicBool::new( false ),
+			importing: AtomicBool::new( false ),
 			moving: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
@@ -404,6 +413,7 @@ impl Library {
 		self.stop.store( true , Ordering::Relaxed );
 		self.merges.stop();
 		self.moves.stop();
+		self.imports.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
 
@@ -605,6 +615,7 @@ impl Library {
 		self.store.write( |tx| {
 			merges::check_free( tx , name )?;
 			moves::check_free( tx , name )?;
+			imports::check_free( tx , name )?;
 			restic_repos::remove( tx , name )
 		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();

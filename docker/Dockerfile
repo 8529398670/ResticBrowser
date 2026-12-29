@@ -135,6 +135,23 @@ RUN case "${TARGETARCH:-$( apk --print-arch )}" in \
  && bunzip2 /restic.bz2 \
  && chmod 0755 /restic
 
+# --- rclone ----------------------------------------------------------------
+# What reaches Samba shares and clouds: rclone's own release at a pinned
+# version, checked against the sums published with it. To upgrade, change the
+# version and the sums here (https://downloads.rclone.org/v<version>/SHA256SUMS).
+FROM alpine:3.24 AS rclone
+ARG TARGETARCH
+ARG RCLONE_VERSION=1.76.1
+RUN case "${TARGETARCH:-$( apk --print-arch )}" in \
+      amd64|x86_64)  arch=amd64 sum=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 ;; \
+      arm64|aarch64) arch=arm64 sum=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698 ;; \
+      *) echo "no rclone checksum for this processor" >&2; exit 1 ;; \
+    esac \
+ && wget -q -O /rclone.zip "https://downloads.rclone.org/v${RCLONE_VERSION}/rclone-v${RCLONE_VERSION}-linux-${arch}.zip" \
+ && echo "${sum}  /rclone.zip" | sha256sum -c - \
+ && unzip -p /rclone.zip "rclone-v${RCLONE_VERSION}-linux-${arch}/rclone" > /rclone \
+ && chmod 0755 /rclone
+
 # --- runtime stage ---------------------------------------------------------
 FROM alpine:3.24 AS runtime
 
@@ -154,6 +171,7 @@ WORKDIR /app
 
 COPY --from=builder /out/server ./
 COPY --from=restic /restic /usr/local/bin/restic
+COPY --from=rclone /rclone /usr/local/bin/rclone
 COPY --from=clients / ./clients/
 
 # Which build this is, passed by docker/lib.sh and read from beside the binary,
@@ -194,7 +212,7 @@ RUN printf 'version=%s\ncommit=%s\ndate=%s\nskill=%s\nskill_commit=%s\n' \
 # /repos and /run/restic are where docker/run.sh mounts the restic repos and
 # their password files, read-only, and /slots is where drives come and go. A
 # drive there is read-only unless docker/slots.sh mounted it with --writable.
-RUN mkdir -p /app/data /app/config /repos /run/restic /slots && chown app:app /app/data
+RUN mkdir -p /app/data /app/config /repos /run/restic /run/rclone /slots && chown app:app /app/data
 
 # Note: this ownership survives into a *named* volume, but a bind mount
 # shadows it with the host's ownership. docker/run.sh uses a bind mount, so the

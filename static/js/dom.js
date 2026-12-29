@@ -484,6 +484,7 @@ const Dom = {
 	//   "password" -- drawn as dots, and not offered to a password manager
 	//   "checkbox" -- answers true or false
 	//   "select"   -- options: [ { value , label } ]
+	//   "textarea" -- several lines
 	//   "checks"   -- a group of boxes: options as above, answers the values ticked
 	form( options ) {
 		const element = this.get( "form-modal" );
@@ -537,7 +538,7 @@ const Dom = {
 			};
 			element.addEventListener( "hide.bs.modal" , holdWhileSaving );
 			element.addEventListener( "shown.bs.modal" , () => {
-				const first = form.querySelector( "input, select" );
+				const first = form.querySelector( "input, select, textarea" );
 				if ( first ) first.focus();
 			} , { once: true } );
 			element.addEventListener( "hidden.bs.modal" , () => {
@@ -589,6 +590,8 @@ const Dom = {
 		const input = type === "select"
 			? this.el( "select" , { class: "form-select" , children: field.options.map(
 				( option ) => this.el( "option" , { text: option.label , attrs: { value: option.value } } ) ) } )
+			: type === "textarea"
+			? this.el( "textarea" , { class: "form-control font-monospace" , attrs: { rows: "8" , spellcheck: "false" , autocapitalize: "off" , "data-no-track": "" } } )
 			: this.el( "input" , { class: "form-control" , attrs: { type: type } } );
 		if ( type === "password" ) this.secret( input );
 		input.id = id;

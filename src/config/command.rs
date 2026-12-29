@@ -506,6 +506,7 @@ pub fn shell_lines(
 				( "docker_publish" , format!( "{bind}:{}:{}" , docker.host_port , config.server.port ) ),
 				( "docker_data_dir" , docker.data_dir.clone() ),
 				( "docker_slots_dir" , docker.slots_dir.clone() ),
+				( "docker_rclone_dir" , docker.rclone_dir.clone() ),
 				( "docker_user" , docker.user.clone() ),
 				// One line for each repo: name, folder and password file, with a tab
 				// between them. The names and paths hold neither (restic::settings).

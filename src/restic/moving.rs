@@ -255,7 +255,7 @@ impl Library {
 
 	/// Where a place is now: its drive can be in another slot, or in none. The
 	/// folder itself does not have to be there.
-	fn folder_of( &self , place: &Place ) -> Option<PathBuf> {
+	pub(super) fn folder_of( &self , place: &Place ) -> Option<PathBuf> {
 		let root = self.slots()?;
 		let ( slot , below ) = place.path.split_once( '/' ).unwrap_or( ( &place.path , "" ) );
 		let mut numbers = vec![ slot.to_string() ];
@@ -599,7 +599,10 @@ impl Work<'_> {
 	fn close( &self , repo: &Repo ) -> Result<()> {
 		repo.closing.store( true , Ordering::SeqCst );
 		// In a turn with those that start one, so none slips through.
-		let is_busy = || self.library.store.write( |tx| Ok( clients::open_runs( tx )?.iter().any( |run| run.repo == self.one.repo ) ) );
+		let is_busy = || -> Result<bool> {
+			let runs = self.library.store.write( |tx| clients::open_runs( tx ) )?;
+			Ok( repo.importing.load( Ordering::SeqCst ) || runs.iter().any( |run| run.repo == self.one.repo ) )
+		};
 		if is_busy()? {
 			self.live.enter( Phase::Waiting , 0 , 0 );
 			while is_busy()? {

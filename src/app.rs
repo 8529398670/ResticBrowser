@@ -252,6 +252,16 @@ impl App {
 		result
 	}
 
+	/// Does the imports that are due.
+	pub fn run_imports( &self ) -> crate::errors::Result<String> {
+		let changes = self.changes.clone();
+		let result = self.restic.run_imports( Arc::new( move || changes.publish_everywhere( crate::restic::importing::TOPIC ) ) );
+		if !result.as_ref().is_ok_and( |note| note == "nothing to import" ) {
+			self.repos_changed();
+		}
+		result
+	}
+
 	/// Tells the open pages that a linked computer or a backup of one changed.
 	pub fn clients_changed( &self ) {
 		self.changes.publish_everywhere( crate::clients::TOPIC );
@@ -272,6 +282,8 @@ impl App {
 
 	/// Writes out what is not yet written, and closes the databases.
 	pub fn close( &self ) {
+		// Before the database closes, as it may have a sign-in to save.
+		self.restic.remotes.stop();
 		self.logs.close_all();
 		self.instances.close();
 	}

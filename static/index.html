@@ -74,6 +74,7 @@
 					<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
 					<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
 					<a class="nav-link" href="/merge" data-nav="merge"><i class="bi bi-union" aria-hidden="true"></i><span data-i18n="nav.merge"></span></a>
+					<a class="nav-link" href="/remotes" data-nav="remotes"><i class="bi bi-cloud" aria-hidden="true"></i><span data-i18n="nav.remotes"></span></a>
 					<!-- Account, first: its second line names who is signed in (App.labelAccount). -->
 					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
 					<a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
@@ -1000,6 +1001,48 @@
 					</section>
 				</section>
 
+				<!-- Remotes: folders elsewhere, and imports from them (restic_remotes.js). -->
+				<section class="view view-wide" data-view="remotes" data-path="/remotes" id="remotes-panel" hidden>
+					<p class="view-description" data-i18n="remotes.description"></p>
+					<section class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+								<h3 class="card-title mb-0" data-i18n="remotes.imports_heading"></h3>
+								<button id="imports-add" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="remotes.new_import"></span></button>
+							</div>
+							<p id="imports-none" class="text-body-secondary mb-0" data-i18n="remotes.imports_none" hidden></p>
+							<div id="imports-list" class="merge-stack"></div>
+						</div>
+					</section>
+					<section class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+								<h3 class="card-title mb-0" data-i18n="remotes.heading"></h3>
+								<div class="d-flex flex-wrap gap-2">
+									<button id="remotes-samba" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="remotes.add_samba"></span></button>
+									<button id="remotes-paste" type="button" class="btn btn-sm btn-outline-secondary" data-write><i class="bi bi-clipboard-plus" aria-hidden="true"></i> <span data-i18n="remotes.add_paste"></span></button>
+								</div>
+							</div>
+							<p id="remotes-from" class="text-body-secondary mt-2"></p>
+							<div id="remotes-problem" class="alert alert-warning text-break" hidden></div>
+							<div class="table-responsive">
+								<table id="remotes-table" class="table table-hover align-middle">
+									<thead>
+										<tr>
+											<th scope="col" data-i18n="remotes.table_name"></th>
+											<th scope="col" data-i18n="remotes.table_kind"></th>
+											<th scope="col" data-i18n="remotes.table_from"></th>
+											<th scope="col" data-i18n="remotes.table_status"></th>
+											<th scope="col" data-i18n="remotes.table_actions"></th>
+										</tr>
+									</thead>
+									<tbody></tbody>
+								</table>
+							</div>
+						</div>
+					</section>
+				</section>
+
 				<!-- Clients: the linked computers and their backups (clients.js). -->
 				<section class="view view-wide" data-view="clients" data-path="/clients" id="clients-panel" hidden>
 					<section class="card">
@@ -1815,6 +1858,80 @@
 		</div>
 	</div>
 
+	<!-- A new or changed import (restic_remotes.js). -->
+	<div id="import-modal" class="modal fade" tabindex="-1" aria-labelledby="import-title" aria-hidden="true" data-bs-backdrop="static">
+		<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+			<form id="import-form" class="modal-content" autocomplete="off">
+				<div class="modal-header"><h2 id="import-title" class="modal-title fs-5"></h2></div>
+				<div class="modal-body vstack gap-3">
+					<div id="import-where" class="vstack gap-3">
+						<div>
+							<label for="import-from" class="form-label" data-i18n="remotes.from"></label>
+							<select id="import-from" class="form-select"></select>
+						</div>
+						<div>
+							<label for="import-path" class="form-label" data-i18n="remotes.folder"></label>
+							<div class="input-group mb-2">
+								<button id="import-up" type="button" class="btn btn-outline-secondary" data-i18n-attr="aria-label:clients.up,title:clients.up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+								<input id="import-path" class="form-control" type="text" maxlength="4000" spellcheck="false" autocapitalize="off" aria-describedby="import-folder-problem" />
+							</div>
+							<div id="import-folders" class="list-group folder-picker"></div>
+							<div id="import-folder-problem" class="form-text text-break" role="status"></div>
+						</div>
+					</div>
+					<div>
+						<label for="import-name" class="form-label" data-i18n="remotes.name"></label>
+						<input id="import-name" class="form-control" type="text" maxlength="60" />
+					</div>
+					<div id="import-into" class="vstack gap-3">
+						<div>
+							<label for="import-repo" class="form-label" data-i18n="remotes.into"></label>
+							<select id="import-repo" class="form-select" aria-describedby="import-repo-place"></select>
+							<div id="import-repo-place" class="mt-1"></div>
+						</div>
+						<div id="import-new" class="vstack gap-3">
+							<div>
+								<label for="import-new-name" class="form-label" data-i18n="remotes.new_name"></label>
+								<input id="import-new-name" class="form-control" type="text" maxlength="40" spellcheck="false" />
+							</div>
+							<div>
+								<label for="import-slot" class="form-label" data-i18n="clients.slot"></label>
+								<select id="import-slot" class="form-select" aria-describedby="import-slot-note"></select>
+								<div id="import-slot-note" class="form-text"></div>
+							</div>
+						</div>
+						<div>
+							<label for="import-put" class="form-label" data-i18n="remotes.put"></label>
+							<input id="import-put" class="form-control" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" aria-describedby="import-put-help" />
+							<div id="import-put-help" class="form-text" data-i18n="remotes.put_help"></div>
+						</div>
+					</div>
+					<div>
+						<div class="form-check">
+							<input id="import-daily" class="form-check-input" type="checkbox" aria-describedby="import-daily-help" />
+							<label for="import-daily" class="form-check-label" data-i18n="remotes.daily"></label>
+						</div>
+						<div id="import-daily-help" class="form-text" data-i18n="remotes.daily_help"></div>
+						<div id="import-time-field" class="mt-2">
+							<label for="import-time" class="form-label" data-i18n="remotes.time"></label>
+							<input id="import-time" class="form-control w-auto" type="time" />
+						</div>
+					</div>
+					<div>
+						<label for="import-excludes" class="form-label" data-i18n="clients.excludes"></label>
+						<textarea id="import-excludes" class="form-control" rows="2" spellcheck="false" aria-describedby="import-excludes-help"></textarea>
+						<div id="import-excludes-help" class="form-text" data-i18n="clients.excludes_help"></div>
+					</div>
+					<div id="import-problem" class="alert alert-danger mb-0" role="alert" hidden></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-i18n="ui.cancel"></button>
+					<button id="import-save" type="submit" class="btn btn-primary"></button>
+				</div>
+			</form>
+		</div>
+	</div>
+
 	<!-- The password of a repo that was just made, shown once (restic_repos.js). -->
 	<div id="repo-password-modal" class="modal fade" tabindex="-1" aria-labelledby="repo-password-title" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
 		<div class="modal-dialog modal-dialog-centered">
@@ -1881,6 +1998,7 @@
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
 	<script src="/js/restic_moves.js"></script>
+	<script src="/js/restic_remotes.js"></script>
 	<script src="/js/restic_merge.js"></script>
 	<script src="/js/clients.js"></script>
 	<script src="/js/app.js"></script>

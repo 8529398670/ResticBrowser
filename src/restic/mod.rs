@@ -8,6 +8,7 @@ pub mod library;
 pub mod map;
 pub mod map_command;
 pub mod merge;
+pub mod importing;
 pub mod moving;
 pub mod names;
 pub mod pace;

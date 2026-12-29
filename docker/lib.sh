@@ -149,15 +149,33 @@ build_image() {
 # never mounted into the container. No copy yet (a first start) means nothing
 # to compare, so it carries on. ACCEPT_DOCKER_CHANGES=true (docker/run.sh
 # --accept-docker-changes) says yes without asking. A yes is recorded at once.
+#
+# A setting that is newer than the last start is not in that copy. With the
+# value it is shipped with it counts as agreed; with any other it is asked for.
+SHIPPED_SETTINGS=(
+	"docker_rclone_dir='~/.config/rclone'"
+)
+
+agreed_settings() { # agreed_settings <copy of the last start>
+	cat "$1"
+	local line
+	for line in "${SHIPPED_SETTINGS[@]}"; do
+		case "$DOCKER_SETTINGS" in *"${line%%=*}="*) ;; *) continue ;; esac
+		grep -q "^${line%%=*}=" "$1" || printf '%s\n' "$line"
+	done
+}
+
 confirm_docker_changes() {
-	local last=".run/docker.last"
+	local last=".run/docker.last" agreed now
 	[ -f "$last" ] || return 0
-	[ "$( cat "$last" )" != "$DOCKER_SETTINGS" ] || return 0
+	agreed="$( agreed_settings "$last" | LC_ALL=C sort )"
+	now="$( printf '%s\n' "$DOCKER_SETTINGS" | LC_ALL=C sort )"
+	[ "$agreed" != "$now" ] || return 0
 	echo "docker: settings changed since the last run (config/config.yaml):"
 	# diff exits 1 when its inputs differ, which they always do here. Under
 	# pipefail that would end the script silently, so the notice is made unable
 	# to fail.
-	diff <( cat "$last" ) <( printf '%s\n' "$DOCKER_SETTINGS" ) \
+	diff <( printf '%s\n' "$agreed" ) <( printf '%s\n' "$now" ) \
 		| sed -n 's/^< /  was  /p; s/^> /  now  /p' || true
 	echo ""
 	if [ "${ACCEPT_DOCKER_CHANGES:-false}" != "true" ]; then
@@ -284,6 +302,20 @@ note_source() { # note_source <number>
 	else
 		rm -f "$note" 2>/dev/null || true
 	fi
+}
+
+# resolve_rclone sets RCLONE_MOUNT, for this host's own rclone config. The whole
+# folder is mounted, read-only: rclone replaces the file when it changes it, and
+# a file mounted by itself would stay the old one.
+resolve_rclone() {
+	RCLONE_MOUNT=()
+	local folder="$docker_rclone_dir"
+	case "$folder" in
+		"~/"*) folder="${HOME}/${folder#"~/"}" ;;
+	esac
+	if [ -z "$folder" ] || [ ! -d "$folder" ]; then return 0; fi
+	RCLONE_MOUNT=( -v "${folder}:/run/rclone:ro" )
+	echo "  rclone  ${folder} (read-only)"
 }
 
 # resolve_drive_names sets NAMES_MOUNT: the names and models of the drives, as

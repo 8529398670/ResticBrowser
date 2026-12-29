@@ -4,12 +4,11 @@
 use std::io::Read;
 use std::path::{ Path , PathBuf };
 use std::sync::atomic::{ AtomicBool , Ordering };
-use std::sync::{ Arc , Mutex };
+use std::sync::Mutex;
 
 use bytes::Bytes;
 use rustic_core::{ BytesList , ErrorKind , FileType , Id , ReadBackend , RusticError , RusticResult , WriteBackend };
 
-use super::Live;
 use crate::restic::backend::ReadOnlyFolder;
 use crate::restic::store::{ self , Added , Name };
 
@@ -23,7 +22,8 @@ pub struct Target {
 	last_snapshot: Mutex<String>,
 	/// Why a file was not added, in words for the owner.
 	problem: Mutex<Option<String>>,
-	live: Arc<Live>,
+	/// Told how much was added.
+	wrote: Box<dyn Fn( u64 ) + Send + Sync>,
 }
 
 impl std::fmt::Debug for Target {
@@ -37,7 +37,7 @@ fn refused( message: String ) -> Box<RusticError> {
 }
 
 impl Target {
-	pub fn new( folder: &Path , aside: &Path , live: Arc<Live> ) -> Target {
+	pub fn new( folder: &Path , aside: &Path , wrote: Box<dyn Fn( u64 ) + Send + Sync> ) -> Target {
 		Target {
 			folder: folder.to_path_buf(),
 			inside: ReadOnlyFolder::new( folder ),
@@ -45,7 +45,7 @@ impl Target {
 			is_final: AtomicBool::new( false ),
 			last_snapshot: Mutex::default(),
 			problem: Mutex::default(),
-			live,
+			wrote,
 		}
 	}
 
@@ -114,7 +114,7 @@ impl ReadBackend for Target {
 
 impl WriteBackend for Target {
 	fn create( &self ) -> RusticResult<()> {
-		Err( refused( "a merge makes no repo here".into() ) )
+		Err( refused( "no repo is made here".into() ) )
 	}
 
 	fn write_bytes( &self , kind: FileType , id: &Id , _: bool , content: BytesList ) -> RusticResult<()> {
@@ -131,12 +131,12 @@ impl WriteBackend for Target {
 			FileType::Pack => "data",
 			FileType::Index => "index",
 			FileType::Snapshot => "snapshots",
-			FileType::Config | FileType::Key => return Err( refused( "a merge adds no such file".into() ) ),
+			FileType::Config | FileType::Key => return Err( refused( "no such file is added here".into() ) ),
 		};
 		let added = Name::new( folder , &name ).and_then( |name| store::add( &self.folder , &name , content.reader() , || Ok( () ) ) );
 		match added {
 			Ok( Added::New( size ) ) => {
-				self.live.wrote( size );
+				( self.wrote )( size );
 				Ok( () )
 			}
 			Ok( Added::Known ) => Ok( () ),
@@ -149,6 +149,6 @@ impl WriteBackend for Target {
 	}
 
 	fn remove( &self , _: FileType , _: &Id , _: bool ) -> RusticResult<()> {
-		Err( refused( "a merge removes nothing from a repo".into() ) )
+		Err( refused( "nothing is removed from a repo here".into() ) )
 	}
 }

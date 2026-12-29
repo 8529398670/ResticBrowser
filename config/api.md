@@ -69,6 +69,13 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
 | GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
+| GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
+| GET | [`/api/owner/imports`](#get-apiownerimports) | The imports | browser session only, the owner |
+| POST | [`/api/owner/imports`](#post-apiownerimports) | Import a folder into a repo | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}`](#post-apiownerimportsid) | Change an import | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/delete`](#post-apiownerimportsiddelete) | Remove an import | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/run`](#post-apiownerimportsidrun) | Run an import now | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/stop`](#post-apiownerimportsidstop) | Stop an import | browser session only, the owner |
 | GET | [`/api/owner/merges`](#get-apiownermerges) | The merges of repos | browser session only, the owner |
 | POST | [`/api/owner/merges`](#post-apiownermerges) | Merge repos into a new one | browser session only, the owner |
 | POST | [`/api/owner/merges/preview`](#post-apiownermergespreview) | Preview a merge of repos | browser session only, the owner |
@@ -80,6 +87,11 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/moves/{id}/continue`](#post-apiownermovesidcontinue) | Continue a move | browser session only, the owner |
 | POST | [`/api/owner/moves/{id}/delete`](#post-apiownermovesiddelete) | Remove a move from the list | browser session only, the owner |
 | POST | [`/api/owner/moves/{id}/stop`](#post-apiownermovesidstop) | Stop a move | browser session only, the owner |
+| GET | [`/api/owner/remotes`](#get-apiownerremotes) | The remotes | browser session only, the owner |
+| POST | [`/api/owner/remotes/paste`](#post-apiownerremotespaste) | Add remotes from an rclone config | browser session only, the owner |
+| POST | [`/api/owner/remotes/samba`](#post-apiownerremotessamba) | Add a Samba share | browser session only, the owner |
+| POST | [`/api/owner/remotes/{name}/check`](#post-apiownerremotesnamecheck) | Test a remote | browser session only, the owner |
+| POST | [`/api/owner/remotes/{name}/delete`](#post-apiownerremotesnamedelete) | Remove a remote | browser session only, the owner |
 | POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
@@ -724,6 +736,243 @@ The drives in the slots, and the restic repos found on them.
 | `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
 | `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
 
+### GET /api/owner/import-folders
+
+Folders that can be imported
+
+What is in a folder that can be imported: on a remote, or on a drive in a slot.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `remote` | query | string | no | default `` | The remote to look on. Empty for the drives in the slots. |
+| `path` | query | string | no | at most 4000 characters; default `` | The folder to look in. On a drive it begins with the slot: 1/Photos. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  | There are more folders than these. |
+| `files` | integer | yes |  | How many files are in it, not counting those in its folders. |
+| `folders` | array of string | yes |  |  |
+| `problem` | string | yes |  | Why it does not open. |
+
+### GET /api/owner/imports
+
+The imports
+
+The imports, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `imports` | array of object | yes |  |  |
+| `imports[].at` | string or null | yes |  |  |
+| `imports[].bytes` | integer | yes |  |  |
+| `imports[].bytes_per_second` | integer or null | yes |  |  |
+| `imports[].ended_at` | string (date-time) or null | yes |  |  |
+| `imports[].excludes` | array of string | yes |  |  |
+| `imports[].file` | string | yes |  | The file it reads now. |
+| `imports[].files` | integer | yes |  |  |
+| `imports[].folder` | string | yes |  | The folder on the remote. |
+| `imports[].folders` | integer | yes |  | What this run looked at and read. A file that did not change is not read. |
+| `imports[].from` | object or null | yes |  | The folder on a drive. Null for a remote. |
+| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd or virtual. |
+| `imports[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `imports[].from.filesystem` | string | yes |  |  |
+| `imports[].from.free_bytes` | integer or null | yes |  |  |
+| `imports[].from.label` | string | yes |  | The name the drive was given. |
+| `imports[].from.model` | string | yes |  |  |
+| `imports[].from.path` | string | yes |  | The whole path on the server. |
+| `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml. |
+| `imports[].from.total_bytes` | integer or null | yes |  |  |
+| `imports[].id` | string | yes |  |  |
+| `imports[].last_success` | string (date-time) or null | yes |  |  |
+| `imports[].live` | boolean | yes |  | It works now. One that runs and is not live waits for another import. |
+| `imports[].name` | string | yes |  |  |
+| `imports[].next_at` | string (date-time) or null | yes |  |  |
+| `imports[].paused` | boolean | yes |  |  |
+| `imports[].problem` | string | yes |  | Why it waits or failed. |
+| `imports[].put` | string | yes |  |  |
+| `imports[].remote` | string | yes |  | Empty for a drive. |
+| `imports[].repo` | string | yes |  |  |
+| `imports[].retry_at` | string (date-time) or null | yes |  |  |
+| `imports[].skipped` | array of object | yes |  | Files that did not read: the first 200, and how many there were. |
+| `imports[].skipped[].path` | string | yes |  |  |
+| `imports[].skipped[].problem` | string | yes |  |  |
+| `imports[].skipped_count` | integer | yes |  |  |
+| `imports[].snapshot` | string | yes |  | The newest snapshot it made. |
+| `imports[].started_at` | string (date-time) or null | yes |  |  |
+| `imports[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `imports[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `imports[].unchanged` | boolean | yes |  | The last run found nothing new, so it made no snapshot. |
+| `imports[].written` | integer | yes |  | What of it the repo did not have yet, compressed. |
+| `imports[].zone` | string | yes |  |  |
+
+### POST /api/owner/imports
+
+Import a folder into a repo
+
+Import a folder into a repo as a snapshot, now and, if wanted, every day. Files go straight from there into the repo. Those that did not change since the last time are not read again.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM to import every day. Left out, it runs once. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
+| `folder` | string | no | at most 4000 characters; default `` | The folder to import, with everything below it. On a drive it begins with the slot: 1/Photos. |
+| `name` | string | yes | 1 to 60 characters |  |
+| `put` | string | yes | at most 1000 characters | The folder the files get in the repo, such as /gdrive/Photos. |
+| `remote` | string | no | default `` | The remote to import from. Empty for a drive in a slot. |
+| `repo` | string | yes |  | An added repo on a drive that is mounted writable. |
+| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/imports/{id}
+
+Change an import
+
+Change an import. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM, or empty for one that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no |  | For its next run. |
+| `name` | string | no | 1 to 60 characters |  |
+| `paused` | boolean | no |  |  |
+| `zone` | string | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/delete
+
+Remove an import
+
+Take an import off the list. The snapshots it made stay in the repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/run
+
+Run an import now
+
+Run an import now. A stopped or failed one goes on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/stop
+
+Stop an import
+
+Stop an import. What it wrote to the repo stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### GET /api/owner/merges
 
 The merges of repos
@@ -1099,6 +1348,150 @@ Stop a move. What it copied stays, and it can go on from there. The repo is used
 | Name | In | Type | Required | Limits | Description |
 |---|---|---|---|---|---|
 | `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/remotes
+
+The remotes
+
+The remotes: those in the server's rclone config, and those added here.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `problem` | string | yes |  | What is wrong with that config as a whole. |
+| `remotes` | array of object | yes |  |  |
+| `remotes[].added` | boolean | yes |  | Added in this app. The others are in the server's own rclone config. |
+| `remotes[].address` | string | yes |  | Its server or bucket, when its settings name one. |
+| `remotes[].domain` | string | yes |  |  |
+| `remotes[].folder` | string | yes |  | The folder on it that everything is below. |
+| `remotes[].kind` | string | yes |  | Such as Samba or Google Drive. |
+| `remotes[].name` | string | yes |  |  |
+| `remotes[].problem` | string | yes |  | Why it cannot be used. Empty when it can. |
+| `remotes[].samba` | boolean | yes |  | Its settings can be changed in the form for Samba shares. |
+| `remotes[].user` | string | yes |  | Of a Samba share that was added here. |
+| `server_config` | string | yes |  | Where the server's own rclone config is looked for: docker.rclone_dir. Empty when it is not. |
+
+### POST /api/owner/remotes/paste
+
+Add remotes from an rclone config
+
+Add remotes from the text of an rclone config. Settings that run programs or read files on the server are refused.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `config` | string | yes | 1 to 100000 characters | One or more sections of an rclone.conf, each beginning with a name such as [photos]. It is kept encrypted, and never shown again. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `replace` | boolean | no | default `false` | Change the ones of these names, which were added here before. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/remotes/samba
+
+Add a Samba share
+
+Add a Samba share, also called an SMB or Windows share, or change one.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `domain` | string | no | at most 200 characters; default `` |  |
+| `folder` | string | no | at most 1000 characters; default `` | The share, and a folder on it if wanted: photos/2024. Empty shows every share. |
+| `name` | string | yes | 1 to 60 characters | What the remote is called here. |
+| `password` | string | no | at most 1000 characters | Kept encrypted, and never shown again. Left out of a change, it stays as it is. |
+| `replace` | boolean | no | default `false` | Change the one of this name, which was added here before. |
+| `server` | string | yes | 1 to 250 characters | The name or address of the computer with the share. |
+| `user` | string | no | at most 200 characters; default `` | Empty for a guest. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/remotes/{name}/check
+
+Test a remote
+
+Connect to a remote, and ask how much room it has.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `free_bytes` | integer or null | yes |  |  |
+| `ok` | boolean | yes |  | Its folder opened. |
+| `problem` | string | yes |  | Why not. |
+| `total_bytes` | integer or null | yes |  | Not every remote says how large it is. |
+
+### POST /api/owner/remotes/{name}/delete
+
+Remove a remote
+
+Forget a remote that was added here. Nothing on it is touched.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
 
 **Request body**
 

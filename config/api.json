@@ -16372,6 +16372,845 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/import-folders": {
+      "get": {
+        "description": "What is in a folder that can be imported: on a remote, or on a drive in a slot.",
+        "operationId": "get_api_owner_import_folders",
+        "parameters": [
+          {
+            "description": "The remote to look on. Empty for the drives in the slots.",
+            "in": "query",
+            "name": "remote",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The folder to look in. On a drive it begins with the slot: 1/Photos.",
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "default": "",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cut": {
+                      "description": "There are more folders than these.",
+                      "type": "boolean"
+                    },
+                    "files": {
+                      "description": "How many files are in it, not counting those in its folders.",
+                      "type": "integer"
+                    },
+                    "folders": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "problem": {
+                      "description": "Why it does not open.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cut",
+                    "files",
+                    "folders",
+                    "problem"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Folders that can be imported",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/imports": {
+      "get": {
+        "description": "The imports, and how far each is.",
+        "operationId": "get_api_owner_imports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "imports": {
+                      "items": {
+                        "properties": {
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "bytes_per_second": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "excludes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "file": {
+                            "description": "The file it reads now.",
+                            "type": "string"
+                          },
+                          "files": {
+                            "type": "integer"
+                          },
+                          "folder": {
+                            "description": "The folder on the remote.",
+                            "type": "string"
+                          },
+                          "folders": {
+                            "description": "What this run looked at and read. A file that did not change is not read.",
+                            "type": "integer"
+                          },
+                          "from": {
+                            "description": "The folder on a drive. Null for a remote.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "connection": {
+                                    "description": "usb, nvme, sata, sd or virtual.",
+                                    "type": "string"
+                                  },
+                                  "device": {
+                                    "description": "The partition, such as /dev/sdb2.",
+                                    "type": "string"
+                                  },
+                                  "filesystem": {
+                                    "type": "string"
+                                  },
+                                  "free_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "label": {
+                                    "description": "The name the drive was given.",
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "description": "The whole path on the server.",
+                                    "type": "string"
+                                  },
+                                  "slot": {
+                                    "description": "Null for a repo listed in config.yaml.",
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "total_bytes": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "device",
+                                  "filesystem",
+                                  "free_bytes",
+                                  "label",
+                                  "model",
+                                  "path",
+                                  "slot",
+                                  "total_bytes"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_success": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "live": {
+                            "description": "It works now. One that runs and is not live waits for another import.",
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "next_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "paused": {
+                            "type": "boolean"
+                          },
+                          "problem": {
+                            "description": "Why it waits or failed.",
+                            "type": "string"
+                          },
+                          "put": {
+                            "type": "string"
+                          },
+                          "remote": {
+                            "description": "Empty for a drive.",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "retry_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "skipped": {
+                            "description": "Files that did not read: the first 200, and how many there were.",
+                            "items": {
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "problem": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "path",
+                                "problem"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "skipped_count": {
+                            "type": "integer"
+                          },
+                          "snapshot": {
+                            "description": "The newest snapshot it made.",
+                            "type": "string"
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, waiting, stopped, failed or done.",
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "description": "It was asked to stop and is about to.",
+                            "type": "boolean"
+                          },
+                          "unchanged": {
+                            "description": "The last run found nothing new, so it made no snapshot.",
+                            "type": "boolean"
+                          },
+                          "written": {
+                            "description": "What of it the repo did not have yet, compressed.",
+                            "type": "integer"
+                          },
+                          "zone": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "bytes",
+                          "bytes_per_second",
+                          "ended_at",
+                          "excludes",
+                          "file",
+                          "files",
+                          "folder",
+                          "folders",
+                          "from",
+                          "id",
+                          "last_success",
+                          "live",
+                          "name",
+                          "next_at",
+                          "paused",
+                          "problem",
+                          "put",
+                          "remote",
+                          "repo",
+                          "retry_at",
+                          "skipped",
+                          "skipped_count",
+                          "snapshot",
+                          "started_at",
+                          "state",
+                          "stopping",
+                          "unchanged",
+                          "written",
+                          "zone"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "imports"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The imports",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      },
+      "post": {
+        "description": "Import a folder into a repo as a snapshot, now and, if wanted, every day. Files go straight from there into the repo. Those that did not change since the last time are not read again.",
+        "operationId": "post_api_owner_imports",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM to import every day. Left out, it runs once.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "excludes": {
+                    "default": [],
+                    "description": "Patterns of files to leave out, as restic's --exclude takes them.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "folder": {
+                    "default": "",
+                    "description": "The folder to import, with everything below it. On a drive it begins with the slot: 1/Photos.",
+                    "maxLength": 4000,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "put": {
+                    "description": "The folder the files get in the repo, such as /gdrive/Photos.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "remote": {
+                    "default": "",
+                    "description": "The remote to import from. Empty for a drive in a slot.",
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "An added repo on a drive that is mounted writable.",
+                    "type": "string"
+                  },
+                  "zone": {
+                    "default": "UTC",
+                    "description": "The time zone of that time, such as Europe/Berlin.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "put",
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Import a folder into a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/imports/{id}": {
+      "post": {
+        "description": "Change an import. What is left out stays as it is.",
+        "operationId": "post_api_owner_imports_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM, or empty for one that runs only when asked.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "excludes": {
+                    "description": "For its next run.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "zone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change an import",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/imports/{id}/delete": {
+      "post": {
+        "description": "Take an import off the list. The snapshots it made stay in the repo.",
+        "operationId": "post_api_owner_imports_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove an import",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/imports/{id}/run": {
+      "post": {
+        "description": "Run an import now. A stopped or failed one goes on from where it was.",
+        "operationId": "post_api_owner_imports_id_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Run an import now",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/imports/{id}/stop": {
+      "post": {
+        "description": "Stop an import. What it wrote to the repo stays, and it can go on from there.",
+        "operationId": "post_api_owner_imports_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop an import",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/instances": {
       "get": {
         "description": "Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
@@ -20064,6 +20903,493 @@
         "x-required-role": "owner"
       },
       "x-feature": "api_keys"
+    },
+    "/api/owner/remotes": {
+      "get": {
+        "description": "The remotes: those in the server's rclone config, and those added here.",
+        "operationId": "get_api_owner_remotes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "problem": {
+                      "description": "What is wrong with that config as a whole.",
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "items": {
+                        "properties": {
+                          "added": {
+                            "description": "Added in this app. The others are in the server's own rclone config.",
+                            "type": "boolean"
+                          },
+                          "address": {
+                            "description": "Its server or bucket, when its settings name one.",
+                            "type": "string"
+                          },
+                          "domain": {
+                            "type": "string"
+                          },
+                          "folder": {
+                            "description": "The folder on it that everything is below.",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "Such as Samba or Google Drive.",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "description": "Why it cannot be used. Empty when it can.",
+                            "type": "string"
+                          },
+                          "samba": {
+                            "description": "Its settings can be changed in the form for Samba shares.",
+                            "type": "boolean"
+                          },
+                          "user": {
+                            "description": "Of a Samba share that was added here.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "added",
+                          "address",
+                          "domain",
+                          "folder",
+                          "kind",
+                          "name",
+                          "problem",
+                          "samba",
+                          "user"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "server_config": {
+                      "description": "Where the server's own rclone config is looked for: docker.rclone_dir. Empty when it is not.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "problem",
+                    "remotes",
+                    "server_config"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The remotes",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/remotes/paste": {
+      "post": {
+        "description": "Add remotes from the text of an rclone config. Settings that run programs or read files on the server are refused.",
+        "operationId": "post_api_owner_remotes_paste",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "description": "One or more sections of an rclone.conf, each beginning with a name such as [photos]. It is kept encrypted, and never shown again.",
+                    "maxLength": 100000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "replace": {
+                    "default": false,
+                    "description": "Change the ones of these names, which were added here before.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "config"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add remotes from an rclone config",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/remotes/samba": {
+      "post": {
+        "description": "Add a Samba share, also called an SMB or Windows share, or change one.",
+        "operationId": "post_api_owner_remotes_samba",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "domain": {
+                    "default": "",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "folder": {
+                    "default": "",
+                    "description": "The share, and a folder on it if wanted: photos/2024. Empty shows every share.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What the remote is called here.",
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "Kept encrypted, and never shown again. Left out of a change, it stays as it is.",
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "replace": {
+                    "default": false,
+                    "description": "Change the one of this name, which was added here before.",
+                    "type": "boolean"
+                  },
+                  "server": {
+                    "description": "The name or address of the computer with the share.",
+                    "maxLength": 250,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "user": {
+                    "default": "",
+                    "description": "Empty for a guest.",
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "server"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a Samba share",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/remotes/{name}/check": {
+      "post": {
+        "description": "Connect to a remote, and ask how much room it has.",
+        "operationId": "post_api_owner_remotes_name_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "free_bytes": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "ok": {
+                      "description": "Its folder opened.",
+                      "type": "boolean"
+                    },
+                    "problem": {
+                      "description": "Why not.",
+                      "type": "string"
+                    },
+                    "total_bytes": {
+                      "description": "Not every remote says how large it is.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "free_bytes",
+                    "ok",
+                    "problem",
+                    "total_bytes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Test a remote",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/remotes/{name}/delete": {
+      "post": {
+        "description": "Forget a remote that was added here. Nothing on it is touched.",
+        "operationId": "post_api_owner_remotes_name_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a remote",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
     },
     "/api/owner/repos": {
       "post": {

@@ -167,6 +167,7 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 .merge-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem 1.5rem; }
 .merge-pick { min-width: 0; }
 .merge-volume { margin: 0.25rem 0 0 1.5rem; }
+.remote-name { min-width: 7rem; }
 .merge-done { padding: 1rem; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-surface); min-width: 0; }
 .merge-add form { max-width: 48rem; }
 .merge-preview { padding: 0.75rem; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-nested); transition: opacity 0.15s; min-width: 0; }

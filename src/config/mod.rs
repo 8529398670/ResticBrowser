@@ -309,6 +309,7 @@ settings! {
 	}
 	restic: Restic {
 		binary: String,
+		rclone_binary: String,
 		refresh_minutes: i64,
 		max_processes: i64,
 		preview_max_mb: i64,
@@ -324,6 +325,7 @@ settings! {
 		host_port: i64,
 		data_dir: String,
 		slots_dir: String,
+		rclone_dir: String,
 		user: String,
 		restart: String,
 		memory: String,

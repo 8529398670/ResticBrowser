@@ -171,6 +171,9 @@ pub fn problems( config: &Config ) -> Vec<String> {
 	if restic.binary.trim().is_empty() {
 		bad( "restic.binary" , "must not be empty" );
 	}
+	if restic.rclone_binary.trim().is_empty() {
+		bad( "restic.rclone_binary" , "must not be empty" );
+	}
 	if !( 1..=10080 ).contains( &restic.refresh_minutes ) {
 		bad( "restic.refresh_minutes" , "must be 1 to 10080 (a week)" );
 	}
@@ -222,6 +225,9 @@ pub fn problems( config: &Config ) -> Vec<String> {
 		{
 			bad( path , "must not be empty and must not contain : or a line break" );
 		}
+	}
+	if !crate::restic::slots::valid_root( &docker.rclone_dir ) {
+		bad( "docker.rclone_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );
 	}
 	if !crate::restic::slots::valid_root( &docker.slots_dir ) {
 		bad( "docker.slots_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );

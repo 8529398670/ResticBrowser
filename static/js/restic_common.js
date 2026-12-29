@@ -35,6 +35,7 @@ const Repos = {
 			await Clients.init();
 			await MergeScreen.init();
 			await Moves.init();
+			await Remotes.init();
 		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
 	},

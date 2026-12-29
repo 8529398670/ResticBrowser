@@ -32,6 +32,7 @@ mod metrics;
 mod models;
 mod pages;
 mod rotate;
+mod remotes;
 mod restic;
 mod routes;
 mod security;

@@ -365,6 +365,10 @@ restic:
   # container always uses its own copy, /usr/local/bin/restic. [restart]
   binary: restic
 
+  # The rclone program, used for remotes: Samba shares, Google Drive and so on.
+  # The container always uses its own copy, /usr/local/bin/rclone. [restart]
+  rclone_binary: rclone
+
   # How often the repos are checked for new and forgotten snapshots, in
   # minutes. They are also checked at every start. [restart]
   refresh_minutes: 60
@@ -432,6 +436,13 @@ docker:
   # means no slots. It starts with / or ~/. Without Docker the server looks in
   # the same folder.
   slots_dir: "~/restic-slots"
+
+  # Folder on the host with rclone.conf, whose remotes can then be used on the
+  # Remotes screen. Mounted at /run/rclone, read-only; a remote added to it
+  # later shows up by itself. Empty, or a folder that is not there, means only
+  # the remotes added in the app. It starts with / or ~/. Without Docker the
+  # server looks in the same folder.
+  rclone_dir: "~/.config/rclone"
 
   # The user and group the container runs as, such as "1000:1000". Empty keeps
   # the image's own user, 10001. Set it to the owner of the repo files when

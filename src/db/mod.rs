@@ -78,6 +78,11 @@ pub const CLIENT_RUNS: Bucket = Bucket( "client_runs" );
 pub const MERGES: Bucket = Bucket( "merges" );
 /// Moves of repos to another place. Only `control.db` uses it.
 pub const MOVES: Bucket = Bucket( "moves" );
+/// Remotes added in the app, and what is imported from where. Only `control.db`
+/// uses them.
+pub const REMOTES: Bucket = Bucket( "remotes" );
+pub const IMPORTS: Bucket = Bucket( "imports" );
+pub const IMPORT_SIZES: Bucket = Bucket( "import_sizes" );
 // What a merge keeps of its files (src/restic/merge/hashes.rs), in a database
 // of its own.
 pub const MERGE_HASHES: Bucket = Bucket( "merge_hashes" );
@@ -119,6 +124,9 @@ pub const BUCKETS: &[ Bucket ] = &[
 	CLIENT_RUNS,
 	MERGES,
 	MOVES,
+	REMOTES,
+	IMPORTS,
+	IMPORT_SIZES,
 	MERGE_HASHES,
 	MERGE_CHECKED,
 	RESTIC_FACTS,

@@ -11,7 +11,7 @@ mod check;
 pub mod hashes;
 pub mod layout;
 mod source;
-mod target;
+pub( in crate::restic ) mod target;
 
 use std::collections::HashMap;
 use std::path::{ Path , PathBuf };
@@ -364,7 +364,8 @@ impl Work<'_> {
 
 	fn target( &self ) -> Result<( Arc<Target> , Arc<Repo> )> {
 		let ( repo , folder ) = self.repo( &self.merge.target )?;
-		let target = Target::new( &folder , &self.folder().join( "steps" ) , self.live.clone() );
+		let live = self.live.clone();
+		let target = Target::new( &folder , &self.folder().join( "steps" ) , Box::new( move |bytes| live.wrote( bytes ) ) );
 		Ok( ( Arc::new( target ) , repo ) )
 	}
 
