@@ -184,3 +184,6 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 /* A location in a table: wide enough that a path is not cut into letters. */
 /* Below that width a table is a list of cards, which have no room to scroll. */
 @media (min-width: 576px) { td .app-place { min-width: 15rem; } }
+
+/* Help and dialogs name whole paths, which have no spaces to break at. */
+.form-text, .modal-title, .modal-body { overflow-wrap: anywhere; }
