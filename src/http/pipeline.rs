@@ -25,6 +25,11 @@ use crate::{ app_info , encryption , pages };
 const REQUEST_ID: HeaderName = HeaderName::from_static( "x-request-id" );
 const APP_VERSION: HeaderName = HeaderName::from_static( "x-app-version" );
 
+/// For a body that is read whole.
+const BODY_PATIENCE: Duration = Duration::from_secs( 60 );
+/// Between two pieces of one that is read as it comes.
+const PIECE_PATIENCE: Duration = Duration::from_secs( 3 * 60 );
+
 /// Answers one request.
 pub async fn handle(
 	app: Arc<App>,
@@ -84,6 +89,7 @@ fn rate_limit( app: &App , request: &Request ) -> Result<() , Refusal> {
 		Budget::SignIn => server.rate_limit_signin_max,
 		Budget::Upload => server.rate_limit_upload_max,
 		Budget::Client => server.rate_limit_client_max,
+		Budget::Peer => server.rate_limit_client_max.saturating_mul( 10 ),
 	};
 	let window = Duration::from_secs( server.rate_limit_window_seconds.max( 0 ) as u64 );
 	let key = budget_key( request.ip );
@@ -111,11 +117,16 @@ async fn read_body( app: &App , request: &Request , body: AxumBody ) -> Result<S
 	{
 		let stream = body
 			.into_data_stream()
-			.map( |piece| piece.map_err( |err| std::io::Error::other( err.to_string() ) ) );
+			.timeout_repeating( tokio::time::interval_at( tokio::time::Instant::now() + PIECE_PATIENCE , PIECE_PATIENCE ) )
+			.map( |piece| match piece {
+				Ok( piece ) => piece.map_err( |err| std::io::Error::other( err.to_string() ) ),
+				Err( _ ) => Err( std::io::Error::new( std::io::ErrorKind::TimedOut , "the sender stopped sending" ) ),
+			});
 		return Ok( Sent::Reader( Box::new( SyncIoBridge::new( StreamReader::new( Box::pin( stream ) ) ) ) ) );
 	}
 	let max = app.config().server.body_limit_bytes as usize;
-	match Limited::new( body , max ).collect().await {
+	let whole = tokio::time::timeout( BODY_PATIENCE , Limited::new( body , max ).collect() ).await;
+	match whole.map_err( |_| refuse( 408 , "the request took too long" ) )? {
 		Ok( whole ) => Ok( Sent::Bytes( whole.to_bytes() ) ),
 		Err( err ) if err.is::<http_body_util::LengthLimitError>() => {
 			Err( refuse( 413 , "request body too large" ) )

@@ -84,6 +84,7 @@
 					<div class="sidebar-group" hidden>
 						<h3 class="sidebar-heading" data-i18n="nav.transfer_heading"></h3>
 						<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
+						<a class="nav-link" href="/servers" data-nav="servers"><i class="bi bi-hdd-network" aria-hidden="true"></i><span data-i18n="nav.servers"></span></a>
 						<a class="nav-link" href="/copy" data-nav="copy"><i class="bi bi-copy" aria-hidden="true"></i><span data-i18n="nav.copy"></span></a>
 						<a class="nav-link" href="/merge" data-nav="merge"><i class="bi bi-union" aria-hidden="true"></i><span data-i18n="nav.merge"></span></a>
 					</div>
@@ -986,6 +987,20 @@
 									<label class="form-check-label" for="copy-check" data-i18n="merge.target_check"></label>
 									<div id="copy-check-help" class="form-text mt-0" data-i18n="merge.target_check_help"></div>
 								</div>
+								<div class="form-check mb-2">
+									<input id="copy-daily" class="form-check-input" type="checkbox" aria-describedby="copy-daily-help" />
+									<label class="form-check-label" for="copy-daily" data-i18n="copy.daily"></label>
+									<div id="copy-daily-help" class="form-text mt-0" data-i18n="copy.daily_help"></div>
+								</div>
+								<div id="copy-daily-more" class="ps-4 mb-3" hidden>
+									<label for="copy-time" class="form-label" data-i18n="clones.time"></label>
+									<input id="copy-time" type="time" class="form-control w-auto mb-2" value="03:00" />
+									<div class="form-check">
+										<input id="copy-both" class="form-check-input" type="checkbox" aria-describedby="copy-both-help" />
+										<label class="form-check-label" for="copy-both" data-i18n="copy.both_ways"></label>
+										<div id="copy-both-help" class="form-text mt-0" data-i18n="copy.both_ways_help"></div>
+									</div>
+								</div>
 								<p id="copy-room" class="mb-3" aria-live="polite" hidden></p>
 								<button id="copy-start" type="submit" class="btn btn-primary" data-i18n="copy.start" disabled></button>
 							</form>
@@ -1141,6 +1156,44 @@
 									<tbody></tbody>
 								</table>
 							</div>
+						</div>
+					</section>
+				</section>
+
+				<!-- Servers: the linked servers of this app (restic_servers.js). -->
+				<section class="view view-wide" data-view="servers" data-path="/servers" id="servers-panel" hidden>
+					<p class="view-description" data-i18n="servers.description"></p>
+					<section class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+								<h3 class="card-title mb-0" data-i18n="servers.heading"></h3>
+								<div class="d-flex flex-wrap gap-2">
+									<button id="servers-code" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-key" aria-hidden="true"></i> <span data-i18n="servers.make_code"></span></button>
+									<button id="servers-link" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="servers.use_code"></span></button>
+									<button id="servers-find" type="button" class="btn btn-sm btn-outline-secondary" data-write><i class="bi bi-search" aria-hidden="true"></i> <span data-i18n="servers.find"></span></button>
+								</div>
+							</div>
+							<div id="servers-code-box" class="alert alert-info alert-dismissible" role="status" hidden>
+								<button type="button" class="btn-close" data-box-close="servers-code" data-i18n-attr="aria-label:nav.close"></button>
+								<p class="mb-2"><span data-i18n="servers.code_notice"></span> <span id="servers-code-until"></span></p>
+								<div class="link-box">
+									<code id="servers-code-value"></code>
+									<button id="servers-code-copy" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="ui.copy"></button>
+								</div>
+							</div>
+							<div id="servers-found" class="mb-3" aria-live="polite"></div>
+							<p id="servers-none" class="text-body-secondary mb-0" data-i18n="servers.none" hidden></p>
+							<div id="servers-list" class="merge-stack"></div>
+						</div>
+					</section>
+					<section class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+								<h3 class="card-title mb-0" data-i18n="servers.own_heading"></h3>
+								<button id="servers-rename" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="servers.rename" data-write></button>
+							</div>
+							<p class="mb-1"><span class="text-body-secondary" data-i18n="servers.own_name"></span> <span id="servers-own-name" class="fw-semibold text-break"></span></p>
+							<ul id="servers-own" class="small mb-0"></ul>
 						</div>
 					</section>
 				</section>
@@ -2104,6 +2157,7 @@
 	<script src="/js/restic_moves.js"></script>
 	<script src="/js/restic_clones.js"></script>
 	<script src="/js/restic_remotes.js"></script>
+	<script src="/js/restic_servers.js"></script>
 	<script src="/js/restic_merge.js"></script>
 	<script src="/js/restic_copy.js"></script>
 	<script src="/js/clients.js"></script>

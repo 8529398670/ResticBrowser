@@ -114,7 +114,7 @@ impl Opened {
 }
 
 /// A Windows backup of `C:\Users` has its files under `/C/Users`.
-fn from_windows( path: &str ) -> String {
+pub fn from_windows( path: &str ) -> String {
 	let bytes = path.as_bytes();
 	if bytes.len() >= 2 && bytes[ 0 ].is_ascii_alphabetic() && bytes[ 1 ] == b':' {
 		format!( "/{}{}" , &path[ ..1 ] , path[ 2.. ].replace( '\\' , "/" ) )

@@ -48,6 +48,14 @@ impl Response {
 		response
 	}
 
+	/// Holds something until the last of a reader is sent, or the client left.
+	pub fn keep( &mut self , what: impl Send + 'static ) {
+		if let Body::Reader( reader ) = &mut self.body {
+			let reader = std::mem::replace( reader , Box::new( std::io::empty() ) );
+			self.body = Body::Reader( Box::new( Kept( reader , what ) ) );
+		}
+	}
+
 	/// An event stream (LIVE-3).
 	pub fn events( events: mpsc::Receiver<Bytes> ) -> Response {
 		let mut response = Response::new( 200 )
@@ -82,6 +90,14 @@ impl Response {
 			StatusCode::from_u16( self.status ).unwrap_or( StatusCode::INTERNAL_SERVER_ERROR );
 		*response.headers_mut() = self.headers;
 		response
+	}
+}
+
+struct Kept<T>( Box<dyn Read + Send> , #[allow( dead_code )] T );
+
+impl<T> Read for Kept<T> {
+	fn read( &mut self , into: &mut [ u8 ] ) -> std::io::Result<usize> {
+		self.0.read( into )
 	}
 }
 

@@ -154,6 +154,7 @@ build_image() {
 # value it is shipped with it counts as agreed; with any other it is asked for.
 SHIPPED_SETTINGS=(
 	"docker_rclone_dir='~/.config/rclone'"
+	"docker_link_publish=''"
 )
 
 agreed_settings() { # agreed_settings <copy of the last start>
@@ -316,6 +317,38 @@ resolve_rclone() {
 	if [ -z "$folder" ] || [ ! -d "$folder" ]; then return 0; fi
 	RCLONE_MOUNT=( -v "${folder}:/run/rclone:ro" )
 	echo "  rclone  ${folder} (read-only)"
+}
+
+# resolve_link sets LINK_PORT, the argument that publishes the link port when
+# docker.link_address is set.
+resolve_link() {
+	LINK_PORT=()
+	[ -n "$docker_link_publish" ] || return 0
+	LINK_PORT=( -p "$docker_link_publish" )
+	echo "  links   ${docker_link_publish%:*} (TLS, for linked servers only)"
+}
+
+# host_addresses prints this host's name and its IPv4 addresses, which a
+# container cannot see. Linked servers are told them. What Docker and virtual
+# machines make for themselves is left out.
+host_addresses() {
+	echo "name $( hostname | sed 's/\.local$//' )"
+	if command -v ip >/dev/null 2>&1; then
+		ip -o -4 addr show 2>/dev/null \
+			| awk '$2 !~ /^(lo|docker|br-|veth|virbr|cni|podman)/ { print "address " $4 }'
+	elif command -v ifconfig >/dev/null 2>&1; then
+		# macOS writes the mask as 0xfffffc00: count its bits.
+		local address mask bits
+		ifconfig | awk '/^[a-z]/ { name = $1 } /^[ \t]*inet / && name !~ /^(lo|bridge|vmnet|vmenet)/ {
+				for ( i = 3; i < NF; i++ ) if ( $i == "netmask" ) print $2 , $( i + 1 )
+			}' \
+			| while read -r address mask; do
+				bits=0
+				mask=$(( mask ))
+				while [ "$mask" -gt 0 ]; do bits=$(( bits + ( mask & 1 ) )); mask=$(( mask >> 1 )); done
+				echo "address ${address}/${bits}"
+			done
+	fi
 }
 
 # resolve_drive_names sets NAMES_MOUNT: the names and models of the drives, as

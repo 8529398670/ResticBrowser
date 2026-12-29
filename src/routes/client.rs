@@ -2,36 +2,26 @@
 //! client reaches its own backups and nothing else. It can add to a repo while
 //! a run is on, and never changes or removes what is there.
 
-use std::io::{ self , Read };
+use std::io::Read;
 use std::path::PathBuf;
 
 use axum::http::{ HeaderName , header };
 use macros::{ route , schema };
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use wire::{ About , Listing , Orders , Poll , Progress , Registered , Start , Started , State };
 
+use super::peer::{ self , answer , message };
 use crate::clients::{ clear , finish };
 use crate::config::IN_CONTAINER;
 use crate::errors::{ Result , invalid , not_found , refuse , unavailable };
-use crate::http::{ Ctx , Response , Sent };
+use crate::http::{ Ctx , Response };
 use crate::models::clients::{ self , Run };
 use crate::restic::files::Files;
 use crate::restic::library::Repo;
 use crate::restic::reader::Password;
-use crate::restic::store::{ self , Added , Kind , Name };
+use crate::restic::store::{ Added , Kind , Name };
 
 /// Lists of drives, hosts and folders are cut at this many.
 const MOST_LISTED: usize = 2000;
-
-/// The body, as the message it has to be.
-fn message<T: DeserializeOwned>( c: &Ctx ) -> Result<T> {
-	serde_json::from_slice( &c.body_bytes()? ).map_err( |_| invalid( "malformed request body" ).into() )
-}
-
-fn answer( value: &impl Serialize ) -> Result<Response> {
-	Ok( Response::json( 200 , &serde_json::to_value( value )? ).header( header::CACHE_CONTROL , "no-store" ) )
-}
 
 fn control( c: &Ctx ) -> std::sync::Arc<crate::db::Store> {
 	c.app.instances.control().store
@@ -453,11 +443,7 @@ pub struct ListFilesIn {
 	errors = [ 404 , 409 , 410 ],
 )]
 fn list_files( c: &Ctx , input: ListFilesIn ) -> Result<Response> {
-	let ( _ , folder ) = place( c , &input.run )?;
-	let kind = Kind::parse( &input.kind ).ok_or_else( || not_found( "a repo has no such files" ) )?;
-	let files: Vec<wire::RepoFile> =
-		folder.list( kind )?.into_iter().map( |( name , size )| wire::RepoFile { name , size } ).collect();
-	answer( &files )
+	peer::list_files( &place( c , &input.run )?.1 , &input.kind )
 }
 
 /// The run, and the folder of its repo while that accepts backups.
@@ -498,16 +484,7 @@ pub struct GetFileIn {
 )]
 fn get_file( c: &Ctx , input: GetFileIn ) -> Result<Response> {
 	let ( _ , folder ) = place( c , &input.run )?;
-	let name = Name::new( &input.kind , &input.name )?;
-	let size = HeaderName::from_static( wire::SIZE_HEADER );
-	if c.method == "HEAD" {
-		return Ok( Response::new( 200 ).header( size , folder.size( &name )?.to_string() ) );
-	}
-	let part = folder.read( &name , input.offset , input.length )?;
-	let length = part.size.to_string();
-	Ok( Response::reader( "application/octet-stream" , part )
-		.header( size , length )
-		.header( header::CACHE_CONTROL , "private, no-store" ) )
+	peer::get_file( c , &folder , &Name::new( &input.kind , &input.name )? , input.offset , input.length )
 }
 
 #[schema]
@@ -534,16 +511,7 @@ pub struct AddFileIn {
 	errors = [ 404 , 409 , 410 , 413 ],
 )]
 fn add_file( c: &Ctx , input: AddFileIn ) -> Result<()> {
-	let mut body: Box<dyn Read> = match c.take_body() {
-		Sent::Bytes( bytes ) => Box::new( io::Cursor::new( bytes ) ),
-		Sent::Reader( reader ) => reader,
-	};
-	let added = add( c , &input , &mut body );
-	if added.is_err() {
-		// Read to its end, or the sender never hears why.
-		let _ = io::copy( &mut body.take( store::MOST_BYTES ) , &mut io::sink() );
-	}
-	added
+	peer::receive( c , |body| add( c , &input , body ) )
 }
 
 fn add( c: &Ctx , input: &AddFileIn , body: &mut dyn Read ) -> Result<()> {

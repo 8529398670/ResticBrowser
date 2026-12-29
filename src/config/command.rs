@@ -507,6 +507,7 @@ pub fn shell_lines(
 				( "docker_data_dir" , docker.data_dir.clone() ),
 				( "docker_slots_dir" , docker.slots_dir.clone() ),
 				( "docker_rclone_dir" , docker.rclone_dir.clone() ),
+				( "docker_link_publish" , link_publish( &docker.link_address , docker.link_port ) ),
 				( "docker_user" , docker.user.clone() ),
 				// One line for each repo: name, folder and password file, with a tab
 				// between them. The names and paths hold neither (restic::settings).
@@ -542,6 +543,15 @@ pub fn shell_lines(
 		other => bail!( "unknown section `{other}`: use server, docker or build" ),
 	};
 	Ok( lines.into_iter().map( |( name , value )| ( name.to_string() , value ) ).collect() )
+}
+
+/// The link port as `docker run -p` takes it, or nothing when it is off.
+fn link_publish( address: &str , port: i64 ) -> String {
+	match address {
+		"" => String::new(),
+		address if address.contains( ':' ) => format!( "[{address}]:{port}:{port}" ),
+		address => format!( "{address}:{port}:{port}" ),
+	}
 }
 
 #[cfg( test )]

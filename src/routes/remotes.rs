@@ -229,7 +229,7 @@ fn check_remote( c: &Ctx , input: RemoteIn ) -> Result<CheckRemoteOut> {
 		let failed = err.downcast::<Failed>()?;
 		return Ok( CheckRemoteOut { ok: false , problem: failed.message , total_bytes: None , free_bytes: None } );
 	}
-	let ( total_bytes , free_bytes ) = remotes.space( &input.name ).unwrap_or_default();
+	let ( total_bytes , free_bytes ) = remotes.space( &input.name , "" ).unwrap_or_default();
 	Ok( CheckRemoteOut { ok: true , problem: String::new() , total_bytes , free_bytes } )
 }
 

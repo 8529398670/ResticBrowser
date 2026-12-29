@@ -326,6 +326,8 @@ settings! {
 		data_dir: String,
 		slots_dir: String,
 		rclone_dir: String,
+		link_address: String,
+		link_port: i64,
 		user: String,
 		restart: String,
 		memory: String,

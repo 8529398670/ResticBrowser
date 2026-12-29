@@ -2326,6 +2326,12 @@
         "name": "X-Restic-Client",
         "type": "apiKey"
       },
+      "serverToken": {
+        "description": "The token a linked server got when it was linked. It is good for the repos that are shared with it and nothing else.",
+        "in": "header",
+        "name": "X-Restic-Server",
+        "type": "apiKey"
+      },
       "sessionCookie": {
         "description": "A browser session. Its POSTs carry csrf_token in the body. The cookie's name is server.cookie_name, with the __Host- prefix while server.secure_cookies is on.",
         "in": "cookie",
@@ -16208,7 +16214,7 @@
                           "to": {
                             "properties": {
                               "connection": {
-                                "description": "usb, nvme, sata, sd, virtual or remote.",
+                                "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                 "type": "string"
                               },
                               "device": {
@@ -16236,7 +16242,11 @@
                                 "type": "string"
                               },
                               "remote": {
-                                "description": "The remote it is on. Empty for a drive.",
+                                "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                "type": "string"
+                              },
+                              "server": {
+                                "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                 "type": "string"
                               },
                               "slot": {
@@ -16262,6 +16272,7 @@
                               "model",
                               "path",
                               "remote",
+                              "server",
                               "slot",
                               "total_bytes"
                             ],
@@ -16910,13 +16921,47 @@
                     "copies": {
                       "items": {
                         "properties": {
+                          "at": {
+                            "description": "When it runs each day, HH:MM. Not set when it does not.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "from": {
                             "description": "The repo that is copied.",
                             "type": "string"
                           },
+                          "last_start": {
+                            "description": "When it last ran by itself, also when nothing was new.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "last_success": {
+                            "description": "When everything was last copied.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "new_snapshots": {
                             "description": "How many snapshots it got since, as far as it was read.",
                             "type": "integer"
+                          },
+                          "next_at": {
+                            "description": "When it runs next by itself. One copy or merge runs at a time, so it can be later.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "paused": {
+                            "type": "boolean"
                           },
                           "work": {
                             "description": "How far it is. It has one part, and no combined snapshot.",
@@ -17124,12 +17169,21 @@
                               "written_bytes"
                             ],
                             "type": "object"
+                          },
+                          "zone": {
+                            "type": "string"
                           }
                         },
                         "required": [
+                          "at",
                           "from",
+                          "last_start",
+                          "last_success",
                           "new_snapshots",
-                          "work"
+                          "next_at",
+                          "paused",
+                          "work",
+                          "zone"
                         ],
                         "type": "object"
                       },
@@ -17204,6 +17258,15 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "at": {
+                    "description": "Every day at this time too, HH:MM: what is new by then.",
+                    "type": "string"
+                  },
+                  "both_ways": {
+                    "default": false,
+                    "description": "Copy what the other repo has into this one too, each day. It makes a second copy, which begins when this one is done.",
+                    "type": "boolean"
+                  },
                   "check": {
                     "default": true,
                     "description": "Read every file back at the end and compare it.",
@@ -17228,6 +17291,11 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "zone": {
+                    "default": "UTC",
+                    "description": "The time zone of that clock, such as Europe/Berlin.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -17641,6 +17709,95 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/copies/{id}/schedule": {
+      "post": {
+        "description": "Have a copy send what is new every day, or change when. What is left out stays as it is.",
+        "operationId": "post_api_owner_copies_id_schedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "HH:MM, or empty for a copy that runs only when asked.",
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "zone": {
+                    "description": "The time zone of that clock, such as Europe/Berlin.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Schedule a copy",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/copies/{id}/stop": {
       "post": {
         "description": "Stop a copy. What it copied stays, and it can go on from there.",
@@ -17799,7 +17956,7 @@
                           "location": {
                             "properties": {
                               "connection": {
-                                "description": "usb, nvme, sata, sd, virtual or remote.",
+                                "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                 "type": "string"
                               },
                               "device": {
@@ -17827,7 +17984,11 @@
                                 "type": "string"
                               },
                               "remote": {
-                                "description": "The remote it is on. Empty for a drive.",
+                                "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                "type": "string"
+                              },
+                              "server": {
+                                "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                 "type": "string"
                               },
                               "slot": {
@@ -17853,6 +18014,7 @@
                               "model",
                               "path",
                               "remote",
+                              "server",
                               "slot",
                               "total_bytes"
                             ],
@@ -18069,7 +18231,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd, virtual or remote.",
+                                    "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -18097,7 +18259,11 @@
                                     "type": "string"
                                   },
                                   "remote": {
-                                    "description": "The remote it is on. Empty for a drive.",
+                                    "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                    "type": "string"
+                                  },
+                                  "server": {
+                                    "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                     "type": "string"
                                   },
                                   "slot": {
@@ -18123,6 +18289,7 @@
                                   "model",
                                   "path",
                                   "remote",
+                                  "server",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -21682,7 +21849,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd, virtual or remote.",
+                                    "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -21710,7 +21877,11 @@
                                     "type": "string"
                                   },
                                   "remote": {
-                                    "description": "The remote it is on. Empty for a drive.",
+                                    "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                    "type": "string"
+                                  },
+                                  "server": {
+                                    "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                     "type": "string"
                                   },
                                   "slot": {
@@ -21736,6 +21907,7 @@
                                   "model",
                                   "path",
                                   "remote",
+                                  "server",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -21800,7 +21972,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd, virtual or remote.",
+                                    "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -21828,7 +22000,11 @@
                                     "type": "string"
                                   },
                                   "remote": {
-                                    "description": "The remote it is on. Empty for a drive.",
+                                    "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                    "type": "string"
+                                  },
+                                  "server": {
+                                    "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                     "type": "string"
                                   },
                                   "slot": {
@@ -21854,6 +22030,7 @@
                                   "model",
                                   "path",
                                   "remote",
+                                  "server",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -23636,6 +23813,880 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/servers": {
+      "get": {
+        "description": "The servers this one is linked with, how each is reached, and what they share.",
+        "operationId": "get_api_owner_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "addresses": {
+                      "description": "Where the others reach that port.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "link_port": {
+                      "description": "The link port is open: docker.link_address is set.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "This server, as the others see it.",
+                      "type": "string"
+                    },
+                    "repos": {
+                      "description": "The repos that can be shared.",
+                      "items": {
+                        "properties": {
+                          "can_add": {
+                            "description": "A linked server can be let add to it. Those listed in config.yaml are only read.",
+                            "type": "boolean"
+                          },
+                          "repo": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "can_add",
+                          "repo"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "servers": {
+                      "items": {
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_seen": {
+                            "description": "When either of the two last heard from the other.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "offers": {
+                            "items": {
+                              "properties": {
+                                "added_as": {
+                                  "description": "The name it was added under here, if it was.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "can_add": {
+                                  "type": "boolean"
+                                },
+                                "connected": {
+                                  "description": "Its drive is connected there.",
+                                  "type": "boolean"
+                                },
+                                "free_bytes": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "repo": {
+                                  "description": "Its name there.",
+                                  "type": "string"
+                                },
+                                "total_bytes": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "added_as",
+                                "can_add",
+                                "connected",
+                                "free_bytes",
+                                "repo",
+                                "total_bytes"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "problem": {
+                            "description": "Why it is not reached. Empty when it is, or was not tried yet.",
+                            "type": "string"
+                          },
+                          "shares": {
+                            "items": {
+                              "properties": {
+                                "can_add": {
+                                  "description": "It can add snapshots too. It can never change or delete any.",
+                                  "type": "boolean"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "can_add",
+                                "repo"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "through": {
+                            "description": "How it is reached now: lan, tailscale or public. Not set when it is not.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "id",
+                          "last_seen",
+                          "name",
+                          "offers",
+                          "problem",
+                          "shares",
+                          "through"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "url": {
+                      "description": "The public address they reach this one at. Empty when it has none with HTTPS.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "addresses",
+                    "link_port",
+                    "name",
+                    "repos",
+                    "servers",
+                    "url"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The linked servers",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/code": {
+      "post": {
+        "description": "Make a code that links one other server with this one, within 15 minutes.",
+        "operationId": "post_api_owner_servers_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "To paste on the other server. It works once.",
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "expires_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Make a code to link a server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/find": {
+      "post": {
+        "description": "Look for other servers of this app on the local network. It takes a few seconds. Only those with an open link port are found.",
+        "operationId": "post_api_owner_servers_find",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "servers": {
+                      "items": {
+                        "properties": {
+                          "address": {
+                            "type": "string"
+                          },
+                          "linked": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "description": "What it says it is called. Only its code proves which server it is.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "linked",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "servers"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Find servers on the local network",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/link": {
+      "post": {
+        "description": "Link this server with the one that made a code. Nothing is shared yet.",
+        "operationId": "post_api_owner_servers_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "default": "",
+                    "description": "An IP address of the other server that is tried first, with or without a port. It has to be the server of the code.",
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "The code the other server made.",
+                    "maxLength": 8000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Link a server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/name": {
+      "post": {
+        "description": "Change what other servers see this one as.",
+        "operationId": "post_api_owner_servers_name",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Empty for the name of the computer.",
+                    "maxLength": 60,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Name this server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/{id}/check": {
+      "post": {
+        "description": "Look for the best way to a linked server now, and ask what it shares.",
+        "operationId": "post_api_owner_servers_id_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Try a linked server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/{id}/delete": {
+      "post": {
+        "description": "End the link with a server. Neither can use the repos of the other through this app any more. A password it got, and what it copied, stay with it.",
+        "operationId": "post_api_owner_servers_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Unlink a server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/{id}/repos": {
+      "post": {
+        "description": "Add a repo that a linked server shares to the repos of this one, to browse it and to copy, merge and clone it. Its files stay there.",
+        "operationId": "post_api_owner_servers_id_repos",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "default": "",
+                    "description": "What it is called here: 1 to 40 letters, digits, - or _. Empty for the same name.",
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "repo": {
+                    "description": "Its name on the other server.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "repo"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a repo of a linked server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/servers/{id}/shares": {
+      "post": {
+        "description": "Say which repos a linked server may use. It gets the password of each, which ending the share does not take back. It can never change or delete what is in a repo.",
+        "operationId": "post_api_owner_servers_id_shares",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "add": {
+                    "default": [],
+                    "description": "The repos it may read and add snapshots to.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "read": {
+                    "default": [],
+                    "description": "The repos it may read.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Share repos with a server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/settings": {
       "get": {
         "operationId": "get_api_owner_settings",
@@ -24997,6 +26048,521 @@
       },
       "x-feature": "webhooks"
     },
+    "/api/peer/greet": {
+      "post": {
+        "description": "Say how this server is reached now, and get the same back, with the repos it may use.",
+        "operationId": "post_api_peer_greet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Greeting: reach",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "Greet a linked server",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/leave": {
+      "post": {
+        "description": "End the link, as the other server does when its owner unlinks this one.",
+        "operationId": "post_api_peer_leave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Empty",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "Unlink from this server",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/link": {
+      "post": {
+        "description": "Use up the token of a code, sent in X-Restic-Server, and link the server that has it with this one.",
+        "operationId": "post_api_peer_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Join: reach, token",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "Link a server",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/repos/{repo}": {
+      "get": {
+        "description": "Whether a shared repo is there now, and how much room it has.",
+        "operationId": "get_api_peer_repos_repo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "A shared repo",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/repos/{repo}/files/{kind}": {
+      "get": {
+        "description": "The names and sizes of the files of one kind in a shared repo.",
+        "operationId": "get_api_peer_repos_repo_files_kind",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keys, snapshots, index, data or locks.",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "List files of a shared repo",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/repos/{repo}/files/{kind}/{name}": {
+      "get": {
+        "description": "A file of a shared repo, or a part of one. HEAD answers its size in X-File-Size.",
+        "operationId": "get_api_peer_repos_repo_files_kind_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's hash, or config.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Default the rest of the file.",
+            "in": "query",
+            "name": "length",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "Read a file of a shared repo",
+        "tags": [
+          "Linked servers"
+        ]
+      },
+      "post": {
+        "description": "Add a file to a repo that is shared to read and add. The body is the raw bytes. A file that is there already is never replaced.",
+        "operationId": "post_api_peer_repos_repo_files_kind_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "snapshots, index or data.",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The SHA-256 of the body.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "Add a file to a shared repo",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
+    "/api/peer/repos/{repo}/open": {
+      "post": {
+        "description": "The password of a shared repo, which the other server keeps sealed.",
+        "operationId": "post_api_peer_repos_repo_open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Empty",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "serverToken": []
+          }
+        ],
+        "summary": "The password of a shared repo",
+        "tags": [
+          "Linked servers"
+        ]
+      }
+    },
     "/api/portal/owner-login-link": {
       "post": {
         "description": "Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
@@ -25330,7 +26896,7 @@
                               {
                                 "properties": {
                                   "connection": {
-                                    "description": "usb, nvme, sata, sd, virtual or remote.",
+                                    "description": "usb, nvme, sata, sd, virtual, remote or server.",
                                     "type": "string"
                                   },
                                   "device": {
@@ -25358,7 +26924,11 @@
                                     "type": "string"
                                   },
                                   "remote": {
-                                    "description": "The remote it is on. Empty for a drive.",
+                                    "description": "The remote it is on, or the name of the linked server. Empty for a drive.",
+                                    "type": "string"
+                                  },
+                                  "server": {
+                                    "description": "The ID of the linked server it is on. Empty when it is not on one.",
                                     "type": "string"
                                   },
                                   "slot": {
@@ -25384,6 +26954,7 @@
                                   "model",
                                   "path",
                                   "remote",
+                                  "server",
                                   "slot",
                                   "total_bytes"
                                 ],
@@ -27006,6 +28577,9 @@
     },
     {
       "name": "Linked computers"
+    },
+    {
+      "name": "Linked servers"
     }
   ]
 }

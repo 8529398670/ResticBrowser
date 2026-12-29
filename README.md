@@ -12,6 +12,7 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 - **Drives**: what each drive slot holds.
 - **Copy**: the snapshots of one repo added to another, and clones of whole repos.
 - **Merge**: several repos copied into one new repo, with one folder structure.
+- **Servers**: other servers of this app, linked with this one, and the repos each shares.
 - **Clients**: other computers that back their folders up here, when asked or every day.
 - **Reconstruction maps**: a small daily copy of everything in a repo but the file contents, to repair it with.
 
@@ -77,6 +78,8 @@ A copy adds the snapshots of one repo to another repo, which keeps its own passw
 The old repo is only read. Every file is cut again for the other repo, so what it has already is not stored twice. Snapshots keep their date, computer, folders and tags, and have their old ID as `original`. One that is there already is checked and not made again.
 
 - **Copy new** on a finished copy sends the snapshots that were made since. Those you did not pick the first time stay out.
+- **Copy what is new every day** runs it each day at a time you choose. With **Both ways** the other repo is copied into this one too, as a second copy, and both end up with every snapshot. A snapshot that is in the other repo already is not copied again, and one you deleted there does not come back.
+- A daily copy whose repo is away tries again every 5 minutes and lets other copies go first.
 - Progress, checks and damaged files are as for a merge (see below). One copy or merge runs at a time.
 - Until a copy is done, neither repo can be removed or moved.
 
@@ -113,6 +116,31 @@ A repo that is imported into has to be on a remote, or on a drive that is mounte
 - The first read, downloads and backups are as slow as the connection. What is needed over and over is kept on the server, in the data folder.
 - What a computer backs up is held in the data folder until it is whole and has the right hash, and is sent on then. That needs 1 GB free there.
 - The remotes are asked every minute whether their repos are there, and less often while they do not answer. Until then a repo shows as not connected, and can still be browsed.
+
+## Link servers
+
+Two or more servers of this app, on one network or anywhere, can use each other's repos. Each keeps its own repos and passwords, and nothing is shared until you say so.
+
+1. On one server, open **Servers** and press **Make a code**. It works once, for 15 minutes.
+2. On the other server, press **Use a code** and paste it. **Find servers** lists those on the local network, but linking always needs the code.
+3. On each server, press **Share repos** and choose what the other may do with each repo: **Read**, or **Read and add**.
+4. On the other server, **Add to Repos** puts a shared repo beside your own. Browse it, or copy, merge and clone it. To keep two repos in sync, make a daily copy between them (see above).
+
+**How they reach each other.** Servers try the local network first, then Tailscale, then the public address (`server.public_url`, which has to be HTTPS). They look for a better way every few minutes, and the screen shows which one is in use. If only one of the two can reach the other, use the shared repos from that one.
+
+The first two need the link port, which is closed until you set it in `config.yaml` on at least one of the two:
+
+```yaml
+docker:
+  link_address: 0.0.0.0
+  link_port: 32653
+```
+
+Then run `docker/run.sh` again. The port has TLS with its own certificate, which the code carries, so another computer cannot pose as the server. It serves linked servers only: not the web app, and no logins. Two servers on one computer need different ports; **Find servers** looks at 32653, 32654 and 32655. Docker opens the port past `ufw`; without Docker, a firewall has to allow it.
+
+**What a linked server can do.** It reads the repos you share, and adds snapshots to those shared with **Read and add**. It can never change or delete anything in them. It does get the password of each shared repo, so ending a share or a link stops its access here, but does not take back the password or what it copied. A repo of a linked server cannot be shared on, moved, or backed up to from here.
+
+Over a public address behind Cloudflare, one file can be at most 100 MB on the free plan. The files of a restic repo are normally smaller.
 
 ## Or list a repo in config.yaml
 

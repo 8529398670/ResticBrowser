@@ -67,7 +67,7 @@ fn is_missing( err: &anyhow::Error ) -> bool {
 }
 
 /// In words a linked computer gets too, and as something to try again.
-fn worded( err: anyhow::Error ) -> anyhow::Error {
+pub fn worded( err: anyhow::Error ) -> anyhow::Error {
 	match err.downcast::<Failed>() {
 		Ok( failed ) if failed.is_missing => crate::errors::not_found( "the repo has no such file" ).into(),
 		Ok( failed ) => unavailable( format!( "the remote failed: {}" , failed.message ) ).into(),
@@ -129,6 +129,16 @@ impl Far {
 		self.seen().space
 	}
 
+	/// It is on a linked server, which decides what may be done with it.
+	pub fn is_linked( &self ) -> bool {
+		self.remote.starts_with( crate::links::PREFIX )
+	}
+
+	/// The remote as the owner knows it.
+	pub fn remote_name( &self ) -> String {
+		self.remotes.links.name_of( &self.remote ).unwrap_or_else( || self.remote.clone() )
+	}
+
 	pub fn is( &self , other: &Far ) -> bool {
 		self.remote == other.remote && self.folder == other.folder
 	}
@@ -154,7 +164,7 @@ impl Far {
 		let found = self.read_config();
 		let is_due = self.seen().space_at.is_none_or( |at| at.elapsed() > SPACE_EVERY );
 		// Not every remote says.
-		let space = ( found.is_ok() && is_due ).then( || self.remotes.space( &self.remote ).unwrap_or_default() );
+		let space = ( found.is_ok() && is_due ).then( || self.remotes.space( &self.remote , &self.folder ).unwrap_or_default() );
 		let mut seen = self.seen();
 		seen.looked = Some( Instant::now() );
 		if let Some( space ) = space {
@@ -274,9 +284,17 @@ impl Far {
 		Ok( ( hex::encode( Sha256::digest( &content ) ) == name.id() ).then_some( content ) )
 	}
 
+	/// Refuses when nothing can be added there.
+	pub fn check_writable( &self ) -> Result<()> {
+		if self.is_linked() && !self.remotes.links.shared( &self.remote , &self.folder ).is_some_and( |shared| shared.can_add ) {
+			return Err( conflict( format!( "{} shares this repo to read only" , self.remote_name() ) ).into() );
+		}
+		self.check_room()
+	}
+
 	pub fn check_room( &self ) -> Result<()> {
 		if self.space().1.is_some_and( |free| free < HEADROOM ) {
-			return Err( refuse( 413 , format!( "{} is almost full" , self.remote ) ).into() );
+			return Err( refuse( 413 , format!( "{} is almost full" , self.remote_name() ) ).into() );
 		}
 		Ok( () )
 	}

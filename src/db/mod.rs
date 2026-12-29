@@ -74,6 +74,11 @@ pub const CLIENTS: Bucket = Bucket( "clients" );
 pub const CLIENT_INSTALLS: Bucket = Bucket( "client_installs" );
 pub const CLIENT_TASKS: Bucket = Bucket( "client_tasks" );
 pub const CLIENT_RUNS: Bucket = Bucket( "client_runs" );
+/// The servers this one is linked with, and what it shares. Only `control.db`
+/// uses these.
+pub const LINKS: Bucket = Bucket( "links" );
+pub const LINK_CODES: Bucket = Bucket( "link_codes" );
+pub const LINK_SELF: Bucket = Bucket( "link_self" );
 /// Merges of repos. Only `control.db` uses it.
 pub const MERGES: Bucket = Bucket( "merges" );
 /// Moves of repos to another place. Only `control.db` uses it.
@@ -124,6 +129,9 @@ pub const BUCKETS: &[ Bucket ] = &[
 	CLIENT_INSTALLS,
 	CLIENT_TASKS,
 	CLIENT_RUNS,
+	LINKS,
+	LINK_CODES,
+	LINK_SELF,
 	MERGES,
 	MOVES,
 	REMOTES,

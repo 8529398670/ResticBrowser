@@ -25,7 +25,7 @@ use crate::time::Time;
 
 /// Reads a repo's snapshots on a thread of its own. How it went shows in the
 /// list of repos.
-fn scan( c: &Ctx , repo: Arc<Repo> ) {
+pub( super ) fn scan( c: &Ctx , repo: Arc<Repo> ) {
 	let app = c.app.clone();
 	std::thread::spawn( move || {
 		let _ = app.restic.refresh( &repo , &|| app.repos_changed() );
@@ -37,8 +37,10 @@ fn scan( c: &Ctx , repo: Arc<Repo> ) {
 pub struct Location {
 	/// Null for a repo listed in config.yaml, and for a remote.
 	pub slot: Option<u32>,
-	/// The remote it is on. Empty for a drive.
+	/// The remote it is on, or the name of the linked server. Empty for a drive.
 	pub remote: String,
+	/// The ID of the linked server it is on. Empty when it is not on one.
+	pub server: String,
 	/// The whole path on the server. On a remote, its name and the folder there: nas:backups/photos.
 	pub path: String,
 	/// The partition, such as /dev/sdb2.
@@ -46,7 +48,7 @@ pub struct Location {
 	/// The name the drive was given.
 	pub label: String,
 	pub model: String,
-	/// usb, nvme, sata, sd, virtual or remote.
+	/// usb, nvme, sata, sd, virtual, remote or server.
 	pub connection: String,
 	pub filesystem: String,
 	pub total_bytes: Option<u64>,
@@ -59,6 +61,7 @@ impl Location {
 		Location {
 			slot,
 			remote: String::new(),
+			server: String::new(),
 			path,
 			device: drive.device,
 			label: drive.label,
@@ -89,7 +92,11 @@ impl Location {
 	/// Where a repo is, or was last.
 	pub fn of( library: &Library , repo: &Repo ) -> Location {
 		if let Some( far ) = repo.far() {
-			return Location::far( &far.remote , &far.folder , far.space() );
+			let at = Location::far( &far.remote_name() , &far.folder , far.space() );
+			return match far.remote.strip_prefix( crate::links::PREFIX ) {
+				Some( server ) => Location { server: server.to_string() , connection: "server".into() , ..at },
+				None => at,
+			};
 		}
 		let ( slot , path ) = library.place_of( repo );
 		Location::new( slot , path , repo.drive() , repo.folder().as_ref().and_then( |files| files.folder() ) )

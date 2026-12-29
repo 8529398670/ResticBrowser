@@ -12,9 +12,11 @@ use serde_json::{ Map , Value };
 use crate::app::App;
 use crate::config::Config;
 use crate::db::Store;
-use crate::errors::{ Error , Result , invalid };
+use crate::errors::{ Error , Result , code , invalid , refuse };
 use crate::instances::{ Overrides , Scope };
+use crate::links::Turn;
 use crate::models::clients::{ self , Client };
+use crate::models::links::{ self , Link };
 use crate::security::{ self , Actor , Caller , guards };
 
 /// The request's body.
@@ -40,6 +42,9 @@ pub struct Ctx {
 	pub actor: RefCell<Option<Actor>>,
 	/// The linked computer behind the request, once a guard has asked.
 	client: RefCell<Option<Client>>,
+	/// The linked server behind it, in the same way.
+	peer: RefCell<Option<Link>>,
+	peer_turn: RefCell<Option<Arc<Turn>>>,
 	/// The session's credential without its scope, or empty.
 	pub credential: String,
 	/// The credential names an instance that is being restored.
@@ -78,6 +83,8 @@ impl Ctx {
 			headers: request.headers,
 			actor: RefCell::new( caller.actor ),
 			client: RefCell::default(),
+			peer: RefCell::default(),
+			peer_turn: RefCell::default(),
 			credential: caller.credential,
 			offline: caller.offline,
 			scope: RefCell::new( caller.scope.map( Arc::new ) ),
@@ -109,6 +116,30 @@ impl Ctx {
 	/// The linked computer. Only a route whose access is CLIENT has one.
 	pub fn client( &self ) -> Result<Ref<'_ , Client>> {
 		Ref::filter_map( self.client.borrow() , Option::as_ref )
+			.map_err( |_| guards::not_authenticated().into() )
+	}
+
+	/// Finds the linked server whose token came with the request.
+	pub fn identify_peer( &self ) -> Result<()> {
+		let token = self.header( crate::links::messages::PEER_HEADER ).unwrap_or_default();
+		let link = self.app.instances.control().store.read( |tx| links::authenticate( tx , token ) )?;
+		if self.peer_turn.borrow().is_none() {
+			let turn = self.app.restic.remotes.links.turns.take( &link.id );
+			let turn = turn.ok_or_else( || refuse( 429 , "too many requests at once" ).code( code::RATE_LIMITED ).retry_after( 1 ) )?;
+			*self.peer_turn.borrow_mut() = Some( Arc::new( turn ) );
+		}
+		*self.peer.borrow_mut() = Some( link );
+		Ok( () )
+	}
+
+	/// For an answer that goes on after the request is handled.
+	pub fn peer_turn( &self ) -> Option<Arc<Turn>> {
+		self.peer_turn.borrow().clone()
+	}
+
+	/// The linked server. Only a route whose access is PEER has one.
+	pub fn peer( &self ) -> Result<Ref<'_ , Link>> {
+		Ref::filter_map( self.peer.borrow() , Option::as_ref )
 			.map_err( |_| guards::not_authenticated().into() )
 	}
 

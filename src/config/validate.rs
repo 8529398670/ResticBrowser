@@ -226,6 +226,14 @@ pub fn problems( config: &Config ) -> Vec<String> {
 			bad( path , "must not be empty and must not contain : or a line break" );
 		}
 	}
+	if !docker.link_address.is_empty() && docker.link_address.parse::<IpAddr>().is_err() {
+		bad( "docker.link_address" , "must be empty (off) or an IP address" );
+	}
+	if !( 1..=65535 ).contains( &docker.link_port ) {
+		bad( "docker.link_port" , "must be 1 to 65535" );
+	} else if [ docker.host_port , config.server.port ].contains( &docker.link_port ) {
+		bad( "docker.link_port" , "must not be the port of the web app" );
+	}
 	if !crate::restic::slots::valid_root( &docker.rclone_dir ) {
 		bad( "docker.rclone_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );
 	}

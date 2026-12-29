@@ -66,6 +66,8 @@ pub enum Access {
 	KeyOnly,
 	/// A linked computer, by its own token. Nobody else, not even the owner.
 	Client,
+	/// A linked server, by the token it got. Nobody else, not even the owner.
+	Peer,
 }
 
 /// The role a route adds to its access (HTTP-4).
@@ -185,7 +187,7 @@ impl Op {
 	/// Whether a browser session has to send its CSRF token (HTTP-8).
 	pub fn checks_csrf( &self ) -> bool {
 		!self.reads()
-			&& !matches!( self.access , Access::Public | Access::Client )
+			&& !matches!( self.access , Access::Public | Access::Client | Access::Peer )
 			&& !self.no_csrf
 			&& self.raw_body.is_none()
 	}
@@ -224,7 +226,7 @@ impl Op {
 			( Some( Role::Admin ) , _ ) | ( _ , Access::SessionOnly | Access::KeyOnly ) => {
 				statuses.extend( [ 401 , 403 ] );
 			}
-			( _ , Access::Signed | Access::Client ) => statuses.extend( [ 401 ] ),
+			( _ , Access::Signed | Access::Client | Access::Peer ) => statuses.extend( [ 401 ] ),
 			// A sign-in form's request has to come from this site (AUTH-46).
 			( _ , Access::Public ) if self.method == "POST" => statuses.extend( [ 403 ] ),
 			( _ , Access::Public ) => {}
@@ -319,6 +321,13 @@ pub fn api_json( routes: &[ &RouteDoc ] ) -> ( Value , Vec<String> ) {
 					"name": "X-Restic-Client",
 					"description": "The token a linked computer got when it was installed. It is \
                         good for its own backups and nothing else.",
+				},
+				"serverToken": {
+					"type": "apiKey",
+					"in": "header",
+					"name": "X-Restic-Server",
+					"description": "The token a linked server got when it was linked. It is good \
+                        for the repos that are shared with it and nothing else.",
 				},
 			},
 			"responses": responses,
@@ -440,6 +449,7 @@ fn outline( op: &Op , path: &str , summary: &str ) -> Value {
 		Access::SessionOnly => json!( [ session ] ),
 		Access::KeyOnly => json!( [ key ] ),
 		Access::Client => json!( [ { "clientToken": [] } ] ),
+		Access::Peer => json!( [ { "serverToken": [] } ] ),
 	};
 	let mut operation = json!( {
 		"summary": summary,

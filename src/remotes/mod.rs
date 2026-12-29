@@ -25,24 +25,25 @@ use crate::config::{ Config , IN_CONTAINER };
 use crate::db::Store;
 use crate::encryption;
 use crate::errors::{ Result , conflict , not_found , unavailable };
+use crate::links::{ self , Links };
 use crate::models::remotes;
 
 /// Where docker/run.sh mounts the folder with the server's rclone config.
 const CONTAINER_RCLONE: &str = "/run/rclone";
 const START_PATIENCE: Duration = Duration::from_secs( 15 );
 /// For one answer. A folder with very many files takes a while to list.
-const ANSWER_PATIENCE: Duration = Duration::from_secs( 5 * 60 );
+pub const ANSWER_PATIENCE: Duration = Duration::from_secs( 5 * 60 );
 /// For a file to be on the remote. A slow connection sends the largest pack for a
 /// while, and rclone itself gives up on one that stands still.
-const SEND_PATIENCE: Duration = Duration::from_secs( 2 * 60 * 60 );
+pub const SEND_PATIENCE: Duration = Duration::from_secs( 2 * 60 * 60 );
 /// How long a file can stand still while it is read.
-const READ_PATIENCE: Duration = Duration::from_secs( 3 * 60 );
+pub const READ_PATIENCE: Duration = Duration::from_secs( 3 * 60 );
 /// A new server config is looked for this often.
 const LOOK_EVERY: Duration = Duration::from_secs( 5 );
 const IN_PATH: &AsciiSet = &NON_ALPHANUMERIC.remove( b'/' ).remove( b'.' ).remove( b'-' ).remove( b'_' );
 
 /// The calls are made from threads that block, some of them not the server's.
-static RUNTIME: LazyLock<Runtime> = LazyLock::new( || {
+pub static RUNTIME: LazyLock<Runtime> = LazyLock::new( || {
 	let made = tokio::runtime::Builder::new_multi_thread().worker_threads( 1 ).thread_name( "remotes" ).enable_all().build();
 	made.expect( "a runtime for the calls to rclone" )
 });
@@ -91,6 +92,9 @@ pub struct Remotes {
 	/// Where the socket and the config for rclone are.
 	folder: PathBuf,
 	store: Arc<Store>,
+	/// The linked servers. A repo of one is a place like any other here, named
+	/// by [`links::PREFIX`] and the server's id.
+	pub links: Arc<Links>,
 	state: Mutex<State>,
 	/// As a remote that does not know how large its files are.
 	#[cfg( test )]
@@ -145,7 +149,7 @@ fn join( folder: &str , below: &str ) -> String {
 }
 
 impl Remotes {
-	pub fn new( config: &Config , store: Arc<Store> ) -> Remotes {
+	pub fn new( config: &Config , store: Arc<Store> , links: Arc<Links> ) -> Remotes {
 		let binary = if IN_CONTAINER { "/usr/local/bin/rclone" } else { &config.restic.rclone_binary };
 		let folder = std::env::temp_dir().join( format!( "rb-{}" , encryption::random_token::<6>() ) );
 		Remotes {
@@ -153,6 +157,7 @@ impl Remotes {
 			host_file: host_file( config ),
 			folder,
 			store,
+			links,
 			state: Mutex::default(),
 			#[cfg( test )]
 			hides_sizes: Default::default(),
@@ -460,6 +465,9 @@ impl Remotes {
 
 	/// What is in a folder, in no order.
 	pub fn list( &self , name: &str , path: &str ) -> Result<Vec<Entry>> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.list( name , path );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let ask = json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) , "opt": { "noMimeType": true } } );
 		let answer = call( &client , "operations/list" , ask )?;
@@ -471,8 +479,12 @@ impl Remotes {
 		Ok( listed.iter().map( entry ).collect() )
 	}
 
-	/// How much there is and how much is free, if the remote says.
-	pub fn space( &self , name: &str ) -> Result<( Option<u64> , Option<u64> )> {
+	/// How much there is and how much is free, if the remote says. `path` is a
+	/// folder on it: those of one linked server can be on several drives.
+	pub fn space( &self , name: &str , path: &str ) -> Result<( Option<u64> , Option<u64> )> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.space( name , path );
+		}
 		let ( client , _ ) = self.ready( name )?;
 		let answer = call( &client , "operations/about" , json!( { "fs": format!( "{name}:" ) } ) )?;
 		Ok( ( answer[ "total" ].as_u64() , answer[ "free" ].as_u64() ) )
@@ -487,6 +499,9 @@ impl Remotes {
 
 	/// Every file below a folder with its size, by its path there.
 	pub fn walk( &self , name: &str , path: &str ) -> Result<Vec<( String , u64 )>> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.walk( name , path );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let top = join( &root , path );
 		let options = json!( { "recurse": true , "filesOnly": true , "noModTime": true , "noMimeType": true } );
@@ -498,6 +513,9 @@ impl Remotes {
 
 	/// How large a file is, or `None` when there is none.
 	pub fn stat( &self , name: &str , path: &str ) -> Result<Option<u64>> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.stat( name , path );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let answer = call( &client , "operations/stat" , json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) } ) )?;
 		Ok( answer[ "item" ][ "Size" ].as_i64().map( |size| u64::try_from( size ).unwrap_or( 0 ) ) )
@@ -506,6 +524,9 @@ impl Remotes {
 	/// Puts a file of this computer on a remote, whole or not at all: rclone
 	/// compares size and hash, where the remote has one. It replaces nothing.
 	pub fn send( &self , file: &Path , name: &str , path: &str ) -> Result<()> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.send( file , name , path );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let ( Some( folder ) , Some( own ) ) = ( file.parent() , file.file_name().and_then( |own| own.to_str() ) ) else {
 			bail!( "that is no file to send" );
@@ -520,12 +541,18 @@ impl Remotes {
 
 	/// Deletes a file. One that is not there is no failure.
 	pub fn delete( &self , name: &str , path: &str ) -> Result<()> {
+		if name.starts_with( links::PREFIX ) {
+			return Err( kept_there() );
+		}
 		let ( client , root ) = self.ready( name )?;
 		unless_missing( call( &client , "operations/deletefile" , json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) } ) ) )
 	}
 
 	/// Deletes a folder and those in it, as far as they are empty.
 	pub fn delete_empty_folders( &self , name: &str , path: &str ) -> Result<()> {
+		if name.starts_with( links::PREFIX ) {
+			return Err( kept_there() );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let ask = json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) , "leaveRoot": false } );
 		unless_missing( call( &client , "operations/rmdirs" , ask ) )
@@ -534,6 +561,9 @@ impl Remotes {
 	/// Has restic use a repo on a remote. It starts an rclone of its own, which
 	/// ends with it, and which can add files but not change or delete any.
 	pub fn tell_restic( &self , command: &mut Command , name: &str , path: &str ) -> Result<()> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.tell_restic( command , name , path );
+		}
 		let ( _ , root ) = self.ready( name )?;
 		command
 			.args( [ "--repo" , &format!( "rclone:{name}:{}" , join( &root , path ) ) ] )
@@ -550,6 +580,9 @@ impl Remotes {
 
 	/// Reads a part of a file: from there on, that many bytes or the rest.
 	pub fn open_part( &self , name: &str , path: &str , from: u64 , length: Option<u64> ) -> Result<Reading> {
+		if name.starts_with( links::PREFIX ) {
+			return self.links.open_part( name , path , from , length );
+		}
 		let ( client , root ) = self.ready( name )?;
 		let full = join( &root , path );
 		let place = format!( "[{name}:]/{full}" );
@@ -571,7 +604,7 @@ impl Remotes {
 				let message = if is_missing { "the file is not there any more".into() } else { worded( &answer.text().await.unwrap_or_default() ) };
 				return Err( Failed { message , is_missing }.into() );
 			}
-			Ok( Reading { answer , piece: Bytes::new() } )
+			Ok( Reading::new( answer ) )
 		})
 	}
 }
@@ -580,6 +613,10 @@ impl Drop for Remotes {
 	fn drop( &mut self ) {
 		self.stop();
 	}
+}
+
+fn kept_there() -> anyhow::Error {
+	conflict( "nothing can be deleted from a linked server" ).into()
 }
 
 fn gone( err: reqwest::Error ) -> anyhow::Error {
@@ -648,10 +685,25 @@ fn entry( from: &Value ) -> Entry {
 	}
 }
 
+/// Less than 1 KB a second, over more than five minutes of waiting. A server that
+/// sends a byte now and then would hold up all that waits for it.
+fn is_too_slow( got: u64 , waited: Duration ) -> bool {
+	waited > Duration::from_secs( 300 ) && got < waited.as_secs() << 10
+}
+
 /// A file on its way here. It ends with an error if it was cut off.
 pub struct Reading {
 	answer: reqwest::Response,
 	piece: Bytes,
+	got: u64,
+	/// How long it was waited for in all.
+	waited: Duration,
+}
+
+impl Reading {
+	pub fn new( answer: reqwest::Response ) -> Reading {
+		Reading { answer , piece: Bytes::new() , got: 0 , waited: Duration::ZERO }
+	}
 }
 
 impl Read for Reading {
@@ -660,10 +712,18 @@ impl Read for Reading {
 			return Ok( 0 );
 		}
 		if self.piece.is_empty() {
+			let since = Instant::now();
 			let next = RUNTIME.block_on( async { tokio::time::timeout( READ_PATIENCE , self.answer.chunk() ).await } );
+			self.waited += since.elapsed();
+			if is_too_slow( self.got , self.waited ) {
+				return Err( io::Error::new( io::ErrorKind::TimedOut , "the remote sends too slowly" ) );
+			}
 			let next = next.map_err( |_| io::Error::new( io::ErrorKind::TimedOut , "the remote stopped sending" ) )?;
 			match next.map_err( |err| io::Error::other( format!( "the file was cut off: {}" , err.without_url() ) ) )? {
-				Some( piece ) => self.piece = piece,
+				Some( piece ) => {
+					self.got += piece.len() as u64;
+					self.piece = piece;
+				}
 				None => return Ok( 0 ),
 			}
 		}

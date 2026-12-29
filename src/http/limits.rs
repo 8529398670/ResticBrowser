@@ -76,6 +76,8 @@ pub enum Budget {
 	/// Linked computers. A backup is thousands of requests, and all that come
 	/// over SSH have one address.
 	Client,
+	/// Linked servers. A copy reads a repo in many small parts.
+	Peer,
 }
 
 impl Budget {
@@ -85,6 +87,7 @@ impl Budget {
 			Budget::SignIn => "sign-in",
 			Budget::Upload => "upload",
 			Budget::Client => "client",
+			Budget::Peer => "server",
 		}
 	}
 }
@@ -98,6 +101,7 @@ const SIGN_IN: &[ &str ] = &[
 	"/api/join/claim",
 	"/api/join/create",
 	"/api/client/register",
+	"/api/peer/link",
 ];
 
 /// The budget a request counts against, or none for a static asset. `path` is
@@ -112,6 +116,9 @@ pub fn budget_of( method: &str , path: &str ) -> Option<Budget> {
 	}
 	if path.starts_with( "/api/client/" ) {
 		return Some( Budget::Client );
+	}
+	if path.starts_with( "/api/peer/" ) {
+		return Some( Budget::Peer );
 	}
 	( !is_static_asset( method , path ) ).then_some( Budget::General )
 }

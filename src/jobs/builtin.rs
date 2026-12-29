@@ -69,13 +69,14 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 	defs.push( def( "maps" , HOURLY , blocking( app , make_maps ) ) );
 	if app.restic.has_slots() {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
-		// This often, as one that waits goes on once its drive is back.
-		defs.push( def( MERGE , SLOTS_EVERY , blocking( app , run_merge ) ) );
 		defs.push( def( MOVES , SLOTS_EVERY , blocking( app , run_moves ) ) );
 		defs.push( def( IMPORTS , SLOTS_EVERY , blocking( app , run_imports ) ) );
 		defs.push( def( CLONES , SLOTS_EVERY , blocking( app , run_clones ) ) );
-		defs.push( def( REMOTES , REMOTES_EVERY , blocking( app , look_at_remotes ) ) );
 	}
+	// These need no slots: a linked server can have the repos. This often, as one
+	// that waits goes on once its drive is back.
+	defs.push( def( MERGE , SLOTS_EVERY , blocking( app , run_merge ) ) );
+	defs.push( def( REMOTES , REMOTES_EVERY , blocking( app , look_at_remotes ) ) );
 	defs.push( def( "clients" , CLIENTS_EVERY , blocking( app , crate::clients::end_silent_runs ) ) );
 	defs.push( def( "backup" , HOURLY , blocking( app , scheduled_backup ) ) );
 	defs.push( def( "files" , HOURLY , blocking( app , sweep_files ) ) );
@@ -112,6 +113,9 @@ fn run_imports( app: &App ) -> Result<String> {
 
 fn look_at_remotes( app: &App ) -> Result<String> {
 	app.restic.remotes.keep_sign_ins()?;
+	if app.restic.remotes.links.greet_all()? {
+		app.servers_changed();
+	}
 	app.restic.look_at_remotes( &|| app.repos_changed() )
 }
 

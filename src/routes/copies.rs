@@ -1,58 +1,24 @@
 //! Copying the snapshots of a repo into another one that is there already, on
 //! the Copy screen. The work is that of a merge (routes/merges.rs).
 
-use std::sync::Arc;
-
 use macros::{ route , schema };
 use serde_json::json;
 
 use super::merges::{ ContinueMergeIn , MergeChangedOut , MergeIdIn , MergeRow , check_room , forget , go_on , merge_row , of_kind , start , stop };
+use super::clients::check_time;
+use super::imports::check_zone;
 use super::restic::library;
 use crate::errors::{ Result , conflict , invalid_field };
 use crate::http::Ctx;
 use crate::logs::Kind;
-use crate::models::merges::{ self , Kind as What , Merge , Part , State };
-use crate::restic::files::Files;
+use crate::models::merges::{ self , Kind as What , Merge , Part };
+use crate::restic::copying::{ source_of , target_problem };
 use crate::restic::library::{ Library , Repo };
 use crate::restic::merge::layout;
 use crate::restic::store::HEADROOM;
+use crate::time::Time;
 
 const MOST_SNAPSHOTS: usize = 100_000;
-
-/// Why nothing can be added to this repo now.
-fn target_problem( repo: &Repo ) -> Option<&'static str> {
-	if !repo.is_added() {
-		return Some( "in_config" );
-	}
-	match repo.folder() {
-		None => Some( "not_connected" ),
-		Some( folder ) if folder.check_writable().is_err() => Some( "read_only" ),
-		Some( _ ) => None,
-	}
-}
-
-/// The two repos of a copy, once both are as they have to be.
-fn both( library: &Library , from: &str , into: &str ) -> Result<( Arc<Repo> , Arc<Repo> , Files )> {
-	let ( source , target ) = ( library.get( from )? , library.get( into )? );
-	// One can be here twice, as when its clone was added too.
-	let is_one = source.fingerprint().is_some() && source.fingerprint() == target.fingerprint();
-	if from == into || is_one {
-		return Err( invalid_field( "into" , "that is the same repo: pick another one to copy into" ).into() );
-	}
-	if !source.is_connected() {
-		return Err( conflict( format!( "the drive with {from} is not connected" ) ).field( "from" ).into() );
-	}
-	if let Some( problem ) = target_problem( &target ) {
-		let why = match problem {
-			"in_config" => "is listed in config.yaml, and those are only read",
-			"not_connected" => "is on a drive that is not connected",
-			_ => "cannot be written to: its drive is mounted read-only, or its remote takes nothing now",
-		};
-		return Err( conflict( format!( "{into} {why}" ) ).field( "into" ).into() );
-	}
-	let folder = target.folder().ok_or_else( || conflict( format!( "the drive with {into} is not connected" ) ) )?;
-	Ok( ( source , target , folder ) )
-}
 
 /// What of a repo is to be copied, and every snapshot it has.
 fn planned( repo: &Repo , picked: &[ String ] ) -> Result<( Part , Vec<String> )> {
@@ -107,7 +73,7 @@ pub struct PreviewCopyOut {
 )]
 fn preview_copy( c: &Ctx , input: PreviewCopyIn ) -> Result<PreviewCopyOut> {
 	let library = library( c )?;
-	let ( source , _ , folder ) = both( library , &input.from , &input.into )?;
+	let ( source , _ , folder ) = library.both( &input.from , &input.into )?;
 	let ( _ , known ) = planned( &source , &[] )?;
 	Ok( PreviewCopyOut {
 		snapshots: known.len() as u64,
@@ -128,6 +94,16 @@ pub struct CreateCopyIn {
 	/// Read every file back at the end and compare it.
 	#[field( default = true )]
 	pub check: bool,
+	/// Every day at this time too, HH:MM: what is new by then.
+	#[field( omit )]
+	pub at: Option<String>,
+	/// The time zone of that clock, such as Europe/Berlin.
+	#[field( default = "UTC" )]
+	pub zone: String,
+	/// Copy what the other repo has into this one too, each day. It makes a second copy, which begins
+	/// when this one is done.
+	#[field( default = false )]
+	pub both_ways: bool,
 }
 
 #[schema]
@@ -154,7 +130,16 @@ fn create_copy( c: &Ctx , input: CreateCopyIn ) -> Result<CreateCopyOut> {
 	if input.snapshots.len() > MOST_SNAPSHOTS {
 		return Err( invalid_field( "snapshots" , format!( "at most {MOST_SNAPSHOTS} snapshots" ) ).into() );
 	}
-	let ( source , target , folder ) = both( library , &input.from , &input.into )?;
+	input.at.as_deref().map_or( Ok( () ) , check_time )?;
+	check_zone( &input.zone )?;
+	if input.both_ways && input.at.is_none() {
+		return Err( invalid_field( "at" , "a copy that goes both ways needs a time of the day" ).into() );
+	}
+	let ( source , target , folder ) = library.both( &input.from , &input.into )?;
+	if input.both_ways {
+		// Both can be written to.
+		library.both( &input.into , &input.from ).map_err( |err| conflict( format!( "it cannot go both ways: {err:#}" ) ).field( "both_ways" ) )?;
+	}
 	let ( part , known ) = planned( &source , &input.snapshots )?;
 	check_room( &folder , needed( library , &source , known.len() )? )?;
 	let count = part.snapshots.len();
@@ -164,10 +149,18 @@ fn create_copy( c: &Ctx , input: CreateCopyIn ) -> Result<CreateCopyOut> {
 		check: input.check,
 		parts: vec![ part ],
 		known,
+		at: input.at,
+		zone: input.zone,
 		..Merge::default()
 	};
-	let copy = control.write( |tx| merges::add( tx , copy ) )?;
-	let detail = json!( { "copy": copy.id , "from": input.from , "into": copy.target , "snapshots": count } );
+	let copy = control.write( |tx| {
+		let copy = merges::add( tx , copy )?;
+		if input.both_ways {
+			merges::add_back( tx , &copy )?;
+		}
+		Ok( copy )
+	})?;
+	let detail = json!( { "copy": copy.id , "from": input.from , "into": copy.target , "snapshots": count , "at": copy.at , "both_ways": input.both_ways } );
 	c.audit( Kind::Admin , "copy started" , detail );
 	start( c );
 	Ok( CreateCopyOut { id: copy.id } )
@@ -185,33 +178,59 @@ fn create_copy( c: &Ctx , input: CreateCopyIn ) -> Result<CreateCopyOut> {
 )]
 fn copy_new( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
 	let library = library( c )?;
-	let control = c.app.instances.control().store;
-	let copy = control.read( |tx| merges::get_a( tx , What::Copy , &input.id ) )?;
-	control.read( merges::check_none_active )?;
-	let from = copy.parts.first().map( |part| part.repo.clone() ).unwrap_or_default();
-	let ( source , _ , folder ) = both( library , &from , &copy.target )?;
-	let ( mut part , known ) = planned( &source , &[] )?;
-	part.snapshots.retain( |one| !copy.known.contains( &one.id ) );
-	if part.snapshots.is_empty() {
-		return Err( conflict( format!( "{from} has no new snapshots" ) ).into() );
-	}
-	check_room( &folder , needed( library , &source , known.len() )? )?;
-	let count = part.snapshots.len();
-	control.write( |tx| {
-		merges::go_on( tx , &input.id , |copy| {
-			if copy.state != State::Done {
-				return Err( conflict( "finish this copy first" ).into() );
+	c.app.instances.control().store.read( merges::check_none_active )?;
+	let count = library.copy_new( &input.id )?;
+	c.audit( Kind::Admin , "copy of new snapshots started" , json!( { "copy": input.id , "snapshots": count } ) );
+	start( c );
+	Ok( MergeChangedOut { ok: true } )
+}
+
+#[schema]
+pub struct ScheduleCopyIn {
+	#[field( path )]
+	pub id: String,
+	/// HH:MM, or empty for a copy that runs only when asked.
+	#[field( omit )]
+	pub at: Option<String>,
+	/// The time zone of that clock, such as Europe/Berlin.
+	#[field( omit )]
+	pub zone: Option<String>,
+	#[field( omit )]
+	pub paused: Option<bool>,
+}
+
+/// Have a copy send what is new every day, or change when. What is left out stays as it is.
+#[route(
+	"POST /api/owner/copies/{id}/schedule",
+	summary = "Schedule a copy",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 ],
+)]
+fn schedule_copy( c: &Ctx , input: ScheduleCopyIn ) -> Result<MergeChangedOut> {
+	input.at.as_deref().filter( |at| !at.is_empty() ).map_or( Ok( () ) , check_time )?;
+	input.zone.as_deref().map_or( Ok( () ) , check_zone )?;
+	let copy = c.app.instances.control().store.write( |tx| {
+		merges::get_a( tx , What::Copy , &input.id )?;
+		merges::change( tx , &input.id , |copy| {
+			if let Some( at ) = &input.at {
+				let at = Some( at.clone() ).filter( |at| !at.is_empty() );
+				if copy.at != at {
+					// From now on, and not for the time that went by today.
+					( copy.at , copy.retry_at , copy.last_start ) = ( at , None , Some( Time::now() ) );
+				}
 			}
-			for own in &mut copy.parts {
-				// What is gone from the repo cannot be read again.
-				own.snapshots.retain( |one| known.contains( &one.id ) );
-				own.snapshots.append( &mut part.snapshots );
+			if let Some( zone ) = &input.zone {
+				copy.zone.clone_from( zone );
 			}
-			copy.known.clone_from( &known );
+			if let Some( paused ) = input.paused {
+				copy.paused = paused;
+			}
 			Ok( () )
 		})
 	})?;
-	c.audit( Kind::Admin , "copy of new snapshots started" , json!( { "copy": input.id , "snapshots": count } ) );
+	c.audit( Kind::Admin , "copy scheduled" , json!( { "copy": input.id , "at": copy.at , "paused": copy.paused } ) );
 	start( c );
 	Ok( MergeChangedOut { ok: true } )
 }
@@ -263,6 +282,16 @@ pub struct CopyRow {
 	pub from: String,
 	/// How many snapshots it got since, as far as it was read.
 	pub new_snapshots: u64,
+	/// When it runs each day, HH:MM. Not set when it does not.
+	pub at: Option<String>,
+	pub zone: String,
+	pub paused: bool,
+	/// When it runs next by itself. One copy or merge runs at a time, so it can be later.
+	pub next_at: Option<Time>,
+	/// When it last ran by itself, also when nothing was new.
+	pub last_start: Option<Time>,
+	/// When everything was last copied.
+	pub last_success: Option<Time>,
 	/// How far it is. It has one part, and no combined snapshot.
 	pub work: MergeRow,
 }
@@ -297,12 +326,22 @@ fn list_copies( c: &Ctx ) -> Result<ListCopiesOut> {
 	let ( all , other_runs ) = c.app.instances.control().store.read( |tx| of_kind( tx , What::Copy ) )?;
 	let mut copies = Vec::new();
 	for copy in all {
-		let from = copy.parts.first().map( |part| part.repo.clone() ).unwrap_or_default();
+		let from = source_of( &copy );
 		let index = library.get( &from ).ok().and_then( |repo| repo.index.clone() );
 		let there = index.map( |index| index.store.read( |tx| index.snapshots( tx ) ) ).transpose()?.unwrap_or_default();
 		let new = there.iter().filter( |one| one.ready && !copy.known.contains( &one.id ) ).count();
 		let live = library.merges.live( &copy.id );
-		copies.push( CopyRow { from , new_snapshots: new as u64 , work: merge_row( copy , live.as_deref() ) } );
+		copies.push( CopyRow {
+			from,
+			new_snapshots: new as u64,
+			at: copy.at.clone(),
+			zone: copy.zone.clone(),
+			paused: copy.paused,
+			next_at: copy.next(),
+			last_start: copy.last_start,
+			last_success: copy.last_success,
+			work: merge_row( copy , live.as_deref() ),
+		} );
 	}
 	let targets = library
 		.repos()

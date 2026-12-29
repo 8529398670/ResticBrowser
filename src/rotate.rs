@@ -41,6 +41,7 @@ pub fn sealed_fields() -> Vec<SealedField> {
 	fields.push( crate::models::files::SEALED_FIELD );
 	fields.push( crate::models::restic_repos::SEALED_FIELD );
 	fields.push( crate::models::remotes::SEALED_FIELD );
+	fields.extend( crate::models::links::SEALED_FIELDS );
 	fields
 }
 

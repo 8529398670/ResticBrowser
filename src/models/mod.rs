@@ -12,6 +12,7 @@ pub mod attempts;
 pub mod clients;
 pub mod clones;
 pub mod credentials;
+pub mod links;
 pub mod login_tokens;
 pub mod imports;
 pub mod merges;

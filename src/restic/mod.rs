@@ -5,6 +5,7 @@
 
 pub mod backend;
 pub mod cloning;
+pub mod copying;
 pub mod far;
 pub mod files;
 pub mod library;

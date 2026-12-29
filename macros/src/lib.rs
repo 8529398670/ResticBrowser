@@ -20,7 +20,7 @@ use proc_macro::TokenStream;
 /// answers `Result<Response>` writes its own reply.
 ///
 /// `access` is `SIGNED` (the default), `PUBLIC`, `SESSION_ONLY`, `KEY_ONLY` or
-/// `CLIENT`;
+/// `CLIENT`, `PEER`;
 /// `role` is `ADMIN`, `INSTANCE_ADMIN` or `OWNER`. The other arguments are the
 /// fields of `apidoc::Op`.
 #[proc_macro_attribute]

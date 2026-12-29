@@ -360,3 +360,24 @@ fn a_backup_that_runs_ends_first() {
 	assert!( !repo.is_closing() );
 	assert_eq!( repo.folder_to_add_to().unwrap() , place.slot( "2/Alpha" ) );
 }
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn it_waits_for_what_a_linked_server_adds() {
+	let ( place , library ) = Place::new();
+	let id = library.move_repo( &wanted( "Alpha" , 2 , false ) ).unwrap().id;
+	let adding = library.get( "Alpha" ).unwrap().adding();
+	std::thread::scope( |scope| {
+		let moving = scope.spawn( || go( &library ).unwrap() );
+		let repo = library.get( "Alpha" ).unwrap();
+		while !repo.is_closing() {
+			std::thread::sleep( std::time::Duration::from_millis( 20 ) );
+		}
+		std::thread::sleep( std::time::Duration::from_millis( 1500 ) );
+		assert!( !moving.is_finished() );
+		assert!( place.slot( "1/RESTIC/Alpha/config" ).exists() );
+		drop( adding );
+		moving.join().unwrap();
+	});
+	assert_eq!( place.one( &id ).state , State::Done );
+}

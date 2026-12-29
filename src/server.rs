@@ -83,6 +83,18 @@ async fn serve() -> Result<()> {
 	let _ = app.jobs.run_now( crate::jobs::builtin::REMOTES );
 
 	let ( stop , mut stopping ) = tokio::sync::watch::channel( false );
+	// Without it, the servers it is linked with still reach it at its public address.
+	let mut linked = match crate::links::listener::open( &app , stopping.clone() ).await {
+		Ok( Some( ( address , serving ) ) ) => {
+			println!( "[links]  linked servers reach this one on {address}" );
+			Some( serving )
+		}
+		Ok( None ) => None,
+		Err( err ) => {
+			app.system_warning( &format!( "the link port is closed: {err:#}" ) );
+			None
+		}
+	};
 	let answers = {
 		let app = app.clone();
 		axum::Router::new().fallback(
@@ -110,6 +122,10 @@ async fn serve() -> Result<()> {
 			app.close_streams();
 			let _ = tokio::time::timeout( DRAIN , &mut serving ).await;
 			serving.abort();
+			if let Some( linked ) = &mut linked {
+				let _ = tokio::time::timeout( Duration::from_secs( 1 ) , &mut *linked ).await;
+				linked.abort();
+			}
 		}
 	}
 	config_watch.abort();

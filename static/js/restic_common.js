@@ -40,6 +40,7 @@ const Repos = {
 			await Moves.init();
 			await Clones.init();
 			await Remotes.init();
+			await Servers.init();
 		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );
 	},

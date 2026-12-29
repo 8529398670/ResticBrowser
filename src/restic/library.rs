@@ -2,7 +2,7 @@
 //! indexes and maps, and the scans that keep the indexes current.
 
 use std::path::{ Path , PathBuf };
-use std::sync::atomic::{ AtomicBool , AtomicU64 , Ordering };
+use std::sync::atomic::{ AtomicBool , AtomicU64 , AtomicUsize , Ordering };
 use std::sync::{ Arc , Mutex , MutexGuard };
 
 use arc_swap::ArcSwap;
@@ -26,6 +26,9 @@ use crate::encryption::Key;
 use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
+use crate::links::messages::Shared;
+use crate::links::{ self , Links };
+use crate::models::links::Share;
 use crate::models::{ clones , imports , merges , moves };
 use crate::remotes::Remotes;
 use crate::models::restic_repos::{ self , SavedRepo };
@@ -51,6 +54,15 @@ enum Spot {
 	},
 }
 
+/// A file on its way into a repo from a linked server.
+pub struct Adding( Arc<Repo> );
+
+impl Drop for Adding {
+	fn drop( &mut self ) {
+		self.0.adding.fetch_sub( 1 , Ordering::SeqCst );
+	}
+}
+
 pub struct Repo {
 	pub entry: RepoEntry,
 	/// Missing when the index could not be opened; `problem` says why.
@@ -64,6 +76,8 @@ pub struct Repo {
 	pub(super) importing: AtomicBool,
 	/// A clone is made of it now.
 	pub(super) cloning: AtomicBool,
+	/// How many files linked servers add to it now.
+	adding: AtomicUsize,
 	/// It changes places now: nothing may be added.
 	pub(super) moving: AtomicBool,
 	problem: Mutex<Option<String>>,
@@ -136,6 +150,17 @@ impl Repo {
 		self.closing.load( Ordering::SeqCst )
 	}
 
+	/// Held while a linked server adds a file, from before it is asked whether the
+	/// repo is closing: a move waits for it.
+	pub fn adding( self: &Arc<Self> ) -> Adding {
+		self.adding.fetch_add( 1 , Ordering::SeqCst );
+		Adding( self.clone() )
+	}
+
+	pub(super) fn is_added_to( &self ) -> bool {
+		self.adding.load( Ordering::SeqCst ) > 0
+	}
+
 	pub fn is_connected( &self ) -> bool {
 		self.folder().is_some()
 	}
@@ -146,6 +171,11 @@ impl Repo {
 			Some( Files::Far( far ) ) => Some( far ),
 			_ => None,
 		}
+	}
+
+	/// It is on a linked server.
+	pub fn is_linked( &self ) -> bool {
+		self.far().is_some_and( |far| far.is_linked() )
 	}
 
 	/// Where it is, or was last: the folder as this process sees it.
@@ -189,6 +219,11 @@ impl Repo {
 		if !self.accepts_backups() {
 			return Err( conflict( format!( "{} does not accept backups" , self.entry.name ) ).into() );
 		}
+		self.folder_for_additions()
+	}
+
+	/// The same for a linked server, whose share says that it may add.
+	pub fn folder_for_additions( &self ) -> Result<Files> {
 		if self.moving.load( Ordering::SeqCst ) {
 			return Err( unavailable( format!( "{} is on its way to another drive" , self.entry.name ) ).into() );
 		}
@@ -332,7 +367,7 @@ impl Library {
 			moves: Mover::default(),
 			imports: Importer::default(),
 			clones: Cloner::default(),
-			remotes: Arc::new( Remotes::new( config , store.clone() ) ),
+			remotes: Arc::new( Remotes::new( config , store.clone() , Arc::new( Links::new( config , app_dir , store.clone() ) ) ) ),
 			stop: AtomicBool::new( false ),
 			folder,
 			store,
@@ -380,6 +415,7 @@ impl Library {
 			closing: AtomicBool::new( false ),
 			importing: AtomicBool::new( false ),
 			cloning: AtomicBool::new( false ),
+			adding: AtomicUsize::new( 0 ),
 			moving: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
@@ -426,7 +462,10 @@ impl Library {
 	pub fn look_at_remotes( &self , changed: &( dyn Fn() + Sync ) ) -> Result<String> {
 		let mut back = Vec::new();
 		let ( mut notes , mut is_new ) = ( Vec::new() , false );
-		for repo in self.repos().iter() {
+		// Those of other servers last, so a slow one holds up no remote.
+		let mut repos = self.repos().to_vec();
+		repos.sort_by_key( |repo| repo.is_linked() );
+		for repo in &repos {
 			let Some( far ) = repo.far() else { continue };
 			let before = ( repo.is_connected() , far.problem() );
 			far.look_if_due();
@@ -439,6 +478,12 @@ impl Library {
 		}
 		if is_new {
 			changed();
+		}
+		// Other servers added to these.
+		for name in self.remotes.links.take_touched() {
+			if !back.contains( &name ) {
+				back.push( name );
+			}
 		}
 		if !back.is_empty() {
 			self.refresh_some( |repo| back.contains( &repo.entry.name ) , changed )?;
@@ -453,6 +498,46 @@ impl Library {
 	pub fn get( &self , name: &str ) -> Result<Arc<Repo>> {
 		let found = self.repos().iter().find( |repo| repo.entry.name == name ).cloned();
 		found.ok_or_else( || not_found( "no such repo" ).into() )
+	}
+
+	/// What a linked server is told of the repos that are shared with it. One that
+	/// was replaced by another is left out.
+	pub fn offers( &self , shares: &[ Share ] ) -> Vec<Shared> {
+		let of = |share: &Share| {
+			let repo = self.get( &share.repo ).ok()?;
+			if repo.fingerprint().is_some_and( |own| own != share.fingerprint ) {
+				return None;
+			}
+			let folder = repo.folder();
+			let ( total_bytes , free_bytes ) = match &folder {
+				Some( Files::Folder( folder ) ) => disk::space( folder ).map( |space| ( space.total_bytes , space.free_bytes ) ).unzip(),
+				Some( Files::Far( far ) ) => far.space(),
+				None => ( None , None ),
+			};
+			Some( Shared {
+				repo: share.repo.clone(),
+				// Its drive can be mounted read-only by now.
+				can_add: share.can_add && folder.as_ref().is_some_and( |folder| folder.check_writable().is_ok() ),
+				is_there: folder.is_some(),
+				total_bytes,
+				free_bytes,
+			})
+		};
+		shares.iter().filter_map( of ).collect()
+	}
+
+	/// A share of a repo with a linked server.
+	pub fn share( &self , name: &str , can_add: bool ) -> Result<Share> {
+		let repo = self.get( name )?;
+		if repo.is_linked() {
+			return Err( conflict( format!( "{name} is on a linked server itself: share it from there" ) ).into() );
+		}
+		if can_add {
+			self.get_added( name )?;
+			self.store.read( |tx| merges::check_free( tx , name ) )?;
+		}
+		let fingerprint = repo.fingerprint().ok_or_else( || unavailable( format!( "the drive with {name} is not connected" ) ) )?;
+		Ok( Share { repo: name.to_string() , fingerprint , can_add } )
 	}
 
 	pub(super) fn get_added( &self , name: &str ) -> Result<Arc<Repo>> {
@@ -631,6 +716,9 @@ impl Library {
 	pub fn set_accepts_backups( &self , name: &str , accepts: bool ) -> Result<()> {
 		let _turn = lock( &self.changing );
 		let repo = self.get_added( name )?;
+		if accepts && repo.is_linked() {
+			return Err( conflict( "this repo is on a linked server: have the computers back up to that server" ).into() );
+		}
 		if accepts {
 			self.store.read( |tx| merges::check_free( tx , name ) )?;
 			let folder =
@@ -654,11 +742,13 @@ impl Library {
 			let drive = places::drive_of( &found.folder ).unwrap_or_default();
 			( Place { path: found.path , drive , ..Place::default() } , found.fingerprint , Files::from( found.folder ) )
 		} else {
-			self.remotes.get( new.remote )?;
+			if !new.remote.starts_with( links::PREFIX ) {
+				self.remotes.get( new.remote )?;
+			}
 			let far = self.far( new.remote , &crate::remotes::clean( new.path )? );
 			if let Err( err ) = far.look() {
 				let problem = if far.problem().is_empty() { format!( "{err:#}" ) } else { far.problem() };
-				return Err( conflict( format!( "{}: {problem}" , new.remote ) ).field( "path" ).into() );
+				return Err( conflict( format!( "{}: {problem}" , far.remote_name() ) ).field( "path" ).into() );
 			}
 			( Place::far( new.remote , &far.folder ) , far.fingerprint().unwrap_or_default() , Files::Far( far ) )
 		};
@@ -714,6 +804,8 @@ impl Library {
 			moves::check_free( tx , name )?;
 			imports::check_free( tx , name )?;
 			clones::forget_repo( tx , name )?;
+			crate::models::links::forget_repo( tx , name )?;
+			merges::forget_repo( tx , name )?;
 			restic_repos::remove( tx , name )
 		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();
@@ -823,7 +915,8 @@ impl Library {
 		}
 		let ( mut notes , mut problems ) = ( Vec::new() , Vec::new() );
 		for repo in self.repos().iter() {
-			if self.stop.load( Ordering::Relaxed ) || !repo.is_connected() {
+			// That of a linked server is made there.
+			if self.stop.load( Ordering::Relaxed ) || !repo.is_connected() || repo.is_linked() {
 				continue;
 			}
 			let name = &repo.entry.name;

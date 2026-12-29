@@ -153,7 +153,7 @@ impl Files {
 	pub fn check_writable( &self ) -> Result<()> {
 		match self {
 			Files::Folder( folder ) => library::writable( folder ),
-			Files::Far( far ) => far.check_room(),
+			Files::Far( far ) => far.check_writable(),
 		}
 	}
 

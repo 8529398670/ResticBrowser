@@ -4,6 +4,7 @@
 
 use serde::{ Deserialize , Serialize };
 
+use super::imports::next_day;
 use super::moves;
 use crate::db::{ MERGES , Tx };
 use crate::encryption;
@@ -175,9 +176,38 @@ pub struct Merge {
 	pub written: u64,
 	pub started_at: Option<Time>,
 	pub ended_at: Option<Time>,
+	/// Every day at this time, HH:MM. Only a copy can have one.
+	pub at: Option<String>,
+	pub zone: String,
+	pub paused: bool,
+	/// When it last began by itself, or had nothing to do.
+	pub last_start: Option<Time>,
+	/// A repo was not there: when to look again.
+	pub retry_at: Option<Time>,
+	/// When everything was last copied.
+	pub last_success: Option<Time>,
 }
 
 impl Merge {
+	/// When it runs next by itself.
+	pub fn next( &self ) -> Option<Time> {
+		if self.paused || self.state.is_active() {
+			return None;
+		}
+		let at = self.at.as_deref()?;
+		self.retry_at.or_else( || next_day( at , &self.zone , self.last_start.max( self.started_at )? ) )
+	}
+
+	pub fn is_due( &self ) -> bool {
+		self.next().is_some_and( Time::is_past )
+	}
+
+	/// It is not done, and other work has to leave its repos alone. A daily copy
+	/// that waits for its next try does not hold anything up.
+	fn needs_repos( &self ) -> bool {
+		self.state.is_active() || ( self.state != State::Done && self.at.is_none() )
+	}
+
 	/// Refuses while a repo it needs is on its way to another place.
 	fn check_none_moves( &self , tx: &Tx ) -> Result<()> {
 		let open = self.parts.iter().filter( |part| !part.is_done() ).map( |part| &part.repo );
@@ -235,8 +265,50 @@ pub fn add( tx: &Tx , merge: Merge ) -> Result<Merge> {
 	Ok( merge )
 }
 
+/// Writes down how far a run came. The schedule stays as the owner may have
+/// changed it meanwhile.
 pub fn save( tx: &Tx , merge: &Merge ) -> Result<()> {
-	tx.put( MERGES , &merge.id , merge )
+	let own = get( tx , &merge.id )?;
+	tx.put( MERGES , &merge.id , &Merge { at: own.at , zone: own.zone , paused: own.paused , ..merge.clone() } )
+}
+
+/// Changes one as it is in the database.
+pub fn change( tx: &Tx , id: &str , change: impl FnOnce( &mut Merge ) -> Result<()> ) -> Result<Merge> {
+	let mut merge = get( tx , id )?;
+	change( &mut merge )?;
+	tx.put( MERGES , id , &merge )?;
+	Ok( merge )
+}
+
+/// Adds the way back of a daily copy, which runs once that one is done.
+pub fn add_back( tx: &Tx , there: &Merge ) -> Result<Merge> {
+	let from = Part { repo: there.target.clone() , ..Part::default() };
+	let back = Merge {
+		id: encryption::random_token::<9>(),
+		kind: Kind::Copy,
+		target: there.parts.first().map( |part| part.repo.clone() ).unwrap_or_default(),
+		check: there.check,
+		state: State::Done,
+		parts: vec![ from ],
+		started_at: there.started_at,
+		at: there.at.clone(),
+		zone: there.zone.clone(),
+		retry_at: there.started_at,
+		..Merge::default()
+	};
+	tx.put( MERGES , &back.id , &back )?;
+	Ok( back )
+}
+
+/// No copy from or into this repo runs by itself any more.
+pub fn forget_repo( tx: &Tx , repo: &str ) -> Result<()> {
+	for mut one in tx.list::<Merge>( MERGES )? {
+		if one.at.is_some() && ( one.target == repo || one.parts.iter().any( |part| part.repo == repo ) ) {
+			( one.at , one.retry_at ) = ( None , None );
+			tx.put( MERGES , &one.id , &one )?;
+		}
+	}
+	Ok( () )
 }
 
 /// Changes a merge that is not running and has it go on.
@@ -247,8 +319,8 @@ pub fn go_on( tx: &Tx , id: &str , change: impl FnOnce( &mut Merge ) -> Result<(
 	merge.check_none_moves( tx )?;
 	merge.state = State::Running;
 	merge.problem.clear();
-	merge.ended_at = None;
-	save( tx , &merge )?;
+	( merge.ended_at , merge.retry_at ) = ( None , None );
+	tx.put( MERGES , id , &merge )?;
 	Ok( merge )
 }
 
@@ -264,7 +336,7 @@ pub fn remove( tx: &Tx , id: &str ) -> Result<()> {
 /// Refuses while a merge that is not done needs this repo.
 pub fn check_free( tx: &Tx , repo: &str ) -> Result<()> {
 	let busy = tx.find::<Merge>( MERGES , |merge| {
-		merge.state != State::Done && ( merge.target == repo || merge.parts.iter().any( |part| part.repo == repo ) )
+		merge.needs_repos() && ( merge.target == repo || merge.parts.iter().any( |part| part.repo == repo ) )
 	})?;
 	match busy {
 		Some( busy ) => {

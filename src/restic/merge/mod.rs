@@ -256,12 +256,15 @@ impl Library {
 	}
 
 	fn run_merge_by( &self , step: u64 , changed: Box<dyn Fn() + Send + Sync> ) -> Result<State> {
+		if lock( &self.merges.running ).is_none() {
+			self.start_due_copy()?;
+		}
 		let Some( ( mut merge , live ) ) = self.merges.begin( &self.store , changed )? else { return Ok( State::Done ) };
 		let needs = |merge: &Merge| self.missing( merge );
 		if let Some( name ) = needs( &merge ) {
-			let problem = format!( "the drive with {name} is not connected" );
+			let problem = format!( "{name} is not connected" );
 			let is_new = merge.state != State::Waiting || merge.problem != problem;
-			( merge.state , merge.problem ) = ( State::Waiting , problem );
+			( merge.state , merge.problem , merge.retry_at ) = away( &merge , problem );
 			// The owner may have stopped it just now.
 			if live.by_owner.load( Ordering::Relaxed ) {
 				( merge.state , merge.problem ) = ( State::Stopped , String::new() );
@@ -287,6 +290,7 @@ impl Library {
 			Ok( () ) => {
 				merge.state = State::Done;
 				merge.ended_at = Some( Time::now() );
+				merge.last_success = merge.ended_at;
 				self.forget_merge( &merge.id );
 			}
 			Err( _ ) if live.is_stopping() => {
@@ -295,10 +299,9 @@ impl Library {
 					merge.state = State::Stopped;
 				}
 			}
-			Err( err ) => match needs( &merge ) {
+			Err( err ) => match self.gone( &merge ) {
 				Some( name ) => {
-					( merge.state , merge.problem ) =
-						( State::Waiting , format!( "the drive with {name} is not connected" ) );
+					( merge.state , merge.problem , merge.retry_at ) = away( &merge , format!( "{name} is not connected" ) );
 				}
 				None => ( merge.state , merge.problem ) = ( State::Failed , format!( "{err:#}" ) ),
 			},
@@ -307,8 +310,16 @@ impl Library {
 		*lock( &self.merges.running ) = None;
 		( live.changed )();
 		saved?;
-		if merge.state == State::Failed { bail!( "{} into {}: {}" , merge.kind.name() , merge.target , merge.problem ) }
+		if merge.state == State::Failed && merge.retry_at.is_none() { bail!( "{} into {}: {}" , merge.kind.name() , merge.target , merge.problem ) }
 		Ok( merge.state )
+	}
+
+	/// The same after a failure, which can be because one just went away.
+	fn gone( &self , merge: &Merge ) -> Option<String> {
+		for name in merge.parts.iter().map( |part| &part.repo ).chain( [ &merge.target ] ) {
+			self.is_there_now( name );
+		}
+		self.missing( merge )
 	}
 
 	/// A repo this merge still needs that is not there now.
@@ -317,6 +328,12 @@ impl Library {
 		let mut needed = std::iter::once( &merge.target ).chain( open );
 		needed.find( |name| !self.get( name ).is_ok_and( |repo| repo.is_connected() ) ).cloned()
 	}
+}
+
+/// What becomes of a merge whose repo is not there. It waits, and nothing else
+/// runs. A daily copy lets others go first and tries again later.
+fn away( merge: &Merge , problem: String ) -> ( State , String , Option<Time> ) {
+	if merge.at.is_some() { ( State::Failed , problem , super::copying::retry_at() ) } else { ( State::Waiting , problem , None ) }
 }
 
 struct Work<'a> {
@@ -687,7 +704,7 @@ fn fresh( from: &SnapshotFile , repo: &str ) -> SnapshotFile {
 }
 
 /// The snapshot this one is a copy of, as restic has it: the first of them all.
-fn first( one: &SnapshotFile ) -> SnapshotId {
+pub(super) fn first( one: &SnapshotFile ) -> SnapshotId {
 	one.original.unwrap_or( one.id )
 }
 

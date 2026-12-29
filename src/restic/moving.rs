@@ -182,6 +182,9 @@ impl Library {
 	/// Puts a move on the list. [`Library::run_moves`] does it.
 	pub fn move_repo( &self , wanted: &Wanted ) -> Result<Move> {
 		let repo = self.get_added( wanted.repo )?;
+		if repo.is_linked() {
+			return Err( conflict( "this repo is on a linked server: move it there" ).into() );
+		}
 		let away = || unavailable( "the drive with this repo is not connected" );
 		let folder = repo.folder().ok_or_else( away )?;
 		let ( above , name ) = library::whole_folder( wanted.folder )?;
@@ -653,7 +656,7 @@ impl Work<'_> {
 		// In a turn with those that start one, so none slips through.
 		let is_busy = || -> Result<bool> {
 			let runs = self.library.store.write( |tx| clients::open_runs( tx ) )?;
-			Ok( repo.importing.load( Ordering::SeqCst ) || repo.cloning.load( Ordering::SeqCst ) || runs.iter().any( |run| run.repo == self.one.repo ) )
+			Ok( repo.importing.load( Ordering::SeqCst ) || repo.cloning.load( Ordering::SeqCst ) || repo.is_added_to() || runs.iter().any( |run| run.repo == self.one.repo ) )
 		};
 		if is_busy()? {
 			self.live.enter( Phase::Waiting , 0 , 0 );

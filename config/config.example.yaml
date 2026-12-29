@@ -176,7 +176,8 @@ server:
 
   # The requests of linked computers count against this budget instead, out of
   # the same window. A backup sends about one for each 16 MB, and computers that
-  # come over SSH share one address. [live]
+  # come over SSH share one address. Linked servers get ten times as many, as a
+  # copy reads a repo in many small parts. [live]
   rate_limit_client_max: 6000
 
   # Lets `manage` and other processes reach the database through the running
@@ -443,6 +444,16 @@ docker:
   # the remotes added in the app. It starts with / or ~/. Without Docker the
   # server looks in the same folder.
   rclone_dir: "~/.config/rclone"
+
+  # The link port: where other servers of this app reach this one directly, on
+  # the LAN or through Tailscale (the Servers screen). It has TLS, and serves
+  # nothing but linked servers: no web app and no logins. link_address is the
+  # address of this host to open it on, such as 0.0.0.0 for all. Empty keeps it
+  # closed, and other servers can use only server.public_url. Two servers on one
+  # host need two ports: 32653, 32654 and 32655 are found by Find servers.
+  # Without Docker the server opens the same address and port.
+  link_address: ""
+  link_port: 32653
 
   # The user and group the container runs as, such as "1000:1000". Empty keeps
   # the image's own user, 10001. Set it to the owner of the repo files when

@@ -20,6 +20,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Monitoring](#monitoring)
 - [Instances](#instances)
 - [Linked computers](#linked-computers)
+- [Linked servers](#linked-servers)
 - [Schemas](#schemas)
 
 ## Calling the API
@@ -80,6 +81,7 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/copies/{id}/continue`](#post-apiownercopiesidcontinue) | Continue a copy | browser session only, the owner |
 | POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy from the list | browser session only, the owner |
 | POST | [`/api/owner/copies/{id}/new`](#post-apiownercopiesidnew) | Copy what is new | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/schedule`](#post-apiownercopiesidschedule) | Schedule a copy | browser session only, the owner |
 | POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
 | GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
@@ -112,6 +114,15 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
+| GET | [`/api/owner/servers`](#get-apiownerservers) | The linked servers | browser session only, the owner |
+| POST | [`/api/owner/servers/code`](#post-apiownerserverscode) | Make a code to link a server | browser session only, the owner |
+| POST | [`/api/owner/servers/find`](#post-apiownerserversfind) | Find servers on the local network | browser session only, the owner |
+| POST | [`/api/owner/servers/link`](#post-apiownerserverslink) | Link a server | browser session only, the owner |
+| POST | [`/api/owner/servers/name`](#post-apiownerserversname) | Name this server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/check`](#post-apiownerserversidcheck) | Try a linked server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/delete`](#post-apiownerserversiddelete) | Unlink a server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/repos`](#post-apiownerserversidrepos) | Add a repo of a linked server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/shares`](#post-apiownerserversidshares) | Share repos with a server | browser session only, the owner |
 | GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
 | POST | [`/api/refresh`](#post-apirefresh) | Look for new snapshots | browser session or API key, admins |
 | GET | [`/api/repos`](#get-apirepos) | The restic repos | browser session or API key, anyone signed in |
@@ -745,14 +756,15 @@ The clones of repos, and how far each is.
 | `clones[].state` | string | yes |  | running, waiting, stopped, failed or done. |
 | `clones[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
 | `clones[].to` | object | yes |  |  |
-| `clones[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `clones[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `clones[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `clones[].to.filesystem` | string | yes |  |  |
 | `clones[].to.free_bytes` | integer or null | yes |  |  |
 | `clones[].to.label` | string | yes |  | The name the drive was given. |
 | `clones[].to.model` | string | yes |  |  |
 | `clones[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `clones[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `clones[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `clones[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `clones[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `clones[].to.total_bytes` | integer or null | yes |  |  |
 | `clones[].total_bytes` | integer | yes |  | Of this phase. |
@@ -928,8 +940,13 @@ The copies of repos into others, newest first, and how far each is.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `copies` | array of object | yes |  |  |
+| `copies[].at` | string or null | yes |  | When it runs each day, HH:MM. Not set when it does not. |
 | `copies[].from` | string | yes |  | The repo that is copied. |
+| `copies[].last_start` | string (date-time) or null | yes |  | When it last ran by itself, also when nothing was new. |
+| `copies[].last_success` | string (date-time) or null | yes |  | When everything was last copied. |
 | `copies[].new_snapshots` | integer | yes |  | How many snapshots it got since, as far as it was read. |
+| `copies[].next_at` | string (date-time) or null | yes |  | When it runs next by itself. One copy or merge runs at a time, so it can be later. |
+| `copies[].paused` | boolean | yes |  |  |
 | `copies[].work` | object | yes |  | How far it is. It has one part, and no combined snapshot. |
 | `copies[].work.bytes_per_second` | integer or null | yes |  |  |
 | `copies[].work.check` | boolean | yes |  |  |
@@ -966,6 +983,7 @@ The copies of repos into others, newest first, and how far each is.
 | `copies[].work.stopping` | boolean | yes |  | It was asked to stop and is about to. |
 | `copies[].work.total_bytes` | integer | yes |  |  |
 | `copies[].work.written_bytes` | integer | yes |  | How much was written to the new repo. |
+| `copies[].zone` | string | yes |  |  |
 | `other_runs` | boolean | yes |  | A merge runs or waits, so no copy can start. |
 | `targets` | array of object | yes |  | Every repo, and whether it can be copied into. |
 | `targets[].problem` | string or null | yes |  | Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it can. |
@@ -986,11 +1004,14 @@ Copy the snapshots of a repo into another repo. Files are cut again for the othe
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `at` | string | no |  | Every day at this time too, HH:MM: what is new by then. |
+| `both_ways` | boolean | no | default `false` | Copy what the other repo has into this one too, each day. It makes a second copy, which begins when this one is done. |
 | `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `from` | string | yes |  | The repo whose snapshots are copied. It is only read. |
 | `into` | string | yes |  | The repo they are added to. It keeps its password and all that is in it. |
 | `snapshots` | array of string | no | default `[]` | The whole IDs of the snapshots to copy. Empty for all. |
+| `zone` | string | no | default `UTC` | The time zone of that clock, such as Europe/Berlin. |
 
 **Reply 201**: Success
 
@@ -1113,6 +1134,38 @@ Copy the snapshots that were made since a copy was last started. Those that were
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### POST /api/owner/copies/{id}/schedule
+
+Schedule a copy
+
+Have a copy send what is new every day, or change when. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string | no |  | HH:MM, or empty for a copy that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `paused` | boolean | no |  |  |
+| `zone` | string | no |  | The time zone of that clock, such as Europe/Berlin. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### POST /api/owner/copies/{id}/stop
 
 Stop a copy
@@ -1170,14 +1223,15 @@ The drives in the slots, and the restic repos found on them.
 | `slots` | array of object | yes |  | The slots with something in them. |
 | `slots[].free_bytes` | integer or null | yes |  |  |
 | `slots[].location` | object | yes |  |  |
-| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `slots[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `slots[].location.filesystem` | string | yes |  |  |
 | `slots[].location.free_bytes` | integer or null | yes |  |  |
 | `slots[].location.label` | string | yes |  | The name the drive was given. |
 | `slots[].location.model` | string | yes |  |  |
 | `slots[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `slots[].location.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `slots[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `slots[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `slots[].location.total_bytes` | integer or null | yes |  |  |
 | `slots[].number` | integer | yes |  |  |
@@ -1237,14 +1291,15 @@ The imports, and how far each is.
 | `imports[].folder` | string | yes |  | The folder on the remote. |
 | `imports[].folders` | integer | yes |  | What this run looked at and read. A file that did not change is not read. |
 | `imports[].from` | object or null | yes |  | The folder on a drive. Null for a remote. |
-| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `imports[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `imports[].from.filesystem` | string | yes |  |  |
 | `imports[].from.free_bytes` | integer or null | yes |  |  |
 | `imports[].from.label` | string | yes |  | The name the drive was given. |
 | `imports[].from.model` | string | yes |  |  |
 | `imports[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `imports[].from.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `imports[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `imports[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `imports[].from.total_bytes` | integer or null | yes |  |  |
 | `imports[].id` | string | yes |  |  |
@@ -1692,14 +1747,15 @@ The moves of repos, newest first, and how far each is.
 | `moves[].ended_at` | string (date-time) or null | yes |  |  |
 | `moves[].files_left` | integer | yes |  | Files in the old folder that are not restic's, and stayed. |
 | `moves[].from` | object or null | yes |  | Null when the folder was renamed, which leaves nothing at the old place. |
-| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `moves[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `moves[].from.filesystem` | string | yes |  |  |
 | `moves[].from.free_bytes` | integer or null | yes |  |  |
 | `moves[].from.label` | string | yes |  | The name the drive was given. |
 | `moves[].from.model` | string | yes |  |  |
 | `moves[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `moves[].from.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `moves[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `moves[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `moves[].from.total_bytes` | integer or null | yes |  |  |
 | `moves[].id` | string | yes |  |  |
@@ -1714,14 +1770,15 @@ The moves of repos, newest first, and how far each is.
 | `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
 | `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
 | `moves[].to` | object or null | yes |  |  |
-| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `moves[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `moves[].to.filesystem` | string | yes |  |  |
 | `moves[].to.free_bytes` | integer or null | yes |  |  |
 | `moves[].to.label` | string | yes |  | The name the drive was given. |
 | `moves[].to.model` | string | yes |  |  |
 | `moves[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `moves[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `moves[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `moves[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `moves[].to.total_bytes` | integer or null | yes |  |  |
 | `moves[].total_bytes` | integer | yes |  | Of this phase. |
@@ -2167,6 +2224,265 @@ Change the password this app opens an added repo with. The repo's own password s
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### GET /api/owner/servers
+
+The linked servers
+
+The servers this one is linked with, how each is reached, and what they share.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `addresses` | array of string | yes |  | Where the others reach that port. |
+| `link_port` | boolean | yes |  | The link port is open: docker.link_address is set. |
+| `name` | string | yes |  | This server, as the others see it. |
+| `repos` | array of object | yes |  | The repos that can be shared. |
+| `repos[].can_add` | boolean | yes |  | A linked server can be let add to it. Those listed in config.yaml are only read. |
+| `repos[].repo` | string | yes |  |  |
+| `servers` | array of object | yes |  |  |
+| `servers[].address` | string | yes |  |  |
+| `servers[].id` | string | yes |  |  |
+| `servers[].last_seen` | string (date-time) or null | yes |  | When either of the two last heard from the other. |
+| `servers[].name` | string | yes |  |  |
+| `servers[].offers` | array of object | yes |  |  |
+| `servers[].offers[].added_as` | string or null | yes |  | The name it was added under here, if it was. |
+| `servers[].offers[].can_add` | boolean | yes |  |  |
+| `servers[].offers[].connected` | boolean | yes |  | Its drive is connected there. |
+| `servers[].offers[].free_bytes` | integer or null | yes |  |  |
+| `servers[].offers[].repo` | string | yes |  | Its name there. |
+| `servers[].offers[].total_bytes` | integer or null | yes |  |  |
+| `servers[].problem` | string | yes |  | Why it is not reached. Empty when it is, or was not tried yet. |
+| `servers[].shares` | array of object | yes |  |  |
+| `servers[].shares[].can_add` | boolean | yes |  | It can add snapshots too. It can never change or delete any. |
+| `servers[].shares[].repo` | string | yes |  |  |
+| `servers[].through` | string or null | yes |  | How it is reached now: lan, tailscale or public. Not set when it is not. |
+| `url` | string | yes |  | The public address they reach this one at. Empty when it has none with HTTPS. |
+
+### POST /api/owner/servers/code
+
+Make a code to link a server
+
+Make a code that links one other server with this one, within 15 minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `code` | string | yes |  | To paste on the other server. It works once. |
+| `expires_at` | string (date-time) | yes |  |  |
+
+### POST /api/owner/servers/find
+
+Find servers on the local network
+
+Look for other servers of this app on the local network. It takes a few seconds. Only those with an open link port are found.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `servers` | array of object | yes |  |  |
+| `servers[].address` | string | yes |  |  |
+| `servers[].linked` | boolean | yes |  |  |
+| `servers[].name` | string | yes |  | What it says it is called. Only its code proves which server it is. |
+
+### POST /api/owner/servers/link
+
+Link a server
+
+Link this server with the one that made a code. Nothing is shared yet.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `address` | string | no | at most 100 characters; default `` | An IP address of the other server that is tried first, with or without a port. It has to be the server of the code. |
+| `code` | string | yes | 1 to 8000 characters | The code the other server made. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/name
+
+Name this server
+
+Change what other servers see this one as.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | at most 60 characters | Empty for the name of the computer. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/check
+
+Try a linked server
+
+Look for the best way to a linked server now, and ask what it shares.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/delete
+
+Unlink a server
+
+End the link with a server. Neither can use the repos of the other through this app any more. A password it got, and what it copied, stay with it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/repos
+
+Add a repo of a linked server
+
+Add a repo that a linked server shares to the repos of this one, to browse it and to copy, merge and clone it. Its files stay there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | no | at most 40 characters; default `` | What it is called here: 1 to 40 letters, digits, - or _. Empty for the same name. |
+| `repo` | string | yes |  | Its name on the other server. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/shares
+
+Share repos with a server
+
+Say which repos a linked server may use. It gets the password of each, which ending the share does not take back. It can never change or delete what is in a repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `add` | array of string | no | default `[]` | The repos it may read and add snapshots to. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `read` | array of string | no | default `[]` | The repos it may read. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### GET /api/preview
 
 Look at a file
@@ -2240,14 +2556,15 @@ The restic repos, what is known of each, and how its scan is doing.
 | `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
 | `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
 | `repos[].location` | object or null | yes |  | Where it is, or was last when it is not connected. Only admins are told. |
-| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
 | `repos[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
 | `repos[].location.filesystem` | string | yes |  |  |
 | `repos[].location.free_bytes` | integer or null | yes |  |  |
 | `repos[].location.label` | string | yes |  | The name the drive was given. |
 | `repos[].location.model` | string | yes |  |  |
 | `repos[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `repos[].location.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `repos[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `repos[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
 | `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
 | `repos[].location.total_bytes` | integer or null | yes |  |  |
 | `repos[].map` | object or null | yes |  | The newest reconstruction map. |
@@ -7554,6 +7871,192 @@ Run one of this computer's own backups now.
 An empty object.
 
 **Reply 200**: Success
+
+## Linked servers
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| POST | [`/api/peer/greet`](#post-apipeergreet) | Greet a linked server | API key only, anyone signed in |
+| POST | [`/api/peer/leave`](#post-apipeerleave) | Unlink from this server | API key only, anyone signed in |
+| POST | [`/api/peer/link`](#post-apipeerlink) | Link a server | anyone |
+| GET | [`/api/peer/repos/{repo}`](#get-apipeerreposrepo) | A shared repo | API key only, anyone signed in |
+| GET | [`/api/peer/repos/{repo}/files/{kind}`](#get-apipeerreposrepofileskind) | List files of a shared repo | API key only, anyone signed in |
+| GET | [`/api/peer/repos/{repo}/files/{kind}/{name}`](#get-apipeerreposrepofileskindname) | Read a file of a shared repo | API key only, anyone signed in |
+| POST | [`/api/peer/repos/{repo}/files/{kind}/{name}`](#post-apipeerreposrepofileskindname) | Add a file to a shared repo | API key only, anyone signed in |
+| POST | [`/api/peer/repos/{repo}/open`](#post-apipeerreposrepoopen) | The password of a shared repo | API key only, anyone signed in |
+
+### POST /api/peer/greet
+
+Greet a linked server
+
+Say how this server is reached now, and get the same back, with the repos it may use.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### POST /api/peer/leave
+
+Unlink from this server
+
+End the link, as the other server does when its owner unlinks this one.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+### POST /api/peer/link
+
+Link a server
+
+Use up the token of a code, sent in X-Restic-Server, and link the server that has it with this one.
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/peer/repos/{repo}
+
+A shared repo
+
+Whether a shared repo is there now, and how much room it has.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | path | string | yes |  |  |
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/peer/repos/{repo}/files/{kind}
+
+List files of a shared repo
+
+The names and sizes of the files of one kind in a shared repo.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | path | string | yes |  |  |
+| `kind` | path | string | yes |  | keys, snapshots, index, data or locks. |
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/peer/repos/{repo}/files/{kind}/{name}
+
+Read a file of a shared repo
+
+A file of a shared repo, or a part of one. HEAD answers its size in X-File-Size.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | path | string | yes |  |  |
+| `kind` | path | string | yes |  |  |
+| `name` | path | string | yes |  | The file's hash, or config. |
+| `offset` | query | integer | no | default `0` |  |
+| `length` | query | integer | no |  | Default the rest of the file. |
+
+**Reply 200**: Success
+
+Raw bytes, as `application/octet-stream`.
+
+### POST /api/peer/repos/{repo}/files/{kind}/{name}
+
+Add a file to a shared repo
+
+Add a file to a repo that is shared to read and add. The body is the raw bytes. A file that is there already is never replaced.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 403, 404, 409, 410, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | path | string | yes |  |  |
+| `kind` | path | string | yes |  | snapshots, index or data. |
+| `name` | path | string | yes |  | The SHA-256 of the body. |
+
+**Request body**
+
+Raw bytes, as `application/octet-stream`.
+
+**Reply 200**: Success
+
+### POST /api/peer/repos/{repo}/open
+
+The password of a shared repo
+
+The password of a shared repo, which the other server keeps sealed.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| Errors | 400, 401, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | path | string | yes |  |  |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
 
 ## Schemas
 

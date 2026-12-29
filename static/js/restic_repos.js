@@ -201,8 +201,11 @@ const ReposScreen = {
 				attrs: { href: "/api/maps/download" + Api.query( { id: repo.map.id } ) , download: "" } } ) );
 		}
 		if ( Repos.isOwner && repo.added ) {
-			buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
-			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) , button( "clone_button" , () => Clones.onClone( repo ) ) );
+			// What a linked server has is moved, and backed up to, over there.
+			const linked = Boolean( repo.location && repo.location.server );
+			if ( !linked ) buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
+			if ( repo.connected && !linked ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) );
+			if ( repo.connected ) buttons.push( button( "clone_button" , () => Clones.onClone( repo ) ) );
 		}
 		// One listed in config.yaml can be copied too, as it is only read for that.
 		if ( Repos.isOwner && repo.connected ) buttons.push( button( "copy_button" , () => CopyScreen.open( repo.name ) ) );

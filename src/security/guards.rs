@@ -20,6 +20,9 @@ pub fn check( c: &Ctx , route: &Route ) -> Result<()> {
 	if op.access == Access::Client {
 		return c.identify_client();
 	}
+	if op.access == Access::Peer {
+		return c.identify_peer();
+	}
 	let actor = c.actor.borrow();
 	who( op , actor.as_ref() , c.in_control() )?;
 	drop( actor );

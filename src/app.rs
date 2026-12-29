@@ -154,6 +154,7 @@ impl App {
 	pub fn config_applied( &self ) {
 		let config = self.config();
 		crate::models::webhooks::set_enabled( config.webhooks.enabled );
+		self.restic.remotes.links.set_url( &config.server.public_url );
 		for log in self.logs.opened() {
 			log.logs.set_max_file_bytes( megabytes( config.logs.max_file_mb ) );
 		}
@@ -273,6 +274,11 @@ impl App {
 		self.changes.publish_everywhere( crate::clients::TOPIC );
 	}
 
+	/// Tells the open pages that a linked server changed.
+	pub fn servers_changed( &self ) {
+		self.changes.publish_everywhere( crate::links::TOPIC );
+	}
+
 	/// Ends every open stream, so none holds the server up (LIVE-5).
 	pub fn close_streams( &self ) {
 		self.restic.stop();
@@ -302,5 +308,8 @@ fn is_logged( method: &str , path: &str , static_assets: bool ) -> bool {
 		// One backup is thousands of these, and every client always polls.
 		&& path != "/api/client/poll"
 		&& !path.starts_with( "/api/client/runs/" )
+		// The same for linked servers.
+		&& path != "/api/peer/greet"
+		&& !path.starts_with( "/api/peer/repos/" )
 		&& ( static_assets || !crate::http::limits::is_static_asset( method , path ) )
 }

@@ -23,6 +23,7 @@ mod instance_logs;
 mod instances;
 mod jobs;
 mod language;
+mod links;
 mod live;
 mod logs;
 mod maintenance;

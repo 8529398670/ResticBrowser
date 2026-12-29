@@ -129,6 +129,7 @@ resolve_repos
 resolve_slots
 resolve_drive_names
 resolve_rclone
+resolve_link
 
 # Make sure Docker can see this project at all.
 #
@@ -239,6 +240,13 @@ if [ "$DATA_SHARED" != "true" ]; then
 	exit 1
 fi
 
+# What the container cannot see of this host: its name and addresses, for the
+# servers it is linked with. Written through a container, as the directory
+# belongs to its user. Without the file they are told only the public address.
+host_addresses | docker run --rm -i --user "${APP_UID}:${APP_GID}" -v "${DATA_DIR}:/data" \
+	--entrypoint sh "$IMAGE_ID" -c 'cat > /data/host-addresses' \
+	|| echo "Note: the addresses of this host could not be written to ${DATA_DIR}/host-addresses."
+
 EXISTING="$( docker ps -a --filter "name=^${docker_container}\$" --format '{{.Status}}' )"
 if [ -n "$EXISTING" ]; then
 	echo "Replacing the existing ${docker_container} container (${EXISTING})..."
@@ -282,6 +290,7 @@ docker run -d \
 	--restart "$docker_restart" \
 	--stop-timeout 20 \
 	-p "$docker_publish" \
+	${LINK_PORT[@]+"${LINK_PORT[@]}"} \
 	-v "${DATA_DIR}:/app/data" \
 	-v "${CONFIG_FILE}:${CONTAINER_CONFIG}" \
 	-v "${SECRET_FILE}:${CONTAINER_SECRET}:ro" \
