@@ -1,13 +1,16 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also merge several repos into a new one. It only reads a repo until its owner lets it accept backups or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is a copy of a repo: the old one after a checked move, or one you remove. Repos can be on drives, on Samba shares and in clouds.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also copy one repo into another, and merge several into a new one. It only reads a repo until its owner lets it accept backups, or copies or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is a second set of a repo's files: the old one after a checked move, or a clone you remove. Repos can be on drives, on Samba shares and in clouds.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
 - **Show as**: a tree that opens in place, or a list or icons that show one folder at a time like a file browser. Click a folder to go into it, and use the path above to go back.
 - **Compare**: what differs between two snapshots, also of two repos.
 - **Duplicates**: files that are in the latest snapshots more than once.
-- **Repos**: how each repo's scan went, and every snapshot. The owner adds repos here.
+- **Snapshots**: every snapshot of every repo.
+- **Repos**: how each repo's scan went. The owner adds and moves repos here.
+- **Drives**: what each drive slot holds.
+- **Copy**: the snapshots of one repo added to another, and clones of whole repos.
 - **Merge**: several repos copied into one new repo, with one folder structure.
 - **Clients**: other computers that back their folders up here, when asked or every day.
 - **Reconstruction maps**: a small daily copy of everything in a repo but the file contents, to repair it with.
@@ -38,7 +41,7 @@ docker/slots.sh unmount 1
 
 `docker/slots.sh list` shows what is in each slot. A repo that moves to another slot is found again by itself, within half a minute. While its drive is away it can still be browsed, but nothing can be downloaded.
 
-The **Drives** card on the Repos screen shows the same: each slot with the label, model, device and file system of its drive, its folder on the host, its free space and the repos on it. The Repos, Merge and Clients screens show where each repo is. These paths are shown to admins only. The names come from the host's `/run/udev/data`, which the container gets read-only; without it, only the folders are shown.
+The **Drives** screen shows the same: each slot with the label, model, device and file system of its drive, its folder on the host, its free space and the repos on it. The Repos, Copy, Merge and Clients screens show where each repo is. These paths are shown to admins only. The names come from the host's `/run/udev/data`, which the container gets read-only; without it, only the folders are shown.
 
 The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are mounted read-only, unless you add `--writable` (see below). New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
 
@@ -55,7 +58,7 @@ On the Repos screen, choose **Move** in the row of a repo, then a writable drive
 
 Within one drive the folder is only renamed. A move goes on after a restart, waits for a drive that was unplugged or a remote that does not answer, and can be stopped. Several can be queued; they run one after the other. Removing a stopped one from the list deletes its unfinished copy.
 
-An old copy on a drive that is mounted read-only cannot be deleted. It stays, and the **Drives** card lists it as an old copy, with a button to delete it once the drive is writable:
+An old copy on a drive that is mounted read-only cannot be deleted. It stays, and the **Drives** screen lists it as an old copy, with a button to delete it once the drive is writable:
 
 ```bash
 docker/slots.sh unmount 1
@@ -64,21 +67,34 @@ docker/slots.sh mount 1 /dev/sdb1 --writable --keep
 
 An old copy is never used in place of the repo, not even while the drive of the repo is away. A repo listed in `config.yaml` is moved by hand.
 
-## Keep a copy somewhere else
+## Copy into another repo
 
-On the Repos screen, choose **Copy to…** in the row of a repo, then a drive or a remote. The copy is a complete repo with the same password, which restic can use without this app.
+A copy adds the snapshots of one repo to another repo, which keeps its own password and all that is in it. On the **Copy** screen, or with **Copy into…** in the row of a repo:
+
+1. Pick the repo to copy and the one it goes into. That one has to be on a remote, or on a drive that is mounted writable, with room for the whole old repo and 5 GB to spare. To copy into a new repo, make it with **New repo** first.
+2. Copy all snapshots, or only the ones you pick.
+
+The old repo is only read. Every file is cut again for the other repo, so what it has already is not stored twice. Snapshots keep their date, computer, folders and tags, and have their old ID as `original`. One that is there already is checked and not made again.
+
+- **Copy new** on a finished copy sends the snapshots that were made since. Those you did not pick the first time stay out.
+- Progress, checks and damaged files are as for a merge (see below). One copy or merge runs at a time.
+- Until a copy is done, neither repo can be removed or moved.
+
+## Clone a repo
+
+A clone is a second repo with the same files and the same password, which restic can use without this app. On the **Copy** screen choose **New clone**, or **Clone to…** in the row of a repo, then a drive or a remote.
 
 - The first run sends everything, reads every file back and has restic check it. Later ones send only what is new, once a day or when you choose **Update now**.
-- Nothing is ever removed from a copy, not even what was pruned from the repo.
-- A copy waits for a drive or remote that is away, and goes on from there.
-- The Repos table shows where each copy is and how old it is.
+- Nothing is ever removed from a clone, not even what was pruned from the repo.
+- A clone waits for a drive or remote that is away, and goes on from there.
+- The Repos table shows where each clone is and how old it is.
 - **Remove** leaves the files as an old copy, or deletes them. They are only deleted while the repo has every one of them. After a prune it does not, so delete the folder by hand then.
 
-To use a copy when the repo is lost, remove the repo from the app and add the copy with **Add repo**.
+To use a clone when the repo is lost, remove the repo from the app and add the clone with **Add repo**.
 
 ## Remotes: Samba shares and clouds
 
-The Remotes screen lists folders that are somewhere else. Import them into a restic repo, or put repos and copies on them. It uses [rclone](https://rclone.org), which is in the image.
+The Remotes screen lists folders that are somewhere else. Import them into a restic repo, or put repos and clones on them. It uses [rclone](https://rclone.org), which is in the image.
 
 - **The server's own rclone config** is found by itself. `docker.rclone_dir` (`~/.config/rclone`) is mounted read-only, and a remote you add to it with `rclone config` shows up within seconds.
 - **Add a Samba share** needs the server, the share and a user.
@@ -92,7 +108,7 @@ A repo that is imported into has to be on a remote, or on a drive that is mounte
 
 ### Repos on a remote
 
-**New repo**, **Move** and **Copy to…** offer the remotes beside the drives, and **Add repo** takes a repo that is on one already. Such a repo can do all that others can: browse, download, back up to, map, and merge into a new repo. A merge writes its new repo to a drive; move or copy it from there.
+**New repo**, **Move** and **Clone to…** offer the remotes beside the drives, and **Add repo** takes a repo that is on one already. Such a repo can do all that others can: browse, download, back up to, map, copy into, and merge into a new repo. A merge writes its new repo to a drive; move or clone it from there.
 
 - The first read, downloads and backups are as slow as the connection. What is needed over and over is kept on the server, in the data folder.
 - What a computer backs up is held in the data folder until it is whole and has the right hash, and is sent on then. That needs 1 GB free there.
@@ -175,7 +191,7 @@ The new repo gets every old snapshot, with its date, computer and tags, and its 
 - **Damaged files.** If a file cannot be read from an old repo, the merge stops and lists it. Try again, or go on without exactly the files listed.
 - **More repos** can be added to a merge that is done. That makes one more combined snapshot.
 
-One merge runs at a time. Until it is done, the new repo accepts no backups and none of its repos can be removed from the app. The old repos are never deleted: do that yourself, once you are happy with the new one.
+One merge or copy runs at a time. Until it is done, the new repo accepts no backups and none of its repos can be removed from the app. The old repos are never deleted: do that yourself, once you are happy with the new one.
 
 ## Reconstruction maps
 

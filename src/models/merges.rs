@@ -1,5 +1,6 @@
-//! Merges of several restic repos into one: what was asked, and how far each
-//! has come, so one goes on after a restart. All of it is in `control.db`.
+//! Merges of several restic repos into a new one, and copies of the snapshots
+//! of one into another: what was asked, and how far each has come, so one goes
+//! on after a restart. All of it is in `control.db`.
 
 use serde::{ Deserialize , Serialize };
 
@@ -35,6 +36,26 @@ impl State {
 	/// It goes on without being asked.
 	pub fn is_active( self ) -> bool {
 		matches!( self , State::Running | State::Waiting )
+	}
+}
+
+/// A record from before there were copies is a merge.
+#[derive( Debug , Clone , Copy , Default , PartialEq , Eq , Serialize , Deserialize )]
+#[serde( rename_all = "lowercase" )]
+pub enum Kind {
+	/// Several repos into a new one, and a snapshot that holds everything.
+	#[default]
+	Merge,
+	/// The snapshots of one repo, as they are, into another that is there.
+	Copy,
+}
+
+impl Kind {
+	pub fn name( self ) -> &'static str {
+		match self {
+			Kind::Merge => "merge",
+			Kind::Copy => "copy",
+		}
 	}
 }
 
@@ -111,6 +132,8 @@ pub struct Copied {
 	pub left_out: Vec<Damaged>,
 	/// The new snapshot.
 	pub made: String,
+	/// The one that was there already is not the same, so no other is looked for.
+	pub anew: bool,
 	pub checked: bool,
 }
 
@@ -134,7 +157,8 @@ impl Part {
 #[serde( default )]
 pub struct Merge {
 	pub id: String,
-	/// The name of the new repo.
+	pub kind: Kind,
+	/// The name of the repo that is written to.
 	pub target: String,
 	pub layout: Layout,
 	/// Every file is read back.
@@ -142,7 +166,10 @@ pub struct Merge {
 	pub state: State,
 	pub problem: String,
 	pub parts: Vec<Part>,
-	/// The snapshot that holds everything.
+	/// Every snapshot a copied repo had when it was last asked for, picked or not.
+	/// Any other is new.
+	pub known: Vec<String>,
+	/// The snapshot that holds everything. A copy has none.
 	pub combined: String,
 	/// How much was written to the new repo.
 	pub written: u64,
@@ -176,6 +203,12 @@ pub fn get( tx: &Tx , id: &str ) -> Result<Merge> {
 	tx.get( MERGES , id )?.ok_or_else( || not_found( "no such merge" ).into() )
 }
 
+/// One of this kind. The other kind has its own screen and is not found here.
+pub fn get_a( tx: &Tx , kind: Kind , id: &str ) -> Result<Merge> {
+	let found = tx.get::<Merge>( MERGES , id )?.filter( |merge| merge.kind == kind );
+	found.ok_or_else( || not_found( format!( "no such {}" , kind.name() ) ).into() )
+}
+
 /// The merge that runs, or that goes on by itself.
 pub fn active( tx: &Tx ) -> Result<Option<Merge>> {
 	tx.find::<Merge>( MERGES , |merge| merge.state.is_active() )
@@ -184,7 +217,7 @@ pub fn active( tx: &Tx ) -> Result<Option<Merge>> {
 /// Refuses while a merge runs or waits.
 pub fn check_none_active( tx: &Tx ) -> Result<()> {
 	match active( tx )? {
-		Some( _ ) => Err( conflict( "another merge is running: only one runs at a time" ).into() ),
+		Some( _ ) => Err( conflict( "another merge or copy is running: only one runs at a time" ).into() ),
 		None => Ok( () ),
 	}
 }
@@ -220,8 +253,9 @@ pub fn go_on( tx: &Tx , id: &str , change: impl FnOnce( &mut Merge ) -> Result<(
 }
 
 pub fn remove( tx: &Tx , id: &str ) -> Result<()> {
-	if get( tx , id )?.state.is_active() {
-		return Err( conflict( "stop the merge first" ).into() );
+	let merge = get( tx , id )?;
+	if merge.state.is_active() {
+		return Err( conflict( format!( "stop the {} first" , merge.kind.name() ) ).into() );
 	}
 	tx.delete( MERGES , id )?;
 	Ok( () )
@@ -233,7 +267,10 @@ pub fn check_free( tx: &Tx , repo: &str ) -> Result<()> {
 		merge.state != State::Done && ( merge.target == repo || merge.parts.iter().any( |part| part.repo == repo ) )
 	})?;
 	match busy {
-		Some( _ ) => Err( conflict( "a merge that is not done needs this repo: finish or remove the merge first" ).into() ),
+		Some( busy ) => {
+			let kind = busy.kind.name();
+			Err( conflict( format!( "a {kind} that is not done needs this repo: finish or remove the {kind} first" ) ).into() )
+		}
 		None => Ok( () ),
 	}
 }

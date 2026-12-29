@@ -86,11 +86,11 @@ const Remotes = {
 		return [ Dom.badge( this.t( "connected" ) , "success" ) , ...( space ? [ this.small( space ) ] : [] ) ];
 	},
 
-	// The repos on a remote, and the copies there.
+	// The repos on a remote, and the clones there.
 	holds( name ) {
 		const repos = Repos.list.filter( ( repo ) => repo.location && repo.location.remote === name ).map( ( repo ) => repo.name );
-		const copies = Copies.list.filter( ( one ) => one.to.remote === name ).map( ( one ) => one.repo );
-		return [ repos.length > 0 ? this.t( "holds_repos" , { names: repos.join( ", " ) } ) : "" , copies.length > 0 ? this.t( "holds_copies" , { names: copies.join( ", " ) } ) : "" ].filter( Boolean );
+		const clones = Clones.list.filter( ( one ) => one.to.remote === name ).map( ( one ) => one.repo );
+		return [ repos.length > 0 ? this.t( "holds_repos" , { names: repos.join( ", " ) } ) : "" , clones.length > 0 ? this.t( "holds_clones" , { names: clones.join( ", " ) } ) : "" ].filter( Boolean );
 	},
 
 	renderRemotes() {

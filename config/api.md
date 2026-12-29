@@ -68,11 +68,18 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/clients/{id}/tasks/{task}/delete`](#post-apiownerclientsidtaskstaskdelete) | Remove a backup | browser session only, the owner |
 | POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
 | GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
-| GET | [`/api/owner/copies`](#get-apiownercopies) | The copies of repos | browser session only, the owner |
-| POST | [`/api/owner/copies`](#post-apiownercopies) | Copy a repo | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}`](#post-apiownercopiesid) | Change a copy | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/run`](#post-apiownercopiesidrun) | Bring a copy up to date | browser session only, the owner |
+| GET | [`/api/owner/clones`](#get-apiownerclones) | The clones of repos | browser session only, the owner |
+| POST | [`/api/owner/clones`](#post-apiownerclones) | Clone a repo | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}`](#post-apiownerclonesid) | Change a clone | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/delete`](#post-apiownerclonesiddelete) | Remove a clone | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/run`](#post-apiownerclonesidrun) | Bring a clone up to date | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/stop`](#post-apiownerclonesidstop) | Stop a clone | browser session only, the owner |
+| GET | [`/api/owner/copies`](#get-apiownercopies) | The copies of repos into others | browser session only, the owner |
+| POST | [`/api/owner/copies`](#post-apiownercopies) | Copy a repo into another | browser session only, the owner |
+| POST | [`/api/owner/copies/preview`](#post-apiownercopiespreview) | Preview a copy of a repo into another | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/continue`](#post-apiownercopiesidcontinue) | Continue a copy | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy from the list | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/new`](#post-apiownercopiesidnew) | Copy what is new | browser session only, the owner |
 | POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
 | GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
@@ -702,11 +709,11 @@ How a backup went, the newest run first. The last 50 are kept.
 | `runs[].started_at` | string (date-time) or null | yes |  |  |
 | `runs[].state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
 
-### GET /api/owner/copies
+### GET /api/owner/clones
 
-The copies of repos
+The clones of repos
 
-The copies of repos, and how far each is.
+The clones of repos, and how far each is.
 
 |  |  |
 |---|---|
@@ -717,50 +724,50 @@ The copies of repos, and how far each is.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `copies` | array of object | yes |  |  |
-| `copies[].at` | string or null | yes |  |  |
-| `copies[].bytes` | integer | yes |  | How large the repo was at the last look. |
-| `copies[].bytes_per_second` | integer or null | yes |  |  |
-| `copies[].done_bytes` | integer | yes |  |  |
-| `copies[].ended_at` | string (date-time) or null | yes |  |  |
-| `copies[].id` | string | yes |  |  |
-| `copies[].last_success` | string (date-time) or null | yes |  | The copy has all the repo had then. |
-| `copies[].next_at` | string (date-time) or null | yes |  |  |
-| `copies[].paused` | boolean | yes |  |  |
-| `copies[].phase` | string or null | yes |  | What it does while it runs: copying or checking. Null while another copy goes first. |
-| `copies[].problem` | string | yes |  | Why it waits or failed. |
-| `copies[].repo` | string | yes |  |  |
-| `copies[].retry_at` | string (date-time) or null | yes |  |  |
-| `copies[].seconds_left` | integer or null | yes |  |  |
-| `copies[].sent_bytes` | integer | yes |  |  |
-| `copies[].sent_files` | integer | yes |  | What this run, or the last one, sent. |
-| `copies[].started_at` | string (date-time) or null | yes |  |  |
-| `copies[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `copies[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `copies[].to` | object | yes |  |  |
-| `copies[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
-| `copies[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `copies[].to.filesystem` | string | yes |  |  |
-| `copies[].to.free_bytes` | integer or null | yes |  |  |
-| `copies[].to.label` | string | yes |  | The name the drive was given. |
-| `copies[].to.model` | string | yes |  |  |
-| `copies[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `copies[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
-| `copies[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `copies[].to.total_bytes` | integer or null | yes |  |  |
-| `copies[].total_bytes` | integer | yes |  | Of this phase. |
-| `copies[].whole` | boolean | yes |  | All of the repo was there once, and was read back. |
-| `copies[].zone` | string | yes |  |  |
+| `clones` | array of object | yes |  |  |
+| `clones[].at` | string or null | yes |  |  |
+| `clones[].bytes` | integer | yes |  | How large the repo was at the last look. |
+| `clones[].bytes_per_second` | integer or null | yes |  |  |
+| `clones[].done_bytes` | integer | yes |  |  |
+| `clones[].ended_at` | string (date-time) or null | yes |  |  |
+| `clones[].id` | string | yes |  |  |
+| `clones[].last_success` | string (date-time) or null | yes |  | The clone has all the repo had then. |
+| `clones[].next_at` | string (date-time) or null | yes |  |  |
+| `clones[].paused` | boolean | yes |  |  |
+| `clones[].phase` | string or null | yes |  | What it does while it runs: copying or checking. Null while another clone goes first. |
+| `clones[].problem` | string | yes |  | Why it waits or failed. |
+| `clones[].repo` | string | yes |  |  |
+| `clones[].retry_at` | string (date-time) or null | yes |  |  |
+| `clones[].seconds_left` | integer or null | yes |  |  |
+| `clones[].sent_bytes` | integer | yes |  |  |
+| `clones[].sent_files` | integer | yes |  | What this run, or the last one, sent. |
+| `clones[].started_at` | string (date-time) or null | yes |  |  |
+| `clones[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `clones[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `clones[].to` | object | yes |  |  |
+| `clones[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual or remote. |
+| `clones[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `clones[].to.filesystem` | string | yes |  |  |
+| `clones[].to.free_bytes` | integer or null | yes |  |  |
+| `clones[].to.label` | string | yes |  | The name the drive was given. |
+| `clones[].to.model` | string | yes |  |  |
+| `clones[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `clones[].to.remote` | string | yes |  | The remote it is on. Empty for a drive. |
+| `clones[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `clones[].to.total_bytes` | integer or null | yes |  |  |
+| `clones[].total_bytes` | integer | yes |  | Of this phase. |
+| `clones[].whole` | boolean | yes |  | All of the repo was there once, and was read back. |
+| `clones[].zone` | string | yes |  |  |
 | `old_on_remotes` | array of object | yes |  |  |
 | `old_on_remotes[].folder` | string | yes |  |  |
 | `old_on_remotes[].remote` | string | yes |  |  |
 | `old_on_remotes[].repo` | string | yes |  |  |
 
-### POST /api/owner/copies
+### POST /api/owner/clones
 
-Copy a repo
+Clone a repo
 
-Keep a copy of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the copy.
+Keep a clone of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the clone.
 
 |  |  |
 |---|---|
@@ -771,12 +778,12 @@ Keep a copy of a repo on another drive or on a remote, made now and, if wanted, 
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `at` | string | no |  | HH:MM to bring the copy up to date every day. Left out, it is copied once. |
+| `at` | string | no |  | HH:MM to bring the clone up to date every day. Left out, it is cloned once. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
-| `remote` | string | no | default `` | The remote to copy it to. Empty for a drive in a slot. |
+| `remote` | string | no | default `` | The remote to clone it to. Empty for a drive in a slot. |
 | `repo` | string | yes |  | An added repo. |
-| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to copy it to, if not to a remote. The drive has to be mounted writable. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to clone it to, if not to a remote. The drive has to be mounted writable. |
 | `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
 
 **Reply 202**: Success
@@ -785,11 +792,11 @@ Keep a copy of a repo on another drive or on a remote, made now and, if wanted, 
 |---|---|---|---|---|
 | `id` | string | yes |  |  |
 
-### POST /api/owner/copies/{id}
+### POST /api/owner/clones/{id}
 
-Change a copy
+Change a clone
 
-Change when a copy is brought up to date. What is left out stays as it is.
+Change when a clone is brought up to date. What is left out stays as it is.
 
 |  |  |
 |---|---|
@@ -817,11 +824,11 @@ Change when a copy is brought up to date. What is left out stays as it is.
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
-### POST /api/owner/copies/{id}/delete
+### POST /api/owner/clones/{id}/delete
 
-Remove a copy
+Remove a clone
 
-No longer keep a copy. Its files stay as an old copy of the repo, unless they are to be deleted.
+No longer keep a clone. Its files stay as an old copy of the repo, unless they are to be deleted.
 
 |  |  |
 |---|---|
@@ -839,7 +846,7 @@ No longer keep a copy. Its files stay as an old copy of the repo, unless they ar
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `delete_files` | boolean | no | default `false` | Delete its files too: only restic's own, and only when the repo has every one of them. A copy that never was whole is always deleted. |
+| `delete_files` | boolean | no | default `false` | Delete its files too: only restic's own, and only when the repo has every one of them. A clone that never was whole is always deleted. |
 
 **Reply 200**: Success
 
@@ -847,16 +854,246 @@ No longer keep a copy. Its files stay as an old copy of the repo, unless they ar
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
-### POST /api/owner/copies/{id}/run
+### POST /api/owner/clones/{id}/run
 
-Bring a copy up to date
+Bring a clone up to date
 
-Bring a copy up to date now. A stopped or failed one goes on from where it was.
+Bring a clone up to date now. A stopped or failed one goes on from where it was.
 
 |  |  |
 |---|---|
 | Who may call | browser session only, the owner |
 | Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clones/{id}/stop
+
+Stop a clone
+
+Stop cloning. What was sent stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/copies
+
+The copies of repos into others
+
+The copies of repos into others, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `copies` | array of object | yes |  |  |
+| `copies[].from` | string | yes |  | The repo that is copied. |
+| `copies[].new_snapshots` | integer | yes |  | How many snapshots it got since, as far as it was read. |
+| `copies[].work` | object | yes |  | How far it is. It has one part, and no combined snapshot. |
+| `copies[].work.bytes_per_second` | integer or null | yes |  |  |
+| `copies[].work.check` | boolean | yes |  |  |
+| `copies[].work.combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
+| `copies[].work.done_bytes` | integer | yes |  |  |
+| `copies[].work.ended_at` | string (date-time) or null | yes |  |  |
+| `copies[].work.file` | string | yes |  | The file it reads now. |
+| `copies[].work.folders` | integer | yes |  | Folder lists read so far, while it counts. |
+| `copies[].work.id` | string | yes |  |  |
+| `copies[].work.into` | string | yes |  | The name of the new repo. |
+| `copies[].work.layout` | string | yes |  |  |
+| `copies[].work.parts` | array of object | yes |  |  |
+| `copies[].work.parts[].checked` | integer | yes |  | How many were compared with the old ones. |
+| `copies[].work.parts[].copied` | integer | yes |  | How many of them are in the new repo. |
+| `copies[].work.parts[].damaged` | array of object | yes |  | Files that could not be read. |
+| `copies[].work.parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
+| `copies[].work.parts[].damaged[].problem` | string | yes |  |  |
+| `copies[].work.parts[].done_bytes` | integer | yes |  |  |
+| `copies[].work.parts[].files` | integer | yes |  |  |
+| `copies[].work.parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
+| `copies[].work.parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
+| `copies[].work.parts[].left_out[].problem` | string | yes |  |  |
+| `copies[].work.parts[].repo` | string | yes |  |  |
+| `copies[].work.parts[].snapshots` | integer | yes |  |  |
+| `copies[].work.parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
+| `copies[].work.parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
+| `copies[].work.parts[].volume` | string | yes |  |  |
+| `copies[].work.phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
+| `copies[].work.problem` | string | yes |  | Why it waits or failed. |
+| `copies[].work.saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
+| `copies[].work.seconds_left` | integer or null | yes |  |  |
+| `copies[].work.started_at` | string (date-time) or null | yes |  |  |
+| `copies[].work.state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `copies[].work.stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `copies[].work.total_bytes` | integer | yes |  |  |
+| `copies[].work.written_bytes` | integer | yes |  | How much was written to the new repo. |
+| `other_runs` | boolean | yes |  | A merge runs or waits, so no copy can start. |
+| `targets` | array of object | yes |  | Every repo, and whether it can be copied into. |
+| `targets[].problem` | string or null | yes |  | Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it can. |
+| `targets[].repo` | string | yes |  |  |
+
+### POST /api/owner/copies
+
+Copy a repo into another
+
+Copy the snapshots of a repo into another repo. Files are cut again for the other repo, so what it has already is not stored twice, and a snapshot that it has is not made twice. One copy or merge runs at a time, and it goes on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes |  | The repo whose snapshots are copied. It is only read. |
+| `into` | string | yes |  | The repo they are added to. It keeps its password and all that is in it. |
+| `snapshots` | array of string | no | default `[]` | The whole IDs of the snapshots to copy. Empty for all. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/copies/preview
+
+Preview a copy of a repo into another
+
+Whether one repo can be copied into another, and the room it can take. Nothing is written.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes |  | The repo whose snapshots are copied. |
+| `into` | string | yes |  | The repo they are added to. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `free_bytes` | integer or null | yes |  | Not set when the place does not say. |
+| `needed_bytes` | integer | yes |  | The most room it can take, with what has to stay free on the drive. |
+| `snapshots` | integer | yes |  | How many snapshots there are to copy. |
+
+### POST /api/owner/copies/{id}/continue
+
+Continue a copy
+
+Have a stopped or failed copy go on from where it was. Files that could not be read are tried again, unless they are to be left out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/delete
+
+Remove a copy from the list
+
+Remove a copy from the list. The snapshots it made stay. One that is not done cannot go on afterwards.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/new
+
+Copy what is new
+
+Copy the snapshots that were made since a copy was last started. Those that were not picked then stay out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
 
 **Parameters**
 
@@ -880,7 +1117,7 @@ Bring a copy up to date now. A stopped or failed one goes on from where it was.
 
 Stop a copy
 
-Stop copying. What was sent stays, and it can go on from there.
+Stop a copy. What it copied stays, and it can go on from there.
 
 |  |  |
 |---|---|
@@ -926,7 +1163,7 @@ The drives in the slots, and the restic repos found on them.
 | `repos` | array of object | yes |  |  |
 | `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
 | `repos[].full_path` | string | yes |  | The whole path on the server. |
-| `repos[].kept_copy` | boolean | yes |  | It is a copy that is kept up to date (GET /api/owner/copies). |
+| `repos[].is_clone` | boolean | yes |  | It is a clone that is kept up to date (GET /api/owner/clones). |
 | `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
@@ -1236,6 +1473,7 @@ The merges, newest first, and how far each is.
 | `merges[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
 | `merges[].total_bytes` | integer | yes |  |  |
 | `merges[].written_bytes` | integer | yes |  | How much was written to the new repo. |
+| `other_runs` | boolean | yes |  | A copy of a repo into another runs or waits, so no merge can start. |
 
 ### POST /api/owner/merges
 

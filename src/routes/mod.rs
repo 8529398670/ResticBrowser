@@ -9,6 +9,7 @@ mod appearance;
 mod changes;
 mod client;
 mod clients;
+mod clones;
 mod copies;
 mod files;
 mod imports;

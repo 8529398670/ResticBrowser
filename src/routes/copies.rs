@@ -1,157 +1,222 @@
-//! Copies of repos that are kept on another drive or remote, on the Repos
-//! screen.
+//! Copying the snapshots of a repo into another one that is there already, on
+//! the Copy screen. The work is that of a merge (routes/merges.rs).
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use macros::{ route , schema };
 use serde_json::json;
 
-use super::clients::check_time;
-use super::imports::check_zone;
-use super::repos::Location;
+use super::merges::{ ContinueMergeIn , MergeChangedOut , MergeIdIn , MergeRow , check_room , forget , go_on , merge_row , of_kind , start , stop };
 use super::restic::library;
-use crate::errors::Result;
+use crate::errors::{ Result , conflict , invalid_field };
 use crate::http::Ctx;
-use crate::jobs::builtin;
 use crate::logs::Kind;
-use crate::models::copies::{ self , Copy };
-use crate::models::merges::State;
-use crate::restic::copying::{ TOPIC , Wanted };
-use crate::restic::library::Library;
-use crate::time::Time;
+use crate::models::merges::{ self , Kind as What , Merge , Part , State };
+use crate::restic::files::Files;
+use crate::restic::library::{ Library , Repo };
+use crate::restic::merge::layout;
+use crate::restic::store::HEADROOM;
 
-/// Has the job take it up at once. If it is just ending its last run, it does
-/// at its next.
-fn start( c: &Ctx ) {
-	let _ = c.app.jobs.run_now( builtin::COPIES );
-	c.app.changes.publish_everywhere( TOPIC );
+const MOST_SNAPSHOTS: usize = 100_000;
+
+/// Why nothing can be added to this repo now.
+fn target_problem( repo: &Repo ) -> Option<&'static str> {
+	if !repo.is_added() {
+		return Some( "in_config" );
+	}
+	match repo.folder() {
+		None => Some( "not_connected" ),
+		Some( folder ) if folder.check_writable().is_err() => Some( "read_only" ),
+		Some( _ ) => None,
+	}
+}
+
+/// The two repos of a copy, once both are as they have to be.
+fn both( library: &Library , from: &str , into: &str ) -> Result<( Arc<Repo> , Arc<Repo> , Files )> {
+	let ( source , target ) = ( library.get( from )? , library.get( into )? );
+	// One can be here twice, as when its clone was added too.
+	let is_one = source.fingerprint().is_some() && source.fingerprint() == target.fingerprint();
+	if from == into || is_one {
+		return Err( invalid_field( "into" , "that is the same repo: pick another one to copy into" ).into() );
+	}
+	if !source.is_connected() {
+		return Err( conflict( format!( "the drive with {from} is not connected" ) ).field( "from" ).into() );
+	}
+	if let Some( problem ) = target_problem( &target ) {
+		let why = match problem {
+			"in_config" => "is listed in config.yaml, and those are only read",
+			"not_connected" => "is on a drive that is not connected",
+			_ => "cannot be written to: its drive is mounted read-only, or its remote takes nothing now",
+		};
+		return Err( conflict( format!( "{into} {why}" ) ).field( "into" ).into() );
+	}
+	let folder = target.folder().ok_or_else( || conflict( format!( "the drive with {into} is not connected" ) ) )?;
+	Ok( ( source , target , folder ) )
+}
+
+/// What of a repo is to be copied, and every snapshot it has.
+fn planned( repo: &Repo , picked: &[ String ] ) -> Result<( Part , Vec<String> )> {
+	let name = &repo.entry.name;
+	let not_read = || conflict( format!( "{name} is not read yet: refresh it on the Repos screen, then try again" ) ).field( "from" );
+	let index = repo.index.as_ref().ok_or_else( not_read )?;
+	let ( snapshots , known ) = layout::plan_copy( index , picked )?;
+	if repo.is_scanning() || repo.is_behind( known.len() ) {
+		return Err( not_read().into() );
+	}
+	if known.is_empty() {
+		return Err( conflict( format!( "{name} has no snapshots, so there is nothing to copy" ) ).field( "from" ).into() );
+	}
+	if picked.iter().any( |id| !known.contains( id ) ) {
+		return Err( invalid_field( "snapshots" , format!( "{name} no longer has one of these snapshots" ) ).into() );
+	}
+	Ok( ( Part { repo: name.clone() , volume: String::new() , snapshots } , known ) )
+}
+
+/// The most room it can take: all of the repo.
+fn needed( library: &Library , source: &Repo , snapshots: usize ) -> Result<u64> {
+	let folder = source.folder().ok_or_else( || conflict( "the drive with this repo is not connected" ) )?;
+	Ok( library.merges.size_of( &folder , snapshots )? + HEADROOM )
 }
 
 #[schema]
-pub struct AddCopyIn {
-	/// An added repo.
-	pub repo: String,
-	/// The remote to copy it to. Empty for a drive in a slot.
-	#[field( default = "" )]
-	pub remote: String,
-	/// The slot of the drive to copy it to, if not to a remote. The drive has to be mounted writable.
-	#[field( minimum = 1 , maximum = 10 , default = 1 , error = "slot must be 1 to 10" )]
-	pub slot: u32,
-	/// The whole folder on that drive or remote, such as backups/photos. It must not be there yet.
-	#[field( min_length = 1 , max_length = 500 , error = "folder must be 1 to 500 characters" )]
-	pub folder: String,
-	/// HH:MM to bring the copy up to date every day. Left out, it is copied once.
-	#[field( omit )]
-	pub at: Option<String>,
-	/// The time zone of that time, such as Europe/Berlin.
-	#[field( default = "UTC" )]
-	pub zone: String,
+pub struct PreviewCopyIn {
+	/// The repo whose snapshots are copied.
+	pub from: String,
+	/// The repo they are added to.
+	pub into: String,
 }
 
 #[schema]
-pub struct CopyStartedOut {
-	pub id: String,
+pub struct PreviewCopyOut {
+	/// How many snapshots there are to copy.
+	pub snapshots: u64,
+	/// The most room it can take, with what has to stay free on the drive.
+	pub needed_bytes: u64,
+	/// Not set when the place does not say.
+	pub free_bytes: Option<u64>,
 }
 
-/// Keep a copy of a repo on another drive or on a remote, made now and, if wanted, brought up to date
-/// every day. The first run reads every file back. Later ones send only what is new. Nothing is ever
-/// removed from the copy.
+/// Whether one repo can be copied into another, and the room it can take. Nothing is written.
 #[route(
-	"POST /api/owner/copies",
-	summary = "Copy a repo",
-	tag = "Backups",
-	access = SESSION_ONLY,
-	role = OWNER,
-	status = 202,
-	errors = [ 404 , 409 , 413 , 503 ],
-)]
-fn add_copy( c: &Ctx , input: AddCopyIn ) -> Result<CopyStartedOut> {
-	input.at.as_deref().map_or( Ok( () ) , check_time )?;
-	check_zone( &input.zone )?;
-	let one = library( c )?.add_copy( Wanted {
-		repo: &input.repo,
-		remote: &input.remote,
-		slot: input.slot,
-		folder: &input.folder,
-		at: input.at,
-		zone: &input.zone,
-	})?;
-	c.audit( Kind::Admin , "repo copy added" , json!( { "repo": one.repo , "remote": one.to.remote , "to": one.to.path , "at": one.at } ) );
-	c.app.repos_changed();
-	start( c );
-	Ok( CopyStartedOut { id: one.id } )
-}
-
-#[schema]
-pub struct CopyIdIn {
-	#[field( path )]
-	pub id: String,
-}
-
-#[schema]
-pub struct CopyChangedOut {
-	pub ok: bool,
-}
-
-#[schema]
-pub struct ChangeCopyIn {
-	#[field( path )]
-	pub id: String,
-	/// HH:MM, or empty for one that is brought up to date only when asked.
-	#[field( omit )]
-	pub at: Option<String>,
-	#[field( omit )]
-	pub zone: Option<String>,
-	#[field( omit )]
-	pub paused: Option<bool>,
-}
-
-/// Change when a copy is brought up to date. What is left out stays as it is.
-#[route(
-	"POST /api/owner/copies/{id}",
-	summary = "Change a copy",
-	tag = "Backups",
-	access = SESSION_ONLY,
-	role = OWNER,
-	errors = [ 404 ],
-)]
-fn change_copy( c: &Ctx , input: ChangeCopyIn ) -> Result<CopyChangedOut> {
-	input.at.as_deref().filter( |at| !at.is_empty() ).map_or( Ok( () ) , check_time )?;
-	input.zone.as_deref().map_or( Ok( () ) , check_zone )?;
-	let one = c.app.instances.control().store.write( |tx| copies::change( tx , &input.id , |one| {
-		if let Some( at ) = &input.at {
-			one.at = Some( at.clone() ).filter( |at| !at.is_empty() );
-		}
-		if let Some( zone ) = &input.zone {
-			one.zone.clone_from( zone );
-		}
-		if let Some( paused ) = input.paused {
-			one.paused = paused;
-		}
-		Ok( () )
-	}))?;
-	c.audit( Kind::Admin , "repo copy changed" , json!( { "repo": one.repo , "at": one.at , "paused": one.paused } ) );
-	c.app.changes.publish_everywhere( TOPIC );
-	Ok( CopyChangedOut { ok: true } )
-}
-
-/// Bring a copy up to date now. A stopped or failed one goes on from where it was.
-#[route(
-	"POST /api/owner/copies/{id}/run",
-	summary = "Bring a copy up to date",
+	"POST /api/owner/copies/preview",
+	summary = "Preview a copy of a repo into another",
 	tag = "Backups",
 	access = SESSION_ONLY,
 	role = OWNER,
 	errors = [ 404 , 409 ],
 )]
-fn run_copy( c: &Ctx , input: CopyIdIn ) -> Result<CopyChangedOut> {
-	let one = library( c )?.start_copy( &input.id )?;
-	c.audit( Kind::Admin , "repo copy started" , json!( { "repo": one.repo } ) );
-	start( c );
-	Ok( CopyChangedOut { ok: true } )
+fn preview_copy( c: &Ctx , input: PreviewCopyIn ) -> Result<PreviewCopyOut> {
+	let library = library( c )?;
+	let ( source , _ , folder ) = both( library , &input.from , &input.into )?;
+	let ( _ , known ) = planned( &source , &[] )?;
+	Ok( PreviewCopyOut {
+		snapshots: known.len() as u64,
+		needed_bytes: needed( library , &source , known.len() )?,
+		free_bytes: folder.free_bytes(),
+	})
 }
 
-/// Stop copying. What was sent stays, and it can go on from there.
+#[schema]
+pub struct CreateCopyIn {
+	/// The repo whose snapshots are copied. It is only read.
+	pub from: String,
+	/// The repo they are added to. It keeps its password and all that is in it.
+	pub into: String,
+	/// The whole IDs of the snapshots to copy. Empty for all.
+	#[field( default = [] )]
+	pub snapshots: Vec<String>,
+	/// Read every file back at the end and compare it.
+	#[field( default = true )]
+	pub check: bool,
+}
+
+#[schema]
+pub struct CreateCopyOut {
+	pub id: String,
+}
+
+/// Copy the snapshots of a repo into another repo. Files are cut again for the other repo, so what it
+/// has already is not stored twice, and a snapshot that it has is not made twice. One copy or merge runs
+/// at a time, and it goes on after a restart.
+#[route(
+	"POST /api/owner/copies",
+	summary = "Copy a repo into another",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	status = 201,
+	errors = [ 404 , 409 , 413 ],
+)]
+fn create_copy( c: &Ctx , input: CreateCopyIn ) -> Result<CreateCopyOut> {
+	let library = library( c )?;
+	let control = c.app.instances.control().store;
+	control.read( merges::check_none_active )?;
+	if input.snapshots.len() > MOST_SNAPSHOTS {
+		return Err( invalid_field( "snapshots" , format!( "at most {MOST_SNAPSHOTS} snapshots" ) ).into() );
+	}
+	let ( source , target , folder ) = both( library , &input.from , &input.into )?;
+	let ( part , known ) = planned( &source , &input.snapshots )?;
+	check_room( &folder , needed( library , &source , known.len() )? )?;
+	let count = part.snapshots.len();
+	let copy = Merge {
+		kind: What::Copy,
+		target: target.entry.name.clone(),
+		check: input.check,
+		parts: vec![ part ],
+		known,
+		..Merge::default()
+	};
+	let copy = control.write( |tx| merges::add( tx , copy ) )?;
+	let detail = json!( { "copy": copy.id , "from": input.from , "into": copy.target , "snapshots": count } );
+	c.audit( Kind::Admin , "copy started" , detail );
+	start( c );
+	Ok( CreateCopyOut { id: copy.id } )
+}
+
+/// Copy the snapshots that were made since a copy was last started. Those that were not picked then
+/// stay out.
+#[route(
+	"POST /api/owner/copies/{id}/new",
+	summary = "Copy what is new",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 , 409 , 413 ],
+)]
+fn copy_new( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
+	let library = library( c )?;
+	let control = c.app.instances.control().store;
+	let copy = control.read( |tx| merges::get_a( tx , What::Copy , &input.id ) )?;
+	control.read( merges::check_none_active )?;
+	let from = copy.parts.first().map( |part| part.repo.clone() ).unwrap_or_default();
+	let ( source , _ , folder ) = both( library , &from , &copy.target )?;
+	let ( mut part , known ) = planned( &source , &[] )?;
+	part.snapshots.retain( |one| !copy.known.contains( &one.id ) );
+	if part.snapshots.is_empty() {
+		return Err( conflict( format!( "{from} has no new snapshots" ) ).into() );
+	}
+	check_room( &folder , needed( library , &source , known.len() )? )?;
+	let count = part.snapshots.len();
+	control.write( |tx| {
+		merges::go_on( tx , &input.id , |copy| {
+			if copy.state != State::Done {
+				return Err( conflict( "finish this copy first" ).into() );
+			}
+			for own in &mut copy.parts {
+				// What is gone from the repo cannot be read again.
+				own.snapshots.retain( |one| known.contains( &one.id ) );
+				own.snapshots.append( &mut part.snapshots );
+			}
+			copy.known.clone_from( &known );
+			Ok( () )
+		})
+	})?;
+	c.audit( Kind::Admin , "copy of new snapshots started" , json!( { "copy": input.id , "snapshots": count } ) );
+	start( c );
+	Ok( MergeChangedOut { ok: true } )
+}
+
+/// Stop a copy. What it copied stays, and it can go on from there.
 #[route(
 	"POST /api/owner/copies/{id}/stop",
 	summary = "Stop a copy",
@@ -160,140 +225,89 @@ fn run_copy( c: &Ctx , input: CopyIdIn ) -> Result<CopyChangedOut> {
 	role = OWNER,
 	errors = [ 404 , 409 ],
 )]
-fn stop_copy( c: &Ctx , input: CopyIdIn ) -> Result<CopyChangedOut> {
-	library( c )?.stop_copy( &input.id )?;
-	c.audit( Kind::Admin , "repo copy stopped" , json!( { "copy": input.id } ) );
-	c.app.changes.publish_everywhere( TOPIC );
-	Ok( CopyChangedOut { ok: true } )
+fn stop_copy( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
+	stop( c , What::Copy , &input.id )
 }
 
-#[schema]
-pub struct DeleteCopyIn {
-	#[field( path )]
-	pub id: String,
-	/// Delete its files too: only restic's own, and only when the repo has every one of them. A copy
-	/// that never was whole is always deleted.
-	#[field( default = false )]
-	pub delete_files: bool,
-}
-
-/// No longer keep a copy. Its files stay as an old copy of the repo, unless they are to be deleted.
+/// Have a stopped or failed copy go on from where it was. Files that could not be read are tried again,
+/// unless they are to be left out.
 #[route(
-	"POST /api/owner/copies/{id}/delete",
-	summary = "Remove a copy",
+	"POST /api/owner/copies/{id}/continue",
+	summary = "Continue a copy",
 	tag = "Backups",
 	access = SESSION_ONLY,
 	role = OWNER,
 	errors = [ 404 , 409 ],
 )]
-fn delete_copy( c: &Ctx , input: DeleteCopyIn ) -> Result<CopyChangedOut> {
-	let deletes = library( c )?.remove_copy( &input.id , input.delete_files )?;
-	c.audit( Kind::Admin , "repo copy removed" , json!( { "copy": input.id , "deletes_files": deletes } ) );
-	c.app.changes.publish_everywhere( TOPIC );
-	if deletes {
-		super::moves::start( c );
-	}
-	Ok( CopyChangedOut { ok: true } )
+fn continue_copy( c: &Ctx , input: ContinueMergeIn ) -> Result<MergeChangedOut> {
+	go_on( c , What::Copy , &input )
+}
+
+/// Remove a copy from the list. The snapshots it made stay. One that is not done cannot go on
+/// afterwards.
+#[route(
+	"POST /api/owner/copies/{id}/delete",
+	summary = "Remove a copy from the list",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+	errors = [ 404 , 409 ],
+)]
+fn delete_copy( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
+	forget( c , What::Copy , &input.id )
 }
 
 #[schema]
 pub struct CopyRow {
-	pub id: String,
-	pub repo: String,
-	pub to: Location,
-	pub at: Option<String>,
-	pub zone: String,
-	pub paused: bool,
-	/// running, waiting, stopped, failed or done.
-	pub state: String,
-	/// What it does while it runs: copying or checking. Null while another copy goes first.
-	pub phase: Option<String>,
-	/// It was asked to stop and is about to.
-	pub stopping: bool,
-	/// Why it waits or failed.
-	pub problem: String,
-	pub retry_at: Option<Time>,
-	/// All of the repo was there once, and was read back.
-	pub whole: bool,
-	/// How large the repo was at the last look.
-	pub bytes: u64,
-	/// What this run, or the last one, sent.
-	pub sent_files: u64,
-	pub sent_bytes: u64,
-	/// Of this phase.
-	pub total_bytes: u64,
-	pub done_bytes: u64,
-	pub bytes_per_second: Option<u64>,
-	pub seconds_left: Option<u64>,
-	pub started_at: Option<Time>,
-	pub ended_at: Option<Time>,
-	/// The copy has all the repo had then.
-	pub last_success: Option<Time>,
-	pub next_at: Option<Time>,
+	/// The repo that is copied.
+	pub from: String,
+	/// How many snapshots it got since, as far as it was read.
+	pub new_snapshots: u64,
+	/// How far it is. It has one part, and no combined snapshot.
+	pub work: MergeRow,
 }
 
-/// A copy a move or a removed copy left on a remote. Those on drives are with the drives.
 #[schema]
-pub struct OldCopyRow {
+pub struct CopyTarget {
 	pub repo: String,
-	pub remote: String,
-	pub folder: String,
+	/// Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it
+	/// can.
+	pub problem: Option<String>,
 }
 
 #[schema]
 pub struct ListCopiesOut {
 	pub copies: Vec<CopyRow>,
-	pub old_on_remotes: Vec<OldCopyRow>,
+	/// Every repo, and whether it can be copied into.
+	pub targets: Vec<CopyTarget>,
+	/// A merge runs or waits, so no copy can start.
+	pub other_runs: bool,
 }
 
-fn copy_row( library: &Library , one: Copy ) -> CopyRow {
-	let live = library.copies.live( &one.id );
-	let live = live.as_deref();
-	let ( done , total ) = live.map_or( ( 0 , 0 ) , |live| ( live.done.load( Ordering::Relaxed ) , live.total.load( Ordering::Relaxed ) ) );
-	let speed = live.and_then( |live| live.speed() ).filter( |speed| *speed > 0 && total > 0 );
-	CopyRow {
-		next_at: if one.state == State::Running { None } else { one.next() },
-		to: Location::at( library , &one.to ),
-		state: one.state.name().into(),
-		phase: live.map( |live| live.phase().name().into() ),
-		stopping: live.is_some_and( |live| live.is_stopping() ),
-		total_bytes: total,
-		done_bytes: done.min( total ),
-		bytes_per_second: speed,
-		seconds_left: speed.map( |speed| total.saturating_sub( done ) / speed ),
-		id: one.id,
-		repo: one.repo,
-		at: one.at,
-		zone: one.zone,
-		paused: one.paused,
-		problem: one.problem,
-		retry_at: one.retry_at,
-		whole: one.is_whole,
-		bytes: one.bytes,
-		sent_files: one.sent_files,
-		sent_bytes: one.sent_bytes,
-		started_at: one.started_at,
-		ended_at: one.ended_at,
-		last_success: one.last_success,
-	}
-}
-
-/// The copies of repos, and how far each is.
+/// The copies of repos into others, newest first, and how far each is.
 #[route(
 	"GET /api/owner/copies",
-	summary = "The copies of repos",
+	summary = "The copies of repos into others",
 	tag = "Backups",
 	access = SESSION_ONLY,
 	role = OWNER,
 )]
 fn list_copies( c: &Ctx ) -> Result<ListCopiesOut> {
 	let library = library( c )?;
-	let all = c.app.instances.control().store.read( copies::list )?;
-	let mut old_on_remotes = Vec::new();
-	for repo in library.repos().iter() {
-		for place in repo.kept().into_iter().filter( |place| !place.remote.is_empty() && !all.iter().any( |one| one.to.is( place ) ) ) {
-			old_on_remotes.push( OldCopyRow { repo: repo.entry.name.clone() , remote: place.remote , folder: place.path } );
-		}
+	let ( all , other_runs ) = c.app.instances.control().store.read( |tx| of_kind( tx , What::Copy ) )?;
+	let mut copies = Vec::new();
+	for copy in all {
+		let from = copy.parts.first().map( |part| part.repo.clone() ).unwrap_or_default();
+		let index = library.get( &from ).ok().and_then( |repo| repo.index.clone() );
+		let there = index.map( |index| index.store.read( |tx| index.snapshots( tx ) ) ).transpose()?.unwrap_or_default();
+		let new = there.iter().filter( |one| one.ready && !copy.known.contains( &one.id ) ).count();
+		let live = library.merges.live( &copy.id );
+		copies.push( CopyRow { from , new_snapshots: new as u64 , work: merge_row( copy , live.as_deref() ) } );
 	}
-	Ok( ListCopiesOut { copies: all.into_iter().map( |one| copy_row( library , one ) ).collect() , old_on_remotes } )
+	let targets = library
+		.repos()
+		.iter()
+		.map( |repo| CopyTarget { repo: repo.entry.name.clone() , problem: target_problem( repo ).map( Into::into ) } )
+		.collect();
+	Ok( ListCopiesOut { copies , targets , other_runs } )
 }

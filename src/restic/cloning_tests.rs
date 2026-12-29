@@ -1,4 +1,4 @@
-//! Repos and copies on a WebDAV server that rclone itself plays, which can go
+//! Repos and clones on a WebDAV server that rclone itself plays, which can go
 //! away: `cargo test restic:: -- --ignored`.
 
 use std::fs;
@@ -88,15 +88,15 @@ impl Setup {
 
 	fn add( &self , remote: &str , slot: u32 , folder: &str ) -> Result<String> {
 		let wanted = Wanted { repo: "Alpha" , remote , slot , folder , at: Some( "03:00".into() ) , zone: "UTC" };
-		self.library.add_copy( wanted ).map( |one| one.id )
+		self.library.add_clone( wanted ).map( |one| one.id )
 	}
 
 	fn go( &self ) -> Result<String> {
-		self.library.run_copies( Arc::new( || {} ) )
+		self.library.run_clones( Arc::new( || {} ) )
 	}
 
-	fn one( &self , id: &str ) -> Copy {
-		self.library.store.read( |tx| copies::get( tx , id ) ).unwrap()
+	fn one( &self , id: &str ) -> RepoClone {
+		self.library.store.read( |tx| clones::get( tx , id ) ).unwrap()
 	}
 
 	fn moves( &self ) -> String {
@@ -123,10 +123,10 @@ fn names( repo: &Path ) -> Vec<String> {
 
 #[test]
 #[ignore = "needs restic, rclone and scripts/make_test_repos.sh"]
-fn a_copy_on_a_remote_is_made_once_and_then_gets_what_is_new() {
+fn a_clone_on_a_remote_is_made_once_and_then_gets_what_is_new() {
 	let mut setup = Setup::new();
 	let source = setup.slot( "1/RESTIC/Alpha" );
-	let copy = setup.remote( "off site/Alpha" );
+	let clone = setup.remote( "off site/Alpha" );
 	for ( remote , slot , folder , code ) in [ ( "none" , 1 , "x" , 404 ) , ( "" , 2 , "other" , 409 ) , ( "" , 1 , "RESTIC/Alpha/x" , 400 ) , ( "nas" , 1 , "../x" , 400 ) , ( "nas" , 1 , "" , 400 ) ] {
 		assert_eq!( status( setup.add( remote , slot , folder ) ) , code , "{remote} {folder}" );
 	}
@@ -136,50 +136,50 @@ fn a_copy_on_a_remote_is_made_once_and_then_gets_what_is_new() {
 	let one = setup.one( &id );
 	assert_eq!( ( one.state , one.is_whole , one.problem.as_str() ) , ( State::Done , true , "" ) );
 	assert!( one.last_success.is_some() && one.next().is_some() );
-	assert_eq!( names( &source ) , names( &copy ) );
-	restic( &copy , &[ "check" , "--read-data" ] );
+	assert_eq!( names( &source ) , names( &clone ) );
+	restic( &clone , &[ "check" , "--read-data" ] );
 	// It is up to date, so there is nothing to do until tomorrow.
-	assert_eq!( setup.go().unwrap() , "nothing to copy" );
+	assert_eq!( setup.go().unwrap() , "nothing to clone" );
 
 	// Only what is new is sent.
 	fs::write( setup.slot( "2/new.txt" ) , "new" ).unwrap();
 	restic( &source , &[ "backup" , setup.slot( "2/new.txt" ).to_str().unwrap() ] );
-	setup.library.start_copy( &id ).unwrap();
+	setup.library.start_clone( &id ).unwrap();
 	setup.go().unwrap();
 	let one = setup.one( &id );
 	assert_eq!( one.state , State::Done , "{}" , one.problem );
 	assert!( ( 3..=4 ).contains( &one.sent_files ) , "{}" , one.sent_files );
-	assert_eq!( names( &source ) , names( &copy ) );
-	restic( &copy , &[ "check" , "--read-data" ] );
+	assert_eq!( names( &source ) , names( &clone ) );
+	restic( &clone , &[ "check" , "--read-data" ] );
 
 	// Without the remote it waits, and is not tried again at once.
 	setup.unplug();
-	setup.library.start_copy( &id ).unwrap();
+	setup.library.start_clone( &id ).unwrap();
 	setup.go().unwrap();
 	let one = setup.one( &id );
 	assert_eq!( one.state , State::Waiting , "{}" , one.problem );
 	assert!( one.retry_at.is_some() && !one.is_due() );
 	setup.plug();
-	setup.library.start_copy( &id ).unwrap();
+	setup.library.start_clone( &id ).unwrap();
 	setup.go().unwrap();
 	assert_eq!( setup.one( &id ).state , State::Done );
 
 	// A remote in use stays, and so does what is not restic's.
-	let check = |setup: &Setup| setup.library.store.read( |tx| copies::check_remote_free( tx , "nas" ) );
+	let check = |setup: &Setup| setup.library.store.read( |tx| clones::check_remote_free( tx , "nas" ) );
 	assert_eq!( status( check( &setup ) ) , 409 );
-	fs::write( copy.join( "mine.txt" ) , "mine" ).unwrap();
-	assert!( setup.library.remove_copy( &id , true ).unwrap() );
+	fs::write( clone.join( "mine.txt" ) , "mine" ).unwrap();
+	assert!( setup.library.remove_clone( &id , true ).unwrap() );
 	setup.moves();
 	assert!( check( &setup ).is_ok() && setup.library.get( "Alpha" ).unwrap().kept().is_empty() );
-	assert!( names( &copy ).is_empty() && copy.join( "mine.txt" ).exists() && !copy.join( "config" ).exists() );
+	assert!( names( &clone ).is_empty() && clone.join( "mine.txt" ).exists() && !clone.join( "config" ).exists() );
 	assert!( source.join( "config" ).exists() );
 }
 
 #[test]
 #[ignore = "needs restic, rclone and scripts/make_test_repos.sh"]
-fn a_copy_is_never_taken_for_the_repo_and_can_stay() {
+fn a_clone_is_never_taken_for_the_repo_and_can_stay() {
 	let setup = Setup::new();
-	let id = setup.add( "" , 2 , "copies/Alpha" ).unwrap();
+	let id = setup.add( "" , 2 , "clones/Alpha" ).unwrap();
 	setup.go().unwrap();
 	assert_eq!( setup.one( &id ).state , State::Done );
 	fs::rename( setup.slot( "1" ) , setup.folder.path().join( "away" ) ).unwrap();
@@ -188,27 +188,27 @@ fn a_copy_is_never_taken_for_the_repo_and_can_stay() {
 	fs::rename( setup.folder.path().join( "away" ) , setup.slot( "1" ) ).unwrap();
 	setup.library.drives();
 	assert!( setup.library.get( "Alpha" ).unwrap().is_connected() );
-	// A damaged file of the repo is said, and never copied.
+	// A damaged file of the repo is said, and never cloned.
 	let pack = Files::from( setup.slot( "1/RESTIC/Alpha" ) ).all().unwrap().into_iter().find( |( name , _ )| name.kind == super::super::store::Kind::Data ).unwrap().0;
 	let below = pack.below();
-	let ( here , there ) = ( setup.slot( "1/RESTIC/Alpha" ).join( &below ) , setup.slot( "2/copies/Alpha" ).join( &below ) );
+	let ( here , there ) = ( setup.slot( "1/RESTIC/Alpha" ).join( &below ) , setup.slot( "2/clones/Alpha" ).join( &below ) );
 	let good = fs::read( &here ).unwrap();
 	fs::remove_file( &there ).unwrap();
 	fs::remove_file( &here ).unwrap();
 	fs::write( &here , vec![ 0; good.len() ] ).unwrap();
-	setup.library.start_copy( &id ).unwrap();
+	setup.library.start_clone( &id ).unwrap();
 	assert!( setup.go().unwrap_err().to_string().contains( "damaged" ) );
 	assert!( !there.exists() );
 	fs::write( &here , &good ).unwrap();
-	setup.library.start_copy( &id ).unwrap();
+	setup.library.start_clone( &id ).unwrap();
 	setup.go().unwrap();
 	assert_eq!( fs::read( &there ).unwrap() , good );
 	// Without its files being deleted, it is an old copy of the repo.
-	assert!( !setup.library.remove_copy( &id , false ).unwrap() );
+	assert!( !setup.library.remove_clone( &id , false ).unwrap() );
 	assert_eq!( setup.library.get( "Alpha" ).unwrap().kept().len() , 1 );
-	setup.library.delete_kept( "Alpha" , "" , "2/copies/Alpha" ).unwrap();
+	setup.library.delete_kept( "Alpha" , "" , "2/clones/Alpha" ).unwrap();
 	setup.moves();
-	assert!( !setup.slot( "2/copies/Alpha" ).exists() && setup.slot( "1/RESTIC/Alpha/config" ).exists() );
+	assert!( !setup.slot( "2/clones/Alpha" ).exists() && setup.slot( "1/RESTIC/Alpha/config" ).exists() );
 }
 
 #[test]
@@ -275,4 +275,29 @@ fn a_repo_lives_on_a_remote() {
 	let out = tempfile::tempdir().unwrap();
 	restic( &setup.remote( "new/Again" ) , &[ "restore" , "latest" , "--target" , out.path().to_str().unwrap() ] );
 	assert_eq!( fs::read( out.path().join( "p/in/there/a.bin" ) ).unwrap() , vec![ 7; 3_000_000 ] );
+}
+
+#[test]
+#[ignore = "needs restic, rclone and scripts/make_test_repos.sh"]
+fn snapshots_are_copied_into_a_repo_on_a_remote() {
+	use crate::models::merges::{ self , Kind , Merge , Part };
+	use crate::restic::merge::layout;
+
+	let setup = Setup::new();
+	let library = setup.library.clone();
+	let fresh = FreshRepo { name: "Far" , remote: "nas" , slot: 1 , folder: "backups" , password: "test-only" , accepts_backups: false };
+	library.create( &fresh ).unwrap();
+	let alpha = library.get( "Alpha" ).unwrap();
+	let ( snapshots , known ) = layout::plan_copy( alpha.index.as_ref().unwrap() , &[] ).unwrap();
+	let count = snapshots.len();
+	let part = Part { repo: "Alpha".into() , volume: String::new() , snapshots };
+	let copy = Merge { kind: Kind::Copy , target: "Far".into() , check: true , parts: vec![ part ] , known , ..Merge::default() };
+	let id = library.store.write( |tx| merges::add( tx , copy ) ).unwrap().id;
+	library.run_merge( Box::new( || {} ) ).unwrap();
+	let copy = library.store.read( |tx| merges::get( tx , &id ) ).unwrap();
+	assert_eq!( ( copy.state , copy.problem.as_str() ) , ( merges::State::Done , "" ) );
+	assert!( copy.parts[ 0 ].snapshots.iter().all( |one| one.checked && !one.made.is_empty() ) );
+	let there = setup.remote( "backups/Far" );
+	assert_eq!( fs::read_dir( there.join( "snapshots" ) ).unwrap().count() , count );
+	restic( &there , &[ "check" , "--read-data" ] );
 }

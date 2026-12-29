@@ -22,7 +22,7 @@ use super::store::{ HEADROOM , Kind , Name };
 use crate::errors::{ Result , conflict , invalid_field , not_found , refuse , unavailable };
 use crate::models::merges::{ self , State };
 use crate::models::moves::{ self , Move , Step };
-use crate::models::{ clients , copies , restic_repos };
+use crate::models::{ clients , clones , restic_repos };
 use crate::time::Time;
 
 /// Told to pages when a move changed or went on.
@@ -232,8 +232,8 @@ impl Library {
 		let wanted = if remote.is_empty() { Place::at( root , path ) } else { Place::far( remote , path ) };
 		let from = repo.kept().into_iter().find( |copy| copy.is( &wanted ) );
 		let from = from.ok_or_else( || not_found( "there is no old copy there" ) )?;
-		if self.store.read( copies::list )?.iter().any( |one| one.to.is( &from ) ) {
-			return Err( conflict( "that copy is kept up to date: remove it from the copies" ).into() );
+		if self.store.read( clones::list )?.iter().any( |one| one.to.is( &from ) ) {
+			return Err( conflict( "that clone is kept up to date: remove it from the clones" ).into() );
 		}
 		if remote.is_empty() {
 			library::writable( &root.join( path ) )?;
@@ -653,7 +653,7 @@ impl Work<'_> {
 		// In a turn with those that start one, so none slips through.
 		let is_busy = || -> Result<bool> {
 			let runs = self.library.store.write( |tx| clients::open_runs( tx ) )?;
-			Ok( repo.importing.load( Ordering::SeqCst ) || repo.copying.load( Ordering::SeqCst ) || runs.iter().any( |run| run.repo == self.one.repo ) )
+			Ok( repo.importing.load( Ordering::SeqCst ) || repo.cloning.load( Ordering::SeqCst ) || runs.iter().any( |run| run.repo == self.one.repo ) )
 		};
 		if is_busy()? {
 			self.live.enter( Phase::Waiting , 0 , 0 );

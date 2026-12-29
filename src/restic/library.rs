@@ -7,7 +7,7 @@ use std::sync::{ Arc , Mutex , MutexGuard };
 
 use arc_swap::ArcSwap;
 
-use super::copying::Copier;
+use super::cloning::Cloner;
 use super::far::Far;
 use super::files::Files;
 use super::map::{ Kept , Maps };
@@ -26,7 +26,7 @@ use crate::encryption::Key;
 use crate::errors::{ Result , conflict , invalid_field , not_found , unavailable };
 use crate::index::Index;
 use crate::index::scan::{ self , Outcome , Watch };
-use crate::models::{ copies , imports , merges , moves };
+use crate::models::{ clones , imports , merges , moves };
 use crate::remotes::Remotes;
 use crate::models::restic_repos::{ self , SavedRepo };
 use crate::time::Time;
@@ -62,8 +62,8 @@ pub struct Repo {
 	pub(super) closing: AtomicBool,
 	/// An import adds to it now.
 	pub(super) importing: AtomicBool,
-	/// A copy is made of it now.
-	pub(super) copying: AtomicBool,
+	/// A clone is made of it now.
+	pub(super) cloning: AtomicBool,
 	/// It changes places now: nothing may be added.
 	pub(super) moving: AtomicBool,
 	problem: Mutex<Option<String>>,
@@ -286,7 +286,7 @@ pub struct Library {
 	pub merges: Merger,
 	pub moves: Mover,
 	pub imports: Importer,
-	pub copies: Copier,
+	pub clones: Cloner,
 	pub remotes: Arc<Remotes>,
 	pub(super) stop: AtomicBool,
 }
@@ -331,7 +331,7 @@ impl Library {
 			merges: Merger::default(),
 			moves: Mover::default(),
 			imports: Importer::default(),
-			copies: Copier::default(),
+			clones: Cloner::default(),
 			remotes: Arc::new( Remotes::new( config , store.clone() ) ),
 			stop: AtomicBool::new( false ),
 			folder,
@@ -379,7 +379,7 @@ impl Library {
 			accepts_backups: AtomicBool::new( false ),
 			closing: AtomicBool::new( false ),
 			importing: AtomicBool::new( false ),
-			copying: AtomicBool::new( false ),
+			cloning: AtomicBool::new( false ),
 			moving: AtomicBool::new( false ),
 			problem: Mutex::new( problem ),
 			map_problem: Mutex::default(),
@@ -469,7 +469,7 @@ impl Library {
 		self.merges.stop();
 		self.moves.stop();
 		self.imports.stop();
-		self.copies.stop();
+		self.clones.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );
 	}
 
@@ -713,7 +713,7 @@ impl Library {
 			merges::check_free( tx , name )?;
 			moves::check_free( tx , name )?;
 			imports::check_free( tx , name )?;
-			copies::forget_repo( tx , name )?;
+			clones::forget_repo( tx , name )?;
 			restic_repos::remove( tx , name )
 		})?;
 		let rest = self.repos().iter().filter( |own| !Arc::ptr_eq( own , &repo ) ).cloned().collect();

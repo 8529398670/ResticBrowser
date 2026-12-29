@@ -68,20 +68,34 @@
 			</div>
 			<div class="offcanvas-body">
 				<nav id="sidebar-nav" class="nav nav-pills flex-column w-100 gap-1" data-i18n-attr="aria-label:nav.sidebar_label">
-					<a class="nav-link" href="/browse" data-nav="browse"><i class="bi bi-folder2-open" aria-hidden="true"></i><span data-i18n="nav.browse"></span></a>
-					<a class="nav-link" href="/compare" data-nav="compare"><i class="bi bi-file-diff" aria-hidden="true"></i><span data-i18n="nav.compare"></span></a>
-					<a class="nav-link" href="/duplicates" data-nav="duplicates"><i class="bi bi-files" aria-hidden="true"></i><span data-i18n="nav.duplicates"></span></a>
-					<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
-					<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
-					<a class="nav-link" href="/merge" data-nav="merge"><i class="bi bi-union" aria-hidden="true"></i><span data-i18n="nav.merge"></span></a>
-					<a class="nav-link" href="/remotes" data-nav="remotes"><i class="bi bi-cloud" aria-hidden="true"></i><span data-i18n="nav.remotes"></span></a>
-					<!-- Account, first: its second line names who is signed in (App.labelAccount). -->
-					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
-					<a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
-					<a class="nav-link" href="/shortcuts" data-nav="shortcuts" data-write><i class="bi bi-keyboard" aria-hidden="true"></i><span data-i18n="nav.shortcuts"></span></a>
-					<a class="nav-link" href="/files" data-nav="files"><i class="bi bi-folder" aria-hidden="true"></i><span data-i18n="nav.files"></span></a>
-					<a class="nav-link" href="/about" data-nav="about"><i class="bi bi-info-circle" aria-hidden="true"></i><span data-i18n="nav.about"></span></a>
-
+					<div class="sidebar-group" hidden>
+						<h3 class="sidebar-heading" data-i18n="nav.browse_heading"></h3>
+						<a class="nav-link" href="/browse" data-nav="browse"><i class="bi bi-folder2-open" aria-hidden="true"></i><span data-i18n="nav.browse"></span></a>
+						<a class="nav-link" href="/snapshots" data-nav="snapshots"><i class="bi bi-camera" aria-hidden="true"></i><span data-i18n="nav.snapshots"></span></a>
+						<a class="nav-link" href="/compare" data-nav="compare"><i class="bi bi-file-diff" aria-hidden="true"></i><span data-i18n="nav.compare"></span></a>
+						<a class="nav-link" href="/duplicates" data-nav="duplicates"><i class="bi bi-files" aria-hidden="true"></i><span data-i18n="nav.duplicates"></span></a>
+					</div>
+					<div class="sidebar-group" hidden>
+						<h3 class="sidebar-heading" data-i18n="nav.storage_heading"></h3>
+						<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
+						<a class="nav-link" href="/drives" data-nav="drives"><i class="bi bi-device-hdd" aria-hidden="true"></i><span data-i18n="nav.drives"></span></a>
+						<a class="nav-link" href="/remotes" data-nav="remotes"><i class="bi bi-cloud" aria-hidden="true"></i><span data-i18n="nav.remotes"></span></a>
+					</div>
+					<div class="sidebar-group" hidden>
+						<h3 class="sidebar-heading" data-i18n="nav.transfer_heading"></h3>
+						<a class="nav-link" href="/clients" data-nav="clients"><i class="bi bi-pc-display" aria-hidden="true"></i><span data-i18n="nav.clients"></span></a>
+						<a class="nav-link" href="/copy" data-nav="copy"><i class="bi bi-copy" aria-hidden="true"></i><span data-i18n="nav.copy"></span></a>
+						<a class="nav-link" href="/merge" data-nav="merge"><i class="bi bi-union" aria-hidden="true"></i><span data-i18n="nav.merge"></span></a>
+					</div>
+					<div class="sidebar-group" hidden>
+						<h3 class="sidebar-heading" data-i18n="nav.you_heading"></h3>
+						<!-- Its second line names who is signed in (App.labelAccount). -->
+						<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
+						<a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
+						<a class="nav-link" href="/shortcuts" data-nav="shortcuts" data-write><i class="bi bi-keyboard" aria-hidden="true"></i><span data-i18n="nav.shortcuts"></span></a>
+						<a class="nav-link" href="/files" data-nav="files"><i class="bi bi-folder" aria-hidden="true"></i><span data-i18n="nav.files"></span></a>
+						<a class="nav-link" href="/about" data-nav="about"><i class="bi bi-info-circle" aria-hidden="true"></i><span data-i18n="nav.about"></span></a>
+					</div>
 					<div id="sidebar-admin" class="sidebar-group" hidden>
 						<h3 class="sidebar-heading" data-i18n="nav.admin_heading"></h3>
 						<a class="nav-link" href="/admin/users" data-nav="users"><i class="bi bi-people" aria-hidden="true"></i><span data-i18n="nav.users"></span></a>
@@ -831,7 +845,7 @@
 					</section>
 				</section>
 
-				<!-- Repos: their state, and every snapshot (restic_repos.js). -->
+				<!-- Repos: the state of each, and moves (restic_repos.js). -->
 				<section class="view view-wide" data-view="repos" data-path="/repos" id="repos-panel" hidden>
 					<section class="card">
 						<div class="card-body">
@@ -870,16 +884,11 @@
 							<div id="moves-list" class="merge-stack"></div>
 						</div>
 					</section>
-					<!-- Copies of repos kept elsewhere, for the owner (restic_copies.js). -->
-					<section id="copies-card" class="card" hidden>
-						<div class="card-body">
-							<h3 class="card-title" data-i18n="copies.heading"></h3>
-							<p class="text-body-secondary" data-i18n="copies.help"></p>
-							<div id="copies-list" class="merge-stack"></div>
-							<div id="copies-old"></div>
-						</div>
-					</section>
-					<!-- What is in each slot, for the owner. -->
+				</section>
+
+				<!-- Drives: what is in each slot, for the owner (restic_drives.js). -->
+				<section class="view view-wide" data-view="drives" data-path="/drives" id="drives-panel" hidden>
+					<p id="drives-off" data-i18n="backups.slots_off" hidden></p>
 					<section id="drives-card" class="card" hidden>
 						<div class="card-body">
 							<h3 class="card-title" data-i18n="backups.drives_heading"></h3>
@@ -900,6 +909,10 @@
 							</div>
 						</div>
 					</section>
+				</section>
+
+				<!-- Snapshots: every one of them (restic_snapshots.js). -->
+				<section class="view view-wide" data-view="snapshots" data-path="/snapshots" id="snapshots-panel" hidden>
 					<section class="card">
 						<div class="card-body">
 							<h3 class="card-title" data-i18n="backups.snapshots_heading"></h3>
@@ -918,6 +931,86 @@
 									<tbody></tbody>
 								</table>
 							</div>
+						</div>
+					</section>
+				</section>
+
+				<!-- Copy: a repo into another (restic_copy.js), and clones of repos
+				     (restic_clones.js). -->
+				<section class="view view-wide" data-view="copy" data-path="/copy" id="copy-panel" hidden>
+					<p class="view-description" data-i18n="copy.description"></p>
+
+					<!-- A card for each copy that is not finished. -->
+					<div id="copy-running" class="merge-stack" hidden></div>
+
+					<section class="card" aria-labelledby="copy-new-heading" data-write>
+						<div class="card-body">
+							<h3 id="copy-new-heading" class="card-title" data-i18n="copy.new_heading"></h3>
+							<p class="text-body-secondary" data-i18n="copy.new_help"></p>
+							<p id="copy-one-at-a-time" class="mb-0" data-i18n="copy.one_at_a_time" hidden></p>
+							<form id="copy-form">
+								<div class="row g-3 mb-3">
+									<div class="col-md-6 col-xl-4">
+										<label for="copy-from" class="form-label" data-i18n="copy.from"></label>
+										<select id="copy-from" class="form-select"></select>
+									</div>
+									<div class="col-md-6 col-xl-4">
+										<label for="copy-into" class="form-label" data-i18n="copy.into"></label>
+										<select id="copy-into" class="form-select" aria-describedby="copy-into-help"></select>
+										<div id="copy-into-help" class="form-text" data-i18n="copy.into_help"></div>
+									</div>
+								</div>
+								<p id="copy-no-target" class="text-danger" hidden><span data-i18n="copy.no_target"></span> <a href="/repos" data-i18n="copy.no_target_link"></a></p>
+
+								<fieldset class="mb-3">
+									<legend class="fs-6 fw-semibold" data-i18n="copy.which_legend"></legend>
+									<div class="form-check">
+										<input id="copy-which-all" class="form-check-input" type="radio" name="copy-which" value="all" checked />
+										<label class="form-check-label" for="copy-which-all" data-i18n="copy.which_all"></label>
+									</div>
+									<div class="form-check">
+										<input id="copy-which-some" class="form-check-input" type="radio" name="copy-which" value="some" />
+										<label class="form-check-label" for="copy-which-some" data-i18n="copy.which_some"></label>
+									</div>
+									<div id="copy-pick" class="mt-2" hidden>
+										<div class="d-flex flex-wrap gap-2 mb-2">
+											<button id="copy-tick-all" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="copy.tick_all"></button>
+											<button id="copy-tick-none" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="copy.tick_none"></button>
+										</div>
+										<ul id="copy-snapshots" class="list-unstyled copy-snapshots mb-0"></ul>
+									</div>
+								</fieldset>
+
+								<div class="form-check mb-3">
+									<input id="copy-check" class="form-check-input" type="checkbox" checked aria-describedby="copy-check-help" />
+									<label class="form-check-label" for="copy-check" data-i18n="merge.target_check"></label>
+									<div id="copy-check-help" class="form-text mt-0" data-i18n="merge.target_check_help"></div>
+								</div>
+								<p id="copy-room" class="mb-3" aria-live="polite" hidden></p>
+								<button id="copy-start" type="submit" class="btn btn-primary" data-i18n="copy.start" disabled></button>
+							</form>
+						</div>
+					</section>
+
+					<section class="card" aria-labelledby="copy-done-heading">
+						<div class="card-body">
+							<h3 id="copy-done-heading" class="card-title" data-i18n="copy.done_heading"></h3>
+							<p id="copy-done-empty" class="mb-0" data-i18n="copy.done_none"></p>
+							<div id="copy-done-list" class="merge-stack" hidden></div>
+						</div>
+					</section>
+
+					<!-- Clones of repos kept elsewhere, for the owner (restic_clones.js). -->
+					<section id="clones-card" class="card">
+						<div class="card-body">
+							<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+								<h3 class="card-title mb-0" data-i18n="clones.heading"></h3>
+								<button id="clones-add" type="button" class="btn btn-sm btn-primary" data-write><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="clones.new"></span></button>
+							</div>
+							<p class="text-body-secondary" data-i18n="clones.help"></p>
+							<p id="clones-none" class="mb-0" data-i18n="clones.none" hidden></p>
+							<div id="clones-list" class="merge-stack"></div>
+							<div id="clones-old"></div>
 						</div>
 					</section>
 				</section>
@@ -2006,10 +2099,13 @@
 	<script src="/js/restic_compare.js"></script>
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
+	<script src="/js/restic_drives.js"></script>
+	<script src="/js/restic_snapshots.js"></script>
 	<script src="/js/restic_moves.js"></script>
-	<script src="/js/restic_copies.js"></script>
+	<script src="/js/restic_clones.js"></script>
 	<script src="/js/restic_remotes.js"></script>
 	<script src="/js/restic_merge.js"></script>
+	<script src="/js/restic_copy.js"></script>
 	<script src="/js/clients.js"></script>
 	<script src="/js/app.js"></script>
 </body>

@@ -6,6 +6,9 @@
 //! repo, only kept beside it, and is where the next step goes on from: a file
 //! it has is not read again. So a merge that was cut off loses one step at
 //! most. The real snapshot is made when all of its files are in.
+//!
+//! A copy of one repo's snapshots into another repo is the same work: the paths
+//! stay, the target has snapshots of its own, and nothing is combined.
 
 mod check;
 pub mod hashes;
@@ -19,7 +22,7 @@ use std::sync::atomic::{ AtomicBool , AtomicU64 , Ordering };
 use std::sync::{ Arc , Mutex , MutexGuard };
 
 use anyhow::{ Context , bail };
-use rustic_core::repofile::{ Node , SnapshotFile };
+use rustic_core::repofile::{ Node , SnapshotFile , SnapshotId };
 use rustic_core::{ BackupOptions , IndexedFullStatus , Repository , TreeId , last_modified_node };
 
 use self::hashes::Hashes;
@@ -32,7 +35,7 @@ use super::pace::Pace;
 use super::reader;
 use crate::db::Store;
 use crate::errors::{ Result , conflict };
-use crate::models::merges::{ self , Copied , Merge , State };
+use crate::models::merges::{ self , Copied , Kind , Merge , State };
 use crate::time::Time;
 
 /// Told to pages when a merge changed or went on.
@@ -238,7 +241,7 @@ impl Library {
 		self.store.write( |tx| {
 			let mut merge = merges::get( tx , id )?;
 			if !merge.state.is_active() {
-				return Err( conflict( "the merge is not running" ).into() );
+				return Err( conflict( format!( "the {} is not running" , merge.kind.name() ) ).into() );
 			}
 			merge.state = State::Stopped;
 			merge.problem.clear();
@@ -304,7 +307,7 @@ impl Library {
 		*lock( &self.merges.running ) = None;
 		( live.changed )();
 		saved?;
-		if merge.state == State::Failed { bail!( "merging into {}: {}" , merge.target , merge.problem ) }
+		if merge.state == State::Failed { bail!( "{} into {}: {}" , merge.kind.name() , merge.target , merge.problem ) }
 		Ok( merge.state )
 	}
 
@@ -385,7 +388,10 @@ impl Work<'_> {
 			let old = self.open_old( &self.merge.parts[ part ].repo )?;
 			for at in 0..self.merge.parts[ part ].snapshots.len() {
 				if self.merge.parts[ part ].snapshots[ at ].made.is_empty() {
-					self.copy( &old , &hashes , part , at )?;
+					let was_there = self.copy( &old , &hashes , part , at )?;
+					if was_there && self.merge.kind == Kind::Copy {
+						self.look_again( &old , &hashes , part , at )?;
+					}
 				}
 			}
 			for at in 0..self.merge.parts[ part ].snapshots.len() {
@@ -394,7 +400,7 @@ impl Work<'_> {
 				}
 			}
 		}
-		if self.merge.combined.is_empty() {
+		if self.merge.kind == Kind::Merge && self.merge.combined.is_empty() {
 			self.combine()?;
 		}
 		self.go_on()?;
@@ -439,13 +445,16 @@ impl Work<'_> {
 	// -----------------------------------------------------------------------
 	// Copying
 
-	fn copy( &mut self , old: &Old , hashes: &Arc<Hashes> , part: usize , at: usize ) -> Result<()> {
+	/// Answers whether it was there already.
+	fn copy( &mut self , old: &Old , hashes: &Arc<Hashes> , part: usize , at: usize ) -> Result<bool> {
 		let one = &self.merge.parts[ part ].snapshots[ at ];
 		let from = found( old , one )?.clone();
 		let ( tree , node ) = top_of( old , one )?;
-		if let Some( made ) = self.made_before( one )? {
-			self.merge.parts[ part ].snapshots[ at ].made = made;
-			return self.save();
+		if let Some( made ) = self.made_before( one , &from )? {
+			let one = &mut self.merge.parts[ part ].snapshots[ at ];
+			one.made = made;
+			self.save()?;
+			return Ok( true );
 		}
 		// A new try, now that files are left out or the drive was looked at.
 		self.merge.parts[ part ].snapshots[ at ].damaged.clear();
@@ -476,7 +485,10 @@ impl Work<'_> {
 				[ Some( one.held.clone() ) , before.clone() ].into_iter().flatten().filter( |id| !id.is_empty() ).collect();
 			options.parent_opts.force = options.parent_opts.parents.is_empty();
 			let paths: Vec<PathBuf> = one.paths.iter().map( |path| names::to_os( path ).into() ).collect();
-			let new = fresh( &from , &self.merge.parts[ part ].repo );
+			let new = match self.merge.kind {
+				Kind::Merge => fresh( &from , &self.merge.parts[ part ].repo ),
+				Kind::Copy => same( &from ),
+			};
 
 			let ( target , repo ) = self.target()?;
 			let opened = reader::unlock( target.clone() , &repo.password() , Some( &self.cache() ) )?;
@@ -511,6 +523,9 @@ impl Work<'_> {
 				made.parent = before.as_deref().and_then( |id| id.parse().ok() );
 				made.parents = made.parent.into_iter().collect();
 				made.id = Default::default();
+				if self.merge.kind == Kind::Copy {
+					made.paths = from.paths.clone();
+				}
 				target.make_final();
 				reader::unlock( target.clone() , &repo.password() , Some( &self.cache() ) )?.save_snapshots( vec![ made ] )?;
 				let one = &mut self.merge.parts[ part ].snapshots[ at ];
@@ -530,20 +545,30 @@ impl Work<'_> {
 					let files = if count == 1 { "1 file".to_string() } else { format!( "{count} files" ) };
 					bail!( "{files} of {} could not be read" , self.merge.parts[ part ].repo );
 				}
-				return Ok( () );
+				return Ok( false );
 			}
 		}
 	}
 
 	/// The new snapshot of an old one, if it was made and this program ended
-	/// before it could note so.
-	fn made_before( &self , one: &Copied ) -> Result<Option<String>> {
+	/// before it could note so. For a copy it is also one that was there already.
+	fn made_before( &self , one: &Copied , from: &SnapshotFile ) -> Result<Option<String>> {
+		if one.anew {
+			return Ok( None );
+		}
+		let is_it = |new: &SnapshotFile| match self.merge.kind {
+			Kind::Merge => new.original.is_some_and( |from| from.to_hex().as_str() == one.id ),
+			// A merge puts the files in other folders, and names those.
+			Kind::Copy => {
+				first( new ) == first( from ) && new.time == from.time && new.hostname == from.hostname && new.paths == from.paths
+			}
+		};
 		let ( target , repo ) = self.target()?;
 		let known: Vec<&str> = self.merge.parts.iter().flat_map( |part| &part.snapshots ).map( |one| one.made.as_str() ).collect();
 		let all = reader::unlock( target , &repo.password() , None )?.get_all_snapshots()?;
 		let own = all.into_iter().find( |new| {
 			let id = new.id.to_hex();
-			new.original.is_some_and( |from| from.to_hex().as_str() == one.id )
+			is_it( new )
 				&& !known.contains( &id.as_str() )
 				&& !self.folder().join( "steps" ).join( id.as_str() ).exists()
 		});
@@ -552,6 +577,22 @@ impl Work<'_> {
 
 	// -----------------------------------------------------------------------
 	// Checking and combining
+
+	/// Checks a snapshot that was in the repo already before anything is built on
+	/// it. One that is not the same, as files were left out of it, is made anew.
+	fn look_again( &mut self , old: &Old , hashes: &Arc<Hashes> , part: usize , at: usize ) -> Result<()> {
+		let Err( err ) = self.check( old , hashes , part , at ) else { return Ok( () ) };
+		self.go_on()?;
+		// With a drive gone nothing is the same.
+		if !self.repo( &self.merge.target )?.1.is_there() || !self.repo( &self.merge.parts[ part ].repo )?.1.is_there() {
+			return Err( err );
+		}
+		let one = &mut self.merge.parts[ part ].snapshots[ at ];
+		( one.made , one.anew ) = ( String::new() , true );
+		self.save()?;
+		self.copy( old , hashes , part , at )?;
+		Ok( () )
+	}
 
 	fn check( &mut self , old: &Old , hashes: &Arc<Hashes> , part: usize , at: usize ) -> Result<()> {
 		self.go_on()?;
@@ -642,6 +683,22 @@ fn fresh( from: &SnapshotFile , repo: &str ) -> SnapshotFile {
 		Some( own ) => format!( "{own}\n{was}" ),
 		None => was,
 	});
+	new
+}
+
+/// The snapshot this one is a copy of, as restic has it: the first of them all.
+fn first( one: &SnapshotFile ) -> SnapshotId {
+	one.original.unwrap_or( one.id )
+}
+
+/// A snapshot as it was, for another repo.
+fn same( from: &SnapshotFile ) -> SnapshotFile {
+	let mut new = from.clone();
+	new.parent = None;
+	new.parents = Vec::new();
+	new.summary = None;
+	new.original = Some( first( from ) );
+	new.id = Default::default();
 	new
 }
 

@@ -1,5 +1,4 @@
-// The Repos screen: what is known of each repo, how its scan is doing, and
-// every snapshot.
+// The Repos screen: what is known of each repo, and how its scan is doing.
 const ReposScreen = {
 	init() {
 		const button = Dom.get( "repos-refresh" );
@@ -12,17 +11,7 @@ const ReposScreen = {
 		Dom.onPress( Dom.get( "repo-password-copy" ) , () => Dom.copy( Dom.get( "repo-password-value" ) ) );
 		Dom.show( Dom.get( "repos-location" ) , Repos.isAdmin );
 		this.render();
-		window.addEventListener( "repos" , ( event ) => {
-			this.render();
-			if ( event.detail.changed ) this.renderSnapshots();
-			// Looking in the slots takes a moment, so not at every step of a scan.
-			if ( Nav.current() === "repos" && !Repos.list.some( ( repo ) => repo.scanning ) ) this.loadDrives();
-		});
-		window.addEventListener( "nav" , ( event ) => {
-			if ( event.detail.screen !== "repos" ) return;
-			this.renderSnapshots();
-			this.loadDrives();
-		});
+		window.addEventListener( "repos" , () => this.render() );
 	},
 
 	async onRefresh() {
@@ -213,7 +202,11 @@ const ReposScreen = {
 		}
 		if ( Repos.isOwner && repo.added ) {
 			buttons.push( button( repo.accepts_backups ? "accepts_off" : "accepts_on" , () => this.onAccepts( repo ) ) );
-			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) , button( "copy_button" , () => Copies.onCopy( repo ) ) );
+			if ( repo.connected ) buttons.push( button( "move_button" , () => Moves.onMove( repo ) ) , button( "clone_button" , () => Clones.onClone( repo ) ) );
+		}
+		// One listed in config.yaml can be copied too, as it is only read for that.
+		if ( Repos.isOwner && repo.connected ) buttons.push( button( "copy_button" , () => CopyScreen.open( repo.name ) ) );
+		if ( Repos.isOwner && repo.added ) {
 			buttons.push( button( "password_button" , () => this.onPassword( repo ) ) , button( "remove_button" , () => this.onRemove( repo ) , "danger" ) );
 		}
 		// The table is wide as it is, so only the first button shows.
@@ -227,57 +220,11 @@ const ReposScreen = {
 		return Dom.badge( I18n.get( "backups.status_ready" ) , "success" );
 	},
 
-	// ---- the drives in the slots ----
-
-	async loadDrives() {
-		if ( !Repos.isOwner || this.loadingDrives ) return;
-		this.loadingDrives = true;
-		try {
-			const drives = await Repos.get( "/api/owner/drives" );
-			Dom.show( Dom.get( "drives-card" ) , drives.enabled );
-			if ( drives.enabled ) this.renderDrives( drives );
-		} catch ( error ) { App.showError( error.message ); } finally { this.loadingDrives = false; }
-	},
-
-	renderDrives( drives ) {
-		const small = ( text ) => Dom.el( "div" , { class: "small text-body-secondary text-break" , text: text } );
-		const rows = Array.from( { length: drives.count } , ( _ , index ) => index + 1 ).map( ( number ) => {
-			const slot = drives.slots.find( ( one ) => one.number === number );
-			const cells = slot ? this.driveCells( drives , slot , small ) : [ [ small( I18n.get( "backups.slot_empty" ) ) ] , [] , [] , [] ];
-			return Dom.el( "tr" , { attrs: { "data-key": "slot-" + number } , children: [
-				Dom.el( "td" , { class: "fw-semibold" , text: String( number ) } ),
-				...cells.map( ( children ) => Dom.el( "td" , { children: children } ) ),
-			]});
-		});
-		Dom.swap( Dom.get( "drives-table" ).querySelector( "tbody" ) , ...rows );
-		Pager.label( "drives-table" );
-	},
-
-	driveCells( drives , slot , small ) {
-		const place = slot.location;
-		const inside = drives.repos.filter( ( repo ) => repo.slot === slot.number );
-		const space = place.total_bytes ? Repos.fill( "free_of" , { free: Dom.size( place.free_bytes || 0 ) , total: Dom.size( place.total_bytes ) } ) : "";
-		return [
-			[ Dom.el( "div" , { class: "fw-semibold text-break" , text: Repos.driveName( place ) || Repos.fill( "slot_number" , { slot: slot.number } ) } ) , small( Repos.driveFacts( place ) ) ],
-			[ Dom.el( "div" , { class: "small text-break font-monospace app-place" , text: place.path } ) ],
-			[ Dom.badge( I18n.get( slot.takes_repos ? "backups.drive_takes" : "backups.drive_read_only" ) , slot.takes_repos ? "success" : "secondary" ) , small( space ) ],
-			inside.map( ( repo ) => Dom.el( "div" , { children: [
-				Dom.el( "span" , { class: "text-break" , text: repo.added_as || repo.path.split( "/" ).pop() } ),
-				...( repo.added_as ? [] : [ document.createTextNode( " " ) , Dom.badge( I18n.get( "backups.not_added" ) ) ] ),
-				...( repo.kept_copy ? [ document.createTextNode( " " ) , Dom.badge( I18n.get( "copies.badge" ) , "info" ) ] : [] ),
-				...( repo.old_copy && !repo.kept_copy ? [
-					document.createTextNode( " " ) , Dom.badge( I18n.get( "moves.old_copy" ) , "warning" ) , document.createTextNode( " " ),
-					Dom.el( "button" , { class: "btn btn-sm btn-outline-danger my-1" , text: I18n.get( "moves.delete_old" ) , attrs: { type: "button" , "aria-label": I18n.get( "moves.delete_old_label" ).replace( "{name}" , () => repo.added_as ) } , on: { click: () => Moves.onDeleteOld( repo , slot ) } } ),
-				] : [] ),
-			] , attrs: { title: repo.full_path } } ) ),
-		];
-	},
-
 	render() {
 		const rows = Repos.list.map( ( repo ) => Dom.el( "tr" , { attrs: { "data-key": "repo-" + repo.name } , children: [
 			Dom.el( "td" , { class: "fw-semibold" , text: repo.name } ),
 			Dom.el( "td" , { children: [ this.status( repo ) ].concat( repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.accepts" ) } ) ] : [] , repo.writable && !repo.accepts_backups ? [ Dom.el( "div" , { class: "small mt-1" , text: I18n.get( "backups.drive_writable" ) } ) ] : [] , repo.problem && !repo.scanning ? [ Dom.el( "div" , { class: "small text-break mt-1" , text: repo.problem } ) ] : [] ) } ),
-			...( Repos.isAdmin ? [ Dom.el( "td" , { children: [ ...Repos.where( repo ) , ...Copies.lines( repo ) ] } ) ] : [] ),
+			...( Repos.isAdmin ? [ Dom.el( "td" , { children: [ ...Repos.where( repo ) , ...Clones.lines( repo ) ] } ) ] : [] ),
 			Dom.el( "td" , { text: repo.snapshots.toLocaleString() } ),
 			Dom.el( "td" , { text: repo.files.toLocaleString() } ),
 			Dom.el( "td" , { children: [ Dom.when( repo.latest_snapshot , I18n.get( "backups.no_snapshots" ) ) ] } ),
@@ -288,18 +235,5 @@ const ReposScreen = {
 		Dom.swap( Dom.get( "repos-table" ).querySelector( "tbody" ) , ...rows );
 		if ( rows.length === 0 ) Pager.empty( Dom.get( "repos-table" ) );
 		Pager.label( "repos-table" );
-	},
-
-	renderSnapshots() {
-		return Pager.load( "snapshots-table" , "snapshots" , ( offset ) => Repos.get( "/api/snapshots" , { offset: offset , limit: 100 } ) , ( row ) => {
-			Dom.get( "snapshots-table" ).querySelector( "tbody" ).appendChild( Dom.el( "tr" , { children: [
-				Dom.el( "td" , { class: "text-nowrap" , text: Repos.time( row.time ) } ),
-				Dom.el( "td" , { children: [ Dom.el( "div" , { text: row.repo } ) , ...Repos.where( Repos.named( row.repo ) ).slice( 1 ) ] } ),
-				Dom.el( "td" , { text: row.host } ),
-				Dom.el( "td" , { class: "text-break small" , text: row.paths.join( ", " ) } ),
-				Dom.el( "td" , { text: row.tags.join( ", " ) } ),
-				Dom.el( "td" , { children: [ Dom.el( "code" , { text: row.id.slice( 0 , 8 ) } ) ] } ),
-			]}));
-		});
 	},
 };

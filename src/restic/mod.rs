@@ -4,7 +4,7 @@
 //! file of the new one was read back.
 
 pub mod backend;
-pub mod copying;
+pub mod cloning;
 pub mod far;
 pub mod files;
 pub mod library;

@@ -1,35 +1,36 @@
-// Copies of repos that are kept on another drive or remote, on the Repos
+// Clones of repos that are kept on another drive or remote, on the Copy
 // screen. The owner only. The server does the work; this shows how far each is.
 //
 // A card is made once and its parts are updated in place, so a button keeps its
 // focus while the numbers move.
-const Copies = {
+const Clones = {
 	list: [],
 	cards: new Map(),
 	turn: 0,
 
 	async init() {
 		try { await this.load(); } catch ( error ) { App.showError( error.message ); }
-		Changes.watch( "copies" , {
-			screen: "repos",
-			refresh: () => this.load(),
-			// A redraw of the table would take an open menu away.
-			hold: () => Boolean( Dom.get( "repos-panel" ).querySelector( ".dropdown-menu.show" ) ),
-		});
+		Dom.onPress( Dom.get( "clones-add" ) , () => this.onNew() );
+		// The Repos screen says where the clones of a repo are. A redraw of its
+		// table would take an open menu away.
+		const hold = () => Boolean( Dom.get( "repos-panel" ).querySelector( ".dropdown-menu.show" ) );
 		// A move can take an old copy away.
-		Changes.watch( "moves" , { screen: "repos" , refresh: () => this.load() } );
+		[ "clones" , "moves" ].forEach( ( topic ) => {
+			Changes.watch( topic , { screen: "copy" , refresh: () => this.load() } );
+			Changes.watch( topic , { screen: "repos" , refresh: () => this.load() , hold: hold } );
+		});
 	},
 
 	t( key , values ) {
-		return Object.entries( values || {} ).reduce( ( text , [ name , value ] ) => text.replace( "{" + name + "}" , () => value ) , I18n.get( "copies." + key ) );
+		return Object.entries( values || {} ).reduce( ( text , [ name , value ] ) => text.replace( "{" + name + "}" , () => value ) , I18n.get( "clones." + key ) );
 	},
 
 	async load() {
 		const turn = ++this.turn;
-		const answer = await Repos.get( "/api/owner/copies" );
+		const answer = await Repos.get( "/api/owner/clones" );
 		if ( turn !== this.turn ) return;
 		const were = JSON.stringify( this.list.map( ( one ) => this.gist( one ) ) );
-		this.list = answer.copies;
+		this.list = answer.clones;
 		const ids = this.list.map( ( one ) => one.id );
 		Array.from( this.cards.keys() ).filter( ( id ) => !ids.includes( id ) ).forEach( ( id ) => this.cards.delete( id ) );
 		const nodes = this.list.map( ( one ) => {
@@ -38,18 +39,18 @@ const Copies = {
 			this.update( card , one );
 			return card.element;
 		});
-		MergeScreen.order( Dom.get( "copies-list" ) , nodes );
+		MergeScreen.order( Dom.get( "clones-list" ) , nodes );
 		this.renderOld( answer.old_on_remotes );
-		Dom.show( Dom.get( "copies-card" ) , nodes.length + answer.old_on_remotes.length > 0 );
+		Dom.show( Dom.get( "clones-none" ) , nodes.length + answer.old_on_remotes.length === 0 );
 		if ( were !== JSON.stringify( this.list.map( ( one ) => this.gist( one ) ) ) ) ReposScreen.render();
 	},
 
-	// What the table of repos says of a copy.
+	// What the table of repos says of a clone.
 	gist( one ) {
 		return [ one.repo , one.to.path , one.state , one.last_success ];
 	},
 
-	// The copies of a repo, for its row of that table.
+	// The clones of a repo, for its row of that table.
 	lines( repo ) {
 		return this.list.filter( ( one ) => one.repo === repo.name ).map( ( one ) => Dom.el( "div" , { class: "small text-break mt-1" , children: [
 			document.createTextNode( this.t( "row" ) + " " ),
@@ -60,10 +61,10 @@ const Copies = {
 		] } ) );
 	},
 
-	// What a move or a removed copy left on a remote. Those on drives are shown
+	// What a move or a removed clone left on a remote. Those on drives are shown
 	// with the drives.
 	renderOld( old ) {
-		Dom.swap( Dom.get( "copies-old" ) , ...old.map( ( one ) => {
+		Dom.swap( Dom.get( "clones-old" ) , ...old.map( ( one ) => {
 			const path = one.remote + ":" + one.folder;
 			return Dom.el( "div" , { class: "d-flex flex-wrap align-items-center gap-2 mt-3" , children: [
 				Dom.badge( I18n.get( "moves.old_copy" ) , "warning" ),
@@ -92,7 +93,7 @@ const Copies = {
 	},
 
 	make( one ) {
-		const id = "copy-" + one.id;
+		const id = "clone-" + one.id;
 		const ref = { one: one };
 		ref.heading = Dom.el( "h4" , { class: "fs-6 mb-0 text-break" , text: one.repo , attrs: { id: id } } );
 		ref.badge = Dom.el( "span" , { class: "badge" } );
@@ -165,7 +166,7 @@ const Copies = {
 	async send( one , what , body ) {
 		if ( one.stopping ) return;
 		try {
-			await Api.post( "/api/owner/copies/" + encodeURIComponent( one.id ) + what , body );
+			await Api.post( "/api/owner/clones/" + encodeURIComponent( one.id ) + what , body );
 			await this.load();
 		} catch ( error ) { App.showError( error.message ); }
 	},
@@ -174,7 +175,7 @@ const Copies = {
 		return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 	},
 
-	// The fields for when a copy is brought up to date.
+	// The fields for when a clone is brought up to date.
 	timing( one ) {
 		return [
 			{ name: "daily" , label: this.t( "daily" ) , type: "checkbox" , value: one ? Boolean( one.at ) : true , help: this.t( "daily_help" ) },
@@ -191,12 +192,12 @@ const Copies = {
 		const saved = await Dom.form( {
 			title: this.t( "edit_heading" , { name: one.repo } ),
 			fields: this.timing( one ),
-			save: ( values ) => Api.post( "/api/owner/copies/" + encodeURIComponent( one.id ) , { at: this.at( values ) , zone: this.zone() } ),
+			save: ( values ) => Api.post( "/api/owner/clones/" + encodeURIComponent( one.id ) , { at: this.at( values ) , zone: this.zone() } ),
 		});
 		if ( saved ) await this.load();
 	},
 
-	// A copy that never was whole is of no use to anyone, so it always goes.
+	// A clone that never was whole is of no use to anyone, so it always goes.
 	async onRemove( one ) {
 		if ( !one.whole ) {
 			if ( await Dom.confirm( this.t( "remove_unfinished" , { name: one.repo , path: one.to.path } ) ) ) await this.send( one , "/delete" );
@@ -206,16 +207,29 @@ const Copies = {
 			title: this.t( "remove_heading" , { name: one.repo } ),
 			submit: this.t( "remove" ),
 			fields: [ { name: "delete_files" , label: this.t( "delete_files" ) , type: "checkbox" , help: this.t( "delete_files_help" , { path: one.to.path } ) } ],
-			save: ( values ) => Api.post( "/api/owner/copies/" + encodeURIComponent( one.id ) + "/delete" , values ),
+			save: ( values ) => Api.post( "/api/owner/clones/" + encodeURIComponent( one.id ) + "/delete" , values ),
 		});
 		if ( saved ) await this.load();
 	},
 
-	async onCopy( repo ) {
+	// From the Copy screen, where no repo was picked yet.
+	async onNew() {
+		const usable = Repos.list.filter( ( repo ) => repo.added && repo.connected );
+		if ( usable.length === 0 ) return App.showError( this.t( "no_repo" ) );
+		const name = await Dom.form( {
+			title: this.t( "new" ),
+			submit: this.t( "next" ),
+			fields: [ { name: "repo" , label: this.t( "which" ) , type: "select" , options: usable.map( ( repo ) => ( { value: repo.name , label: repo.name } ) ) } ],
+			save: async ( values ) => values.repo,
+		});
+		if ( name ) await this.onClone( Repos.named( name ) );
+	},
+
+	async onClone( repo ) {
 		let places;
 		try { places = await ReposScreen.places(); } catch ( error ) { return App.showError( error.message ); }
 		if ( places.length === 0 ) return App.showError( I18n.get( "backups.no_place" ) );
-		// Another disk is what a copy is for, best one that is somewhere else.
+		// Another disk is what a clone is for, best one that is somewhere else.
 		const here = ( place ) => place.slot.remote ? place.slot.remote === repo.location.remote : place.slot.number === repo.location.slot;
 		const best = places.find( ( place ) => place.slot.remote && !here( place ) ) || places.find( ( place ) => !here( place ) ) || places[ 0 ];
 		const saved = await Dom.form( {
@@ -230,7 +244,7 @@ const Copies = {
 				here( places.find( ( place ) => place.value === values.place ) ) ? [ Dom.el( "div" , { class: "alert alert-warning mt-3 mb-0" , text: this.t( "same_place" ) } ) ] : [] ),
 			save: ( values ) => {
 				const at = this.at( values );
-				return Api.post( "/api/owner/copies" , { repo: repo.name , ...Repos.placeOf( values.place ) , folder: values.folder , zone: this.zone() , ...( at ? { at: at } : {} ) } );
+				return Api.post( "/api/owner/clones" , { repo: repo.name , ...Repos.placeOf( values.place ) , folder: values.folder , zone: this.zone() , ...( at ? { at: at } : {} ) } );
 			},
 		});
 		if ( !saved ) return;

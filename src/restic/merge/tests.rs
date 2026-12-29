@@ -15,7 +15,7 @@ use super::*;
 use crate::config::Config;
 use crate::db::{ CONTROL_MIGRATIONS , Options , Store };
 use crate::encryption::Key;
-use crate::models::merges::{ Layout , Part };
+use crate::models::merges::{ Damaged , Layout , Part };
 
 struct Place {
 	folder: tempfile::TempDir,
@@ -204,6 +204,24 @@ fn repos_are_merged_whole_and_left_as_they_were() {
 	library.remove( "Alpha" ).unwrap();
 }
 
+/// Runs a merge, and stops it once it has read so much of one snapshot.
+fn run_a_while( library: &Library , id: &str , step: u64 , by_owner: bool ) {
+	std::thread::scope( |scope| {
+		let run = scope.spawn( || library.run_merge_by( step , quiet() ).unwrap() );
+		while !run.is_finished() {
+			let live = library.merges.live( id );
+			if live.is_some_and( |live| live.now().phase == Phase::Copying && live.just_read() > 200_000 ) {
+				if by_owner {
+					library.stop_merge( id ).unwrap();
+				} else {
+					library.merges.stop();
+				}
+			}
+			std::thread::sleep( Duration::from_millis( 1 ) );
+		}
+	});
+}
+
 #[test]
 #[ignore = "needs restic and scripts/make_test_repos.sh"]
 fn a_stopped_merge_goes_on_to_the_same_end() {
@@ -211,24 +229,7 @@ fn a_stopped_merge_goes_on_to_the_same_end() {
 	clone( "alpha" , &place.slot( "1/Alpha" ) );
 	let library = place.library();
 	let id = place.begin( &library , &[ "Alpha" ] , Layout::Full );
-	// Stops it once it has read so much of one snapshot.
-	let run_a_while = |step: u64 , by_owner: bool| {
-		std::thread::scope( |scope| {
-			let run = scope.spawn( || library.run_merge_by( step , quiet() ).unwrap() );
-			while !run.is_finished() {
-				let live = library.merges.live( &id );
-				if live.is_some_and( |live| live.now().phase == Phase::Copying && live.just_read() > 200_000 ) {
-					if by_owner {
-						library.stop_merge( &id ).unwrap();
-					} else {
-						library.merges.stop();
-					}
-				}
-				std::thread::sleep( Duration::from_millis( 1 ) );
-			}
-		})
-	};
-	run_a_while( 1_000_000 , true );
+	run_a_while( &library , &id , 1_000_000 , true );
 	let merge = place.merge( &id );
 	assert_eq!( merge.state , State::Stopped );
 	assert_eq!( count_snapshots( &place.slot( "2/All" ) ) , merge.parts[ 0 ].snapshots.iter().filter( |one| !one.made.is_empty() ).count() );
@@ -238,7 +239,7 @@ fn a_stopped_merge_goes_on_to_the_same_end() {
 
 	// The end of this program is no stop.
 	place.again( &id , |_| {} );
-	run_a_while( 500_000 , false );
+	run_a_while( &library , &id , 500_000 , false );
 	assert_eq!( place.merge( &id ).state , State::Running );
 	drop( library );
 	let library = place.library();
@@ -349,4 +350,185 @@ fn a_file_that_only_changed_inside_is_read_again() {
 		.map( |one| restic( &place.slot( "2/All" ) , &[ "dump" , &one.made , &one.paths[ 0 ] ] , None ) )
 		.collect();
 	assert_eq!( texts.into_iter().collect::<Vec<_>>() , [ "one" , "two" ] );
+}
+
+/// Adds a repo of a slot and reads it.
+fn added( library: &Library , path: &str , name: &str ) -> Arc<Repo> {
+	let new = NewRepo { name , remote: "" , path , password: "test-only" , view: "merged" , missing_files: "grey" };
+	let repo = library.add( &new ).unwrap();
+	library.refresh( &repo , &|| {} ).unwrap();
+	repo
+}
+
+/// Starts a copy of these snapshots of a repo into Beta, or of all.
+fn begin_copy( place: &Place , from: &Repo , picked: &[ String ] ) -> String {
+	copy_into( place , from , "Beta" , picked )
+}
+
+fn copy_into( place: &Place , from: &Repo , target: &str , picked: &[ String ] ) -> String {
+	let ( snapshots , known ) = layout::plan_copy( from.index.as_ref().unwrap() , picked ).unwrap();
+	let part = Part { repo: from.entry.name.clone() , volume: String::new() , snapshots };
+	let copy = Merge { kind: Kind::Copy , target: target.into() , check: true , parts: vec![ part ] , known , ..Merge::default() };
+	place.store.write( |tx| merges::add( tx , copy ) ).unwrap().id
+}
+
+fn facts( repo: &Path , id: &str ) -> serde_json::Value {
+	let all: serde_json::Value = serde_json::from_str( &restic( repo , &[ "snapshots" , "--no-lock" , "--json" , id ] , None ) ).unwrap();
+	let mut one = all[ 0 ].clone();
+	for field in [ "id" , "short_id" , "tree" , "parent" , "original" , "summary" , "program_version" , "parents" ] {
+		one.as_object_mut().unwrap().remove( field );
+	}
+	one
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_repo_is_copied_into_one_that_has_its_own() {
+	let place = Place::new();
+	let ( alpha , beta ) = ( place.slot( "1/Alpha" ) , place.slot( "2/Beta" ) );
+	clone( "alpha" , &alpha );
+	clone( "beta" , &beta );
+	let ( old , own ) = ( contents( &alpha ) , contents( &beta ) );
+	let had = count_snapshots( &beta );
+	let library = place.library();
+	let from = added( &library , "1/Alpha" , "Alpha" );
+	added( &library , "2/Beta" , "Beta" );
+
+	// Only what was picked arrives.
+	let ( all , _ ) = layout::plan_copy( from.index.as_ref().unwrap() , &[] ).unwrap();
+	let picked = [ all[ 1 ].id.clone() , all[ 3 ].id.clone() ];
+	let id = begin_copy( &place , &from , &picked );
+	assert!( library.remove( "Alpha" ).is_err() && library.remove( "Beta" ).is_err() );
+	library.run_merge_by( 1_000_000 , quiet() ).unwrap();
+	let copy = place.merge( &id );
+	assert_eq!( ( copy.state , copy.problem.as_str() , copy.combined.as_str() ) , ( State::Done , "" , "" ) );
+	assert_eq!( count_snapshots( &beta ) , had + 2 );
+	assert_eq!( copy.known.len() , all.len() );
+
+	// The rest comes later, and what is there is not made again.
+	let id = begin_copy( &place , &from , &[] );
+	library.run_merge( quiet() ).unwrap();
+	let whole = place.merge( &id );
+	assert_eq!( ( whole.state , whole.problem.as_str() ) , ( State::Done , "" ) );
+	assert_eq!( count_snapshots( &beta ) , had + all.len() );
+	assert_eq!( whole.parts[ 0 ].snapshots[ 1 ].made , copy.parts[ 0 ].snapshots[ 0 ].made );
+	for one in &whole.parts[ 0 ].snapshots {
+		assert!( one.checked );
+		assert_eq!( facts( &beta , &one.made ) , facts( &alpha , &one.id ) );
+		assert_same( &restored( &place , &beta , &one.made , "/" ) , &restored( &place , &alpha , &one.id , "/" ) );
+	}
+	restic( &beta , &[ "check" , "--read-data" ] , None );
+	assert_eq!( contents( &alpha ) , old );
+	let now = contents( &beta );
+	// The date of a folder changes with what is added to it.
+	assert!( own.iter().filter( |( path , _ )| beta.join( path ).is_file() ).all( |( path , known )| now.get( path ) == Some( known ) ) );
+	assert!( own.keys().all( |path| now.contains_key( path ) ) );
+
+	// And back: they are Alpha's own.
+	let id = {
+		let back = library.get( "Beta" ).unwrap();
+		library.refresh( &back , &|| {} ).unwrap();
+		let made: Vec<String> = whole.parts[ 0 ].snapshots.iter().map( |one| one.made.clone() ).collect();
+		copy_into( &place , &back , "Alpha" , &made )
+	};
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( place.merge( &id ).state , State::Done , "{}" , place.merge( &id ).problem );
+	assert_eq!( count_snapshots( &alpha ) , all.len() );
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_copy_makes_anew_what_is_there_but_not_the_same() {
+	let place = Place::new();
+	let ( alpha , beta ) = ( place.slot( "1/Alpha" ) , place.slot( "2/Beta" ) );
+	clone( "alpha" , &alpha );
+	clone( "beta" , &beta );
+	let library = place.library();
+	let from = added( &library , "1/Alpha" , "Alpha" );
+	added( &library , "2/Beta" , "Beta" );
+	let first = layout::plan_copy( from.index.as_ref().unwrap() , &[] ).unwrap().0[ 0 ].id.clone();
+	restic( &beta , &[ "copy" , "--from-repo" , alpha.to_str().unwrap() , "--from-password-command" , "echo test-only" , &first ] , None );
+	// One by restic itself is as good.
+	let had = count_snapshots( &beta );
+	begin_copy( &place , &from , std::slice::from_ref( &first ) );
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( count_snapshots( &beta ) , had );
+	// One that a file was left out of is not.
+	restic( &beta , &[ "forget" , &restic( &beta , &[ "snapshots" , "--json" ] , None ).parse::<serde_json::Value>().unwrap().as_array().unwrap().iter().find( |one| one[ "original" ] == first.as_str() ).unwrap()[ "id" ].as_str().unwrap().to_string() ] , None );
+	let id = begin_copy( &place , &from , std::slice::from_ref( &first ) );
+	let mut copy = place.merge( &id );
+	let one = &mut copy.parts[ 0 ].snapshots[ 0 ];
+	one.left_out = vec![ Damaged { path: format!( "{}/notes/report.txt" , one.paths[ 0 ] ) , problem: "test".into() } ];
+	place.store.write( |tx| merges::save( tx , &copy ) ).unwrap();
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( count_snapshots( &beta ) , had );
+	let id = begin_copy( &place , &from , std::slice::from_ref( &first ) );
+	library.run_merge( quiet() ).unwrap();
+	let one = place.merge( &id ).parts[ 0 ].snapshots[ 0 ].clone();
+	assert!( one.anew && one.checked );
+	assert_eq!( count_snapshots( &beta ) , had + 1 );
+	assert_same( &restored( &place , &beta , &one.made , "/" ) , &restored( &place , &alpha , &first , "/" ) );
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_copy_that_was_cut_off_goes_on_beside_a_merge_and_takes_what_is_new() {
+	let place = Place::new();
+	let ( alpha , all ) = ( place.slot( "1/Alpha" ) , place.slot( "2/All" ) );
+	clone( "alpha" , &alpha );
+	let library = place.library();
+	// The same snapshots, in other folders.
+	let merged = place.begin( &library , &[ "Alpha" ] , Layout::Full );
+	library.run_merge( quiet() ).unwrap();
+	let merged = place.merge( &merged );
+	assert_eq!( ( merged.state , merged.problem.as_str() ) , ( State::Done , "" ) );
+	let had = count_snapshots( &all );
+
+	let from = library.get( "Alpha" ).unwrap();
+	let id = copy_into( &place , &from , "All" , &[] );
+	run_a_while( &library , &id , 1_000_000 , true );
+	assert_eq!( place.merge( &id ).state , State::Stopped );
+	place.again( &id , |_| {} );
+	run_a_while( &library , &id , 500_000 , false );
+	assert_eq!( place.merge( &id ).state , State::Running );
+	drop( ( from , library ) );
+	let library = place.library();
+	library.run_merge( quiet() ).unwrap();
+	let copy = place.merge( &id );
+	assert_eq!( ( copy.state , copy.problem.as_str() ) , ( State::Done , "" ) );
+	let count = copy.parts[ 0 ].snapshots.len();
+	assert_eq!( count_snapshots( &all ) , had + count );
+	for ( one , other ) in copy.parts[ 0 ].snapshots.iter().zip( &merged.parts[ 0 ].snapshots ) {
+		assert!( one.checked && !one.anew && one.made != other.made );
+		assert_eq!( facts( &all , &one.made ) , facts( &alpha , &one.id ) );
+	}
+
+	// One more is made, and only that one is copied.
+	let files = place.folder.path().join( "files" );
+	fs::create_dir( &files ).unwrap();
+	fs::write( files.join( "later.txt" ) , "later" ).unwrap();
+	restic( &alpha , &[ "backup" , files.to_str().unwrap() ] , None );
+	let from = library.get( "Alpha" ).unwrap();
+	library.refresh( &from , &|| {} ).unwrap();
+	let from = library.get( "Alpha" ).unwrap();
+	let ( mut plan , known ) = layout::plan_copy( from.index.as_ref().unwrap() , &[] ).unwrap();
+	plan.retain( |one| !copy.known.contains( &one.id ) );
+	assert_eq!( plan.len() , 1 );
+	place.again( &id , |copy| {
+		copy.parts[ 0 ].snapshots.extend( plan.clone() );
+		copy.known.clone_from( &known );
+	});
+	library.run_merge( quiet() ).unwrap();
+	let now = place.merge( &id );
+	assert_eq!( ( now.state , now.problem.as_str() ) , ( State::Done , "" ) );
+	assert_eq!( count_snapshots( &all ) , had + count + 1 );
+	let last = now.parts[ 0 ].snapshots.last().unwrap();
+	assert_same( &restored( &place , &all , &last.made , "/" ) , &restored( &place , &alpha , &last.id , "/" ) );
+	restic( &all , &[ "check" , "--read-data" ] , None );
+}
+
+#[test]
+fn a_record_from_before_copies_is_a_merge() {
+	let old: Merge = serde_json::from_str( r#"{"id":"a","target":"All","parts":[{"repo":"Alpha","snapshots":[{"id":"b"}]}]}"# ).unwrap();
+	assert_eq!( ( old.kind , old.known.len() , old.parts[ 0 ].snapshots[ 0 ].anew ) , ( Kind::Merge , 0 , false ) );
 }

@@ -44,23 +44,23 @@ impl Check<'_> {
 			if is_left_out && !before.is_dir() {
 				continue;
 			}
-			let Some( now ) = new.remove( &before.name ) else { bail!( "{shown} is not in the new repo" ) };
+			let Some( now ) = new.remove( &before.name ) else { bail!( "{shown} is not in the copy" ) };
 			if facts( &before ) != facts( &now ) {
-				bail!( "{shown} has other dates, size or rights in the new repo" );
+				bail!( "{shown} has other dates, size or rights in the copy" );
 			}
 			if let ( Some( before ) , Some( now ) ) = ( before.subtree , now.subtree ) {
 				if !is_left_out {
 					self.folder( &at , before , now )?;
 				}
 			} else if before.is_dir() {
-				bail!( "{shown} has no contents in the new repo" );
+				bail!( "{shown} has no contents in the copy" );
 			} else if before.is_file() && self.every_byte {
 				self.live.reads( &at );
 				self.file( &shown , &before , &now )?;
 			}
 		}
 		match new.into_values().next() {
-			Some( more ) => bail!( "{} is only in the new repo" , names::to_text( path.join( more.name() ).as_os_str() ) ),
+			Some( more ) => bail!( "{} is only in the copy" , names::to_text( path.join( more.name() ).as_os_str() ) ),
 			None => Ok( () ),
 		}
 	}
@@ -75,7 +75,7 @@ impl Check<'_> {
 			None => self.hash( self.old , before , false )?,
 		};
 		if self.hash( self.new , now , true )? != wanted {
-			bail!( "{shown} has other contents in the new repo" );
+			bail!( "{shown} has other contents in the copy" );
 		}
 		self.hashes.set_checked( old , new )
 	}

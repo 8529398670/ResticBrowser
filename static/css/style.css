@@ -496,6 +496,7 @@ input[data-1p-ignore]::-webkit-search-cancel-button { display: none; }
 	color: var(--bs-secondary-color);
 }
 .sidebar-group { display: flex; flex-direction: column; gap: 0.25rem; }
+.sidebar-group:first-child .sidebar-heading { margin-top: 0; }
 
 /* A fixed height, so the sticky sidebar below knows where to start. */
 .app-navbar { height: var(--app-navbar-height); flex-wrap: nowrap; }

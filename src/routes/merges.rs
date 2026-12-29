@@ -9,10 +9,11 @@ use crate::errors::{ Result , conflict , invalid , invalid_field , refuse };
 use crate::http::Ctx;
 use crate::jobs::builtin;
 use crate::logs::Kind;
-use crate::models::merges::{ self , Copied , Damaged , Layout , Merge , Part , State };
+use crate::models::merges::{ self , Copied , Damaged , Kind as What , Layout , Merge , Part , State };
 use crate::restic::files::Files;
 use crate::restic::library::{ FreshRepo , Library , Repo };
 use crate::restic::merge::{ Live , Phase , TOPIC , layout };
+use crate::db::Tx;
 use crate::restic::store::HEADROOM;
 use crate::restic::slots;
 use crate::time::Time;
@@ -23,10 +24,62 @@ const MOST_REPOS: usize = 50;
 
 /// Has the job take it up at once. If it is just ending its last run, it does
 /// at its next.
-fn start( c: &Ctx ) {
+pub( super ) fn start( c: &Ctx ) {
 	let _ = c.app.jobs.run_now( builtin::MERGE );
 	c.app.changes.publish_everywhere( TOPIC );
 }
+
+// ---------------------------------------------------------------------------
+// What a merge and a copy (routes/copies.rs) have in common
+
+/// Those of a kind, newest first, and whether one of the other kind is active.
+pub( super ) fn of_kind( tx: &Tx , kind: What ) -> Result<( Vec<Merge> , bool )> {
+	let ( own , others ): ( Vec<_> , Vec<_> ) = merges::list( tx )?.into_iter().partition( |one| one.kind == kind );
+	Ok( ( own , others.iter().any( |one| one.state.is_active() ) ) )
+}
+
+pub( super ) fn stop( c: &Ctx , kind: What , id: &str ) -> Result<MergeChangedOut> {
+	let library = library( c )?;
+	c.app.instances.control().store.read( |tx| merges::get_a( tx , kind , id ) )?;
+	library.stop_merge( id )?;
+	c.audit( Kind::Admin , &format!( "{} stopped" , kind.name() ) , json!( { kind.name(): id } ) );
+	c.app.changes.publish_everywhere( TOPIC );
+	Ok( MergeChangedOut { ok: true } )
+}
+
+pub( super ) fn go_on( c: &Ctx , kind: What , input: &ContinueMergeIn ) -> Result<MergeChangedOut> {
+	library( c )?;
+	c.app.instances.control().store.write( |tx| {
+		merges::get_a( tx , kind , &input.id )?;
+		merges::go_on( tx , &input.id , |merge| {
+			if merge.state == State::Done {
+				return Err( conflict( format!( "the {} is done" , kind.name() ) ).into() );
+			}
+			if input.leave_out_damaged {
+				merge.leave_out_damaged();
+			}
+			Ok( () )
+		})
+	})?;
+	let detail = json!( { kind.name(): input.id , "leave_out_damaged": input.leave_out_damaged } );
+	c.audit( Kind::Admin , &format!( "{} continued" , kind.name() ) , detail );
+	start( c );
+	Ok( MergeChangedOut { ok: true } )
+}
+
+pub( super ) fn forget( c: &Ctx , kind: What , id: &str ) -> Result<MergeChangedOut> {
+	let library = library( c )?;
+	c.app.instances.control().store.write( |tx| {
+		merges::get_a( tx , kind , id )?;
+		merges::remove( tx , id )
+	})?;
+	library.forget_merge( id );
+	c.audit( Kind::Admin , &format!( "{} removed" , kind.name() ) , json!( { kind.name(): id } ) );
+	c.app.changes.publish_everywhere( TOPIC );
+	Ok( MergeChangedOut { ok: true } )
+}
+
+// ---------------------------------------------------------------------------
 
 #[schema]
 pub struct MergeRepoIn {
@@ -213,7 +266,7 @@ fn parts_of( library: &Library , layout: Layout , asked: &[ Asked ] ) -> Result<
 	Ok( ( parts , needed ) )
 }
 
-fn check_room( folder: &Files , needed: u64 ) -> Result<()> {
+pub( super ) fn check_room( folder: &Files , needed: u64 ) -> Result<()> {
 	let free = folder.free_bytes();
 	if free.is_some_and( |free| free < needed ) {
 		let gigabytes = |bytes: u64| bytes.div_ceil( 1_000_000_000 );
@@ -321,10 +374,7 @@ pub struct MergeChangedOut {
 	errors = [ 404 , 409 ],
 )]
 fn stop_merge( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
-	library( c )?.stop_merge( &input.id )?;
-	c.audit( Kind::Admin , "merge stopped" , json!( { "merge": input.id } ) );
-	c.app.changes.publish_everywhere( TOPIC );
-	Ok( MergeChangedOut { ok: true } )
+	stop( c , What::Merge , &input.id )
 }
 
 #[schema]
@@ -347,22 +397,7 @@ pub struct ContinueMergeIn {
 	errors = [ 404 , 409 ],
 )]
 fn continue_merge( c: &Ctx , input: ContinueMergeIn ) -> Result<MergeChangedOut> {
-	library( c )?;
-	c.app.instances.control().store.write( |tx| {
-		merges::go_on( tx , &input.id , |merge| {
-			if merge.state == State::Done {
-				return Err( conflict( "the merge is done" ).into() );
-			}
-			if input.leave_out_damaged {
-				merge.leave_out_damaged();
-			}
-			Ok( () )
-		})
-	})?;
-	let detail = json!( { "merge": input.id , "leave_out_damaged": input.leave_out_damaged } );
-	c.audit( Kind::Admin , "merge continued" , detail );
-	start( c );
-	Ok( MergeChangedOut { ok: true } )
+	go_on( c , What::Merge , &input )
 }
 
 #[schema]
@@ -385,7 +420,7 @@ pub struct AddToMergeIn {
 fn add_to_merge( c: &Ctx , input: AddToMergeIn ) -> Result<MergeChangedOut> {
 	let library = library( c )?;
 	let control = c.app.instances.control().store;
-	let merge = control.read( |tx| merges::get( tx , &input.id ) )?;
+	let merge = control.read( |tx| merges::get_a( tx , What::Merge , &input.id ) )?;
 	control.read( merges::check_none_active )?;
 	let target = library.get( &merge.target )?;
 	let folder = target.folder().ok_or_else( || conflict( "the drive with the new repo is not connected" ) )?;
@@ -424,12 +459,7 @@ fn add_to_merge( c: &Ctx , input: AddToMergeIn ) -> Result<MergeChangedOut> {
 	errors = [ 404 , 409 ],
 )]
 fn delete_merge( c: &Ctx , input: MergeIdIn ) -> Result<MergeChangedOut> {
-	let library = library( c )?;
-	c.app.instances.control().store.write( |tx| merges::remove( tx , &input.id ) )?;
-	library.forget_merge( &input.id );
-	c.audit( Kind::Admin , "merge removed" , json!( { "merge": input.id } ) );
-	c.app.changes.publish_everywhere( TOPIC );
-	Ok( MergeChangedOut { ok: true } )
+	forget( c , What::Merge , &input.id )
 }
 
 #[schema]
@@ -497,6 +527,8 @@ pub struct MergeRow {
 #[schema]
 pub struct ListMergesOut {
 	pub merges: Vec<MergeRow>,
+	/// A copy of a repo into another runs or waits, so no merge can start.
+	pub other_runs: bool,
 }
 
 fn files( damaged: impl Iterator<Item = Damaged> ) -> Vec<MergeFile> {
@@ -511,7 +543,7 @@ fn progress( one: &Copied , check: bool , just: Option<( Phase , u64 )> ) -> u64
 	if check { copied + checked } else { copied }
 }
 
-fn part_row( part: &Part , number: usize , check: bool , live: Option<&Live> ) -> MergePartRow {
+pub( super ) fn part_row( part: &Part , number: usize , check: bool , live: Option<&Live> ) -> MergePartRow {
 	let now = live.map( |live| ( live.now() , live.just_read() ) ).filter( |( now , _ )| now.part == number );
 	let done = part.snapshots.iter().enumerate().map( |( at , one )| {
 		let just = now.as_ref().filter( |( now , _ )| now.snapshot == at ).map( |( now , bytes )| ( now.phase , *bytes ) );
@@ -540,7 +572,7 @@ fn part_row( part: &Part , number: usize , check: bool , live: Option<&Live> ) -
 	}
 }
 
-fn merge_row( merge: Merge , live: Option<&Live> ) -> MergeRow {
+pub( super ) fn merge_row( merge: Merge , live: Option<&Live> ) -> MergeRow {
 	let parts: Vec<MergePartRow> =
 		merge.parts.iter().enumerate().map( |( number , part )| part_row( part , number , merge.check , live ) ).collect();
 	let ( total , done ) = parts.iter().fold( ( 0 , 0 ) , |sum , part| ( sum.0 + part.total_bytes , sum.1 + part.done_bytes ) );
@@ -584,13 +616,10 @@ fn merge_row( merge: Merge , live: Option<&Live> ) -> MergeRow {
 )]
 fn list_merges( c: &Ctx ) -> Result<ListMergesOut> {
 	let library = library( c )?;
-	let all = c.app.instances.control().store.read( merges::list )?;
-	let merges = all
-		.into_iter()
-		.map( |merge| {
-			let live = library.merges.live( &merge.id );
-			merge_row( merge , live.as_deref() )
-		})
-		.collect();
-	Ok( ListMergesOut { merges } )
+	let ( merges , other_runs ) = c.app.instances.control().store.read( |tx| of_kind( tx , What::Merge ) )?;
+	let row = |merge: Merge| {
+		let live = library.merges.live( &merge.id );
+		merge_row( merge , live.as_deref() )
+	};
+	Ok( ListMergesOut { merges: merges.into_iter().map( row ).collect() , other_runs } )
 }

@@ -1,5 +1,5 @@
-//! Keeps copies of repos on another drive or on a remote. A run only adds
-//! files, what a file needs always before it, so the copy is a sound repo at
+//! Keeps clones of repos on another drive or on a remote. A run only adds
+//! files, what a file needs always before it, so the clone is a sound repo at
 //! every moment once it was whole. Nothing is removed from it: what is pruned
 //! from the repo stays there.
 //!
@@ -16,14 +16,14 @@ use super::library::{ self , Library , Repo };
 use super::moving::{ Live , Phase , check_copy , check_room , config , label };
 use super::places::Place;
 use crate::errors::{ Result , as_refusal , conflict , invalid_field , unavailable };
-use crate::models::copies::{ self , Copy };
+use crate::models::clones::{ self , RepoClone };
 use crate::models::merges::State;
 use crate::models::moves::{ self , Move , Step };
 use crate::models::restic_repos;
 use crate::time::Time;
 
-/// Told to pages when a copy changed or went on.
-pub const TOPIC: &str = "copies";
+/// Told to pages when a clone changed or went on.
+pub const TOPIC: &str = "clones";
 /// A remote that does not answer is not asked again before.
 const RETRY_MINUTES: i64 = 10;
 /// How many damaged files are named.
@@ -33,18 +33,18 @@ fn lock<T>( mutex: &Mutex<T> ) -> MutexGuard<'_ , T> {
 	mutex.lock().unwrap_or_else( |err| err.into_inner() )
 }
 
-/// The running copy, if one is.
+/// The running clone, if one is.
 #[derive( Default )]
-pub struct Copier {
+pub struct Cloner {
 	running: Mutex<Option<Arc<Live>>>,
 }
 
-impl Copier {
+impl Cloner {
 	pub fn live( &self , id: &str ) -> Option<Arc<Live>> {
 		lock( &self.running ).clone().filter( |live| live.id == id )
 	}
 
-	/// This program ends. The copy goes on at its next start.
+	/// This program ends. The clone goes on at its next start.
 	pub fn stop( &self ) {
 		if let Some( live ) = &*lock( &self.running ) {
 			live.stop( false );
@@ -65,7 +65,7 @@ fn soon( problem: impl Into<String> ) -> Away {
 	Away { problem: problem.into() , soon: true }
 }
 
-/// What the owner says of a new copy.
+/// What the owner says of a new clone.
 pub struct Wanted<'a> {
 	pub repo: &'a str,
 	/// Empty for a drive in a slot.
@@ -78,7 +78,7 @@ pub struct Wanted<'a> {
 }
 
 impl Library {
-	pub fn add_copy( &self , wanted: Wanted ) -> Result<Copy> {
+	pub fn add_clone( &self , wanted: Wanted ) -> Result<RepoClone> {
 		let repo = self.get_added( wanted.repo )?;
 		let source = repo.folder().ok_or_else( || unavailable( "the drive with this repo is not connected" ) )?;
 		let ( above , name ) = library::whole_folder( wanted.folder )?;
@@ -88,13 +88,13 @@ impl Library {
 		}
 		let bytes = source.all()?.iter().map( |( _ , size )| size ).sum();
 		check_room( &target , bytes )?;
-		let one = Copy {
+		let one = RepoClone {
 			repo: repo.entry.name.clone(),
 			to: to.clone(),
 			at: wanted.at,
 			zone: wanted.zone.to_string(),
 			bytes,
-			..Copy::default()
+			..RepoClone::default()
 		};
 		// It has the repo's fingerprint, and must never be taken for it.
 		let mut kept: Vec<Place> = repo.kept();
@@ -103,33 +103,33 @@ impl Library {
 		let one = self.store.write( |tx| {
 			moves::check_free( tx , &repo.entry.name )?;
 			restic_repos::change_kept( tx , &repo.entry.name , |own| own.clone_from( &kept ) )?;
-			copies::add( tx , one )
+			clones::add( tx , one )
 		})?;
 		repo.set_kept( kept );
 		Ok( one )
 	}
 
-	/// Has a copy brought up to date now. A stopped or failed one goes on.
-	pub fn start_copy( &self , id: &str ) -> Result<Copy> {
-		self.store.write( |tx| copies::change( tx , id , |one| {
+	/// Has a clone brought up to date now. A stopped or failed one goes on.
+	pub fn start_clone( &self , id: &str ) -> Result<RepoClone> {
+		self.store.write( |tx| clones::change( tx , id , |one| {
 			if one.state == State::Running {
-				return Err( conflict( "the copy runs already" ).into() );
+				return Err( conflict( "the clone runs already" ).into() );
 			}
 			one.begin();
 			Ok( () )
 		}))
 	}
 
-	/// Has a copy stop: at once when it only waits, or soon when it runs.
-	pub fn stop_copy( &self , id: &str ) -> Result<()> {
-		let running = lock( &self.copies.running );
+	/// Has a clone stop: at once when it only waits, or soon when it runs.
+	pub fn stop_clone( &self , id: &str ) -> Result<()> {
+		let running = lock( &self.clones.running );
 		if let Some( live ) = running.as_ref().filter( |live| live.id == id ) {
 			live.stop( true );
 			return Ok( () );
 		}
-		self.store.write( |tx| copies::change( tx , id , |one| {
+		self.store.write( |tx| clones::change( tx , id , |one| {
 			if !one.state.is_active() {
-				return Err( conflict( "the copy is not running" ).into() );
+				return Err( conflict( "the clone is not running" ).into() );
 			}
 			( one.state , one.problem , one.ended_at ) = ( State::Stopped , String::new() , Some( Time::now() ) );
 			Ok( () )
@@ -137,11 +137,11 @@ impl Library {
 		Ok( () )
 	}
 
-	/// No longer keeps a copy. A whole one can stay where it is, as an old copy;
+	/// No longer keeps a clone. A whole one can stay where it is, as an old copy;
 	/// one that never was whole is of no use and always goes. Answers whether
 	/// files are deleted, which [`Library::run_moves`] does.
-	pub fn remove_copy( &self , id: &str , delete: bool ) -> Result<bool> {
-		let one = self.store.read( |tx| copies::get( tx , id ) )?;
+	pub fn remove_clone( &self , id: &str , delete: bool ) -> Result<bool> {
+		let one = self.store.read( |tx| clones::get( tx , id ) )?;
 		let repo = self.get_added( &one.repo )?;
 		let deletes = delete || !one.is_whole;
 		let mut kept = repo.kept();
@@ -149,7 +149,7 @@ impl Library {
 			kept.retain( |copy| !copy.is( &one.to ) );
 		}
 		self.store.write( |tx| {
-			let one = copies::remove( tx , id )?;
+			let one = clones::remove( tx , id )?;
 			restic_repos::change_kept( tx , &one.repo , |own| own.clone_from( &kept ) )?;
 			if deletes {
 				let gone = Move { repo: one.repo , ..Move::default() };
@@ -162,18 +162,18 @@ impl Library {
 		Ok( deletes )
 	}
 
-	/// Brings every copy up to date that is due, one after the other. Answers at
+	/// Brings every clone up to date that is due, one after the other. Answers at
 	/// once when they run already.
-	pub fn run_copies( &self , changed: Arc<dyn Fn() + Send + Sync> ) -> Result<String> {
+	pub fn run_clones( &self , changed: Arc<dyn Fn() + Send + Sync> ) -> Result<String> {
 		let ( mut seen , mut notes , mut problems ) = ( Vec::new() , Vec::new() , Vec::new() );
 		loop {
-			let mut running = lock( &self.copies.running );
+			let mut running = lock( &self.clones.running );
 			if running.is_some() || self.stop.load( Ordering::Relaxed ) {
 				break;
 			}
-			let next = self.store.read( copies::list )?.into_iter().find( |one| one.is_due() && !seen.contains( &one.id ) );
+			let next = self.store.read( clones::list )?.into_iter().find( |one| one.is_due() && !seen.contains( &one.id ) );
 			let Some( one ) = next else { break };
-			let mut one = self.store.write( |tx| copies::change( tx , &one.id , |one| {
+			let mut one = self.store.write( |tx| clones::change( tx , &one.id , |one| {
 				if one.state.is_active() { one.state = State::Running } else { one.begin() }
 				Ok( () )
 			}))?;
@@ -182,8 +182,8 @@ impl Library {
 			drop( running );
 			changed();
 			seen.push( one.id.clone() );
-			let result = self.run_copy( &mut one , &live );
-			*lock( &self.copies.running ) = None;
+			let result = self.run_clone( &mut one , &live );
+			*lock( &self.clones.running ) = None;
 			changed();
 			match result {
 				Ok( note ) => notes.push( note ),
@@ -193,15 +193,15 @@ impl Library {
 		if !problems.is_empty() {
 			bail!( problems.join( "; " ) );
 		}
-		Ok( if notes.is_empty() { "nothing to copy".into() } else { notes.join( "; " ) } )
+		Ok( if notes.is_empty() { "nothing to clone".into() } else { notes.join( "; " ) } )
 	}
 
-	fn run_copy( &self , one: &mut Copy , live: &Live ) -> Result<String> {
-		// A panic must not leave the repo marked as being copied.
+	fn run_clone( &self , one: &mut RepoClone , live: &Live ) -> Result<String> {
+		// A panic must not leave the repo marked as being cloned.
 		let result = std::panic::catch_unwind( std::panic::AssertUnwindSafe( || self.bring_up_to_date( one , live ) ) );
-		let result = result.unwrap_or_else( |_| Err( anyhow::anyhow!( "the copy ended in a panic" ) ) );
+		let result = result.unwrap_or_else( |_| Err( anyhow::anyhow!( "the clone ended in a panic" ) ) );
 		if let Ok( repo ) = self.get( &one.repo ) {
-			repo.copying.store( false , Ordering::SeqCst );
+			repo.cloning.store( false , Ordering::SeqCst );
 		}
 		match result {
 			Ok( () ) => ( one.state , one.problem , one.ended_at ) = ( State::Done , String::new() , Some( Time::now() ) ),
@@ -219,16 +219,16 @@ impl Library {
 				None => ( one.state , one.problem , one.ended_at ) = ( State::Failed , format!( "{err:#}" ) , Some( Time::now() ) ),
 			},
 		}
-		self.save_copy( one )?;
+		self.save_clone( one )?;
 		if one.state == State::Failed {
-			bail!( "copying {}: {}" , one.repo , one.problem );
+			bail!( "cloning {}: {}" , one.repo , one.problem );
 		}
 		Ok( format!( "{}: {}" , one.repo , one.state.name() ) )
 	}
 
 	/// Set when it ended for something that is not there now, and that it can
 	/// wait for.
-	fn why_away( &self , one: &Copy , err: &anyhow::Error ) -> Option<Away> {
+	fn why_away( &self , one: &RepoClone , err: &anyhow::Error ) -> Option<Away> {
 		if let Some( away ) = err.downcast_ref::<Away>() {
 			return Some( Away { problem: away.problem.clone() , soon: away.soon } );
 		}
@@ -241,26 +241,26 @@ impl Library {
 		if !repo.is_connected() {
 			return Some( soon( format!( "the drive with {} is not connected" , one.repo ) ) );
 		}
-		self.folder_of( &one.to ).is_none().then( || soon( "the drive for the copy is not connected" ) )
+		self.folder_of( &one.to ).is_none().then( || soon( "the drive for the clone is not connected" ) )
 	}
 
 	/// Writes down what a run changes, and leaves what the owner may have changed
 	/// meanwhile.
-	fn save_copy( &self , one: &Copy ) -> Result<()> {
-		self.store.write( |tx| copies::change( tx , &one.id , |saved| {
+	fn save_clone( &self , one: &RepoClone ) -> Result<()> {
+		self.store.write( |tx| clones::change( tx , &one.id , |saved| {
 			let owned = saved.clone();
-			*saved = Copy { at: owned.at , zone: owned.zone , paused: owned.paused , ..one.clone() };
+			*saved = RepoClone { at: owned.at , zone: owned.zone , paused: owned.paused , ..one.clone() };
 			Ok( () )
 		}))?;
 		Ok( () )
 	}
 
-	fn bring_up_to_date( &self , one: &mut Copy , live: &Live ) -> Result<()> {
+	fn bring_up_to_date( &self , one: &mut RepoClone , live: &Live ) -> Result<()> {
 		( one.problem , one.retry_at ) = ( String::new() , None );
 		self.drives();
 		let repo = self.get_added( &one.repo )?;
 		// In this order, as a move looks at the two in the other.
-		repo.copying.store( true , Ordering::SeqCst );
+		repo.cloning.store( true , Ordering::SeqCst );
 		let go_on = |repo: &Repo| -> Result<()> {
 			live.go_on()?;
 			if repo.is_closing() {
@@ -270,17 +270,17 @@ impl Library {
 		};
 		go_on( &repo )?;
 		let source = repo.folder().ok_or_else( || soon( format!( "the drive with {} is not connected" , one.repo ) ) )?;
-		let target = self.folder_of( &one.to ).ok_or_else( || soon( "the drive for the copy is not connected" ) )?;
+		let target = self.folder_of( &one.to ).ok_or_else( || soon( "the drive for the clone is not connected" ) )?;
 		target.look()?;
 		if target.overlaps( &source ) {
 			bail!( "that is where the repo is now" );
 		}
 		let own = target.fingerprint();
 		if own.is_some() && own != repo.fingerprint() {
-			bail!( "there is another repo in the folder of the copy" );
+			bail!( "there is another repo in the folder of the clone" );
 		}
 		if one.is_whole && own.is_none() {
-			bail!( "the copy is not there any more: remove it here, and make a new one" );
+			bail!( "the clone is not there any more: remove it here, and make a new one" );
 		}
 		target.check_writable()?;
 
@@ -309,18 +309,18 @@ impl Library {
 			target.add_to_copy( name , &content )?;
 			if ( one.is_whole || !one.checked.is_empty() ) && !target.is_sound( name )? {
 				target.remove_from_copy( name )?;
-				bail!( "{} does not read back from the copy as it was written" , label( name ) );
+				bail!( "{} does not read back from the clone as it was written" , label( name ) );
 			}
 			one.sent_files += 1;
 			one.sent_bytes += size;
 			live.did( *size );
 		}
-		self.save_copy( one )?;
+		self.save_clone( one )?;
 		if !one.is_whole {
 			let mut checked = std::mem::take( &mut one.checked );
 			let result = check_copy( live , &source , &target , &mut checked , &mut |checked| {
 				one.checked = checked.to_string();
-				self.save_copy( one )?;
+				self.save_clone( one )?;
 				go_on( &repo )
 			});
 			one.checked = checked;
@@ -335,11 +335,11 @@ impl Library {
 			live.go_on()?;
 			one.is_whole = true;
 			one.checked.clear();
-			self.save_copy( one )?;
+			self.save_clone( one )?;
 		}
 		if !damaged.is_empty() {
 			let named = damaged.iter().take( MOST_DAMAGED ).cloned().collect::<Vec<_>>().join( ", " );
-			bail!( "{} files of the repo are damaged and were not copied; all others were: {named}" , damaged.len() );
+			bail!( "{} files of the repo are damaged and were not cloned; all others were: {named}" , damaged.len() );
 		}
 		one.last_success = one.started_at;
 		Ok( () )
@@ -347,5 +347,5 @@ impl Library {
 }
 
 #[cfg( test )]
-#[path = "copying_tests.rs"]
+#[path = "cloning_tests.rs"]
 mod tests;

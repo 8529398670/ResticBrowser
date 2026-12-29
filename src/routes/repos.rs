@@ -15,7 +15,7 @@ use crate::disk;
 use crate::errors::{ Result , conflict , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
-use crate::models::copies;
+use crate::models::clones;
 use crate::models::files::content_disposition;
 use crate::restic::library::{ FreshRepo , Library , NewRepo , Repo };
 use crate::restic::map::{ self , Kept };
@@ -119,8 +119,8 @@ pub struct DriveRepo {
 	pub added_as: Option<String>,
 	/// It is not that repo, but the copy a move left at its old place.
 	pub old_copy: bool,
-	/// It is a copy that is kept up to date (GET /api/owner/copies).
-	pub kept_copy: bool,
+	/// It is a clone that is kept up to date (GET /api/owner/clones).
+	pub is_clone: bool,
 }
 
 #[schema]
@@ -147,8 +147,8 @@ pub struct ListDrivesOut {
 fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 	let library = library( c )?;
 	let drives = library.drives();
-	let copies = c.app.instances.control().store.read( copies::list )?;
-	let is_copy = |path: &str| library.slots().map( |slots| Place::at( slots , path ) ).is_some_and( |place| copies.iter().any( |one| one.to.is( &place ) ) );
+	let clones = c.app.instances.control().store.read( clones::list )?;
+	let is_clone = |path: &str| library.slots().map( |slots| Place::at( slots , path ) ).is_some_and( |place| clones.iter().any( |one| one.to.is( &place ) ) );
 	let known = library.repos();
 	let added = |fingerprint: &str| {
 		let mut added = known.iter().filter( |repo| repo.is_added() );
@@ -180,7 +180,7 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 				DriveRepo {
 					slot: found.slot,
 					added_as: own.map( |repo| repo.entry.name.clone() ),
-					kept_copy: is_copy( &found.path ),
+					is_clone: is_clone( &found.path ),
 					old_copy: own.is_some_and( |repo| repo.is_kept_copy( &found.folder ) ),
 					full_path: library.on_host( &found.path ),
 					path: found.path,

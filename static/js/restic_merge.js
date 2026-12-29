@@ -8,8 +8,14 @@
 // index.html and only its lists of repos and drives are kept up to date, row by
 // row. A card of a running merge is made once and its parts are updated in
 // place, so a button keeps its focus while the numbers move.
+//
+// The Copy screen (restic_copy.js) is built on this object.
 const MergeScreen = {
+	// What the ids of the parts of the screen begin with.
+	base: "merge",
 	merges: [],
+	// A copy runs, so no merge can start.
+	otherRuns: false,
 	// The cards of merges that are not finished, by merge id.
 	cards: new Map(),
 	// The cards of finished merges, by merge id: { sig , element }.
@@ -117,16 +123,17 @@ const MergeScreen = {
 		const answer = await Repos.get( "/api/owner/merges" );
 		if ( turn !== this.listTurn ) return;
 		this.merges = answer.merges;
-		this.render();
+		this.otherRuns = answer.other_runs;
+		this.renderList( this.merges );
 	},
 
-	render() {
-		const open = this.merges.filter( ( merge ) => merge.state !== "done" );
+	renderList( all ) {
+		const open = all.filter( ( merge ) => merge.state !== "done" );
 		this.renderOpen( open );
-		this.renderFinished( this.merges.filter( ( merge ) => merge.state === "done" ) );
-		const busy = open.some( ( merge ) => merge.state === "running" || merge.state === "waiting" );
-		Dom.show( Dom.get( "merge-form" ) , !busy );
-		Dom.show( Dom.get( "merge-one-at-a-time" ) , busy );
+		this.renderFinished( all.filter( ( merge ) => merge.state === "done" ) );
+		const busy = this.otherRuns || open.some( ( merge ) => merge.state === "running" || merge.state === "waiting" );
+		Dom.show( Dom.get( this.base + "-form" ) , !busy );
+		Dom.show( Dom.get( this.base + "-one-at-a-time" ) , busy );
 	},
 
 	// Puts nodes in holder in this order, moving only what is out of place.
@@ -140,7 +147,7 @@ const MergeScreen = {
 	// ---- merges that are not finished ----
 
 	renderOpen( open ) {
-		const holder = Dom.get( "merge-running" );
+		const holder = Dom.get( this.base + "-running" );
 		const ids = open.map( ( merge ) => merge.id );
 		Array.from( this.cards.keys() ).filter( ( id ) => !ids.includes( id ) ).forEach( ( id ) => this.cards.delete( id ) );
 		const nodes = open.map( ( merge ) => {
@@ -203,11 +210,15 @@ const MergeScreen = {
 		return ref;
 	},
 
+	headingOf( merge ) {
+		return this.t( "running_heading" , { into: merge.into } );
+	},
+
 	updateCard( ref , merge ) {
 		ref.merge = merge;
 		const state = merge.state;
 		const tones = { running: "primary" , waiting: "warning" , stopped: "secondary" , failed: "danger" };
-		this.set( ref.heading , this.t( "running_heading" , { into: merge.into } ) );
+		this.set( ref.heading , this.headingOf( merge ) );
 		this.set( ref.badge , this.t( "state_" + state ) || state );
 		ref.badge.className = "badge text-bg-" + ( tones[ state ] || "secondary" );
 
@@ -736,7 +747,7 @@ const MergeScreen = {
 	// ---- finished merges ----
 
 	renderFinished( done ) {
-		const holder = Dom.get( "merge-done-list" );
+		const holder = Dom.get( this.base + "-done-list" );
 		const ids = done.map( ( merge ) => merge.id );
 		Array.from( this.finished.keys() ).filter( ( id ) => !ids.includes( id ) ).forEach( ( id ) => this.finished.delete( id ) );
 		const nodes = done.map( ( merge ) => {
@@ -752,7 +763,7 @@ const MergeScreen = {
 			return element;
 		});
 		this.order( holder , nodes );
-		Dom.show( Dom.get( "merge-done-empty" ) , nodes.length === 0 );
+		Dom.show( Dom.get( this.base + "-done-empty" ) , nodes.length === 0 );
 		Dom.show( holder , nodes.length > 0 );
 	},
 

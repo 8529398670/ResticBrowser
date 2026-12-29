@@ -16096,108 +16096,17 @@
         "x-required-role": "owner"
       }
     },
-    "/api/owner/control": {
-      "post": {
-        "operationId": "post_api_owner_control",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "csrf_token": {
-                    "description": "From GET /api/me. Browser sessions only.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "expires_at": {
-                      "description": "null when it never expires.",
-                      "format": "date-time",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "expires_in_seconds": {
-                      "description": "0 when it never expires.",
-                      "type": "integer"
-                    },
-                    "login_path": {
-                      "description": "Path of the login link. A credential: treat it like a password.",
-                      "type": "string"
-                    },
-                    "max_uses": {
-                      "description": "0 when unlimited.",
-                      "type": "integer"
-                    },
-                    "unlimited": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "expires_at",
-                    "expires_in_seconds",
-                    "login_path",
-                    "max_uses",
-                    "unlimited"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/E400"
-          },
-          "403": {
-            "$ref": "#/components/responses/E403"
-          },
-          "404": {
-            "$ref": "#/components/responses/E404"
-          },
-          "429": {
-            "$ref": "#/components/responses/E429"
-          },
-          "503": {
-            "$ref": "#/components/responses/E503"
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "summary": "Go back to the Instances screen",
-        "tags": [
-          "Instances"
-        ],
-        "x-required-role": "owner"
-      }
-    },
-    "/api/owner/copies": {
+    "/api/owner/clones": {
       "get": {
-        "description": "The copies of repos, and how far each is.",
-        "operationId": "get_api_owner_copies",
+        "description": "The clones of repos, and how far each is.",
+        "operationId": "get_api_owner_clones",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
-                    "copies": {
+                    "clones": {
                       "items": {
                         "properties": {
                           "at": {
@@ -16230,7 +16139,7 @@
                             "type": "string"
                           },
                           "last_success": {
-                            "description": "The copy has all the repo had then.",
+                            "description": "The clone has all the repo had then.",
                             "format": "date-time",
                             "type": [
                               "string",
@@ -16248,7 +16157,7 @@
                             "type": "boolean"
                           },
                           "phase": {
-                            "description": "What it does while it runs: copying or checking. Null while another copy goes first.",
+                            "description": "What it does while it runs: copying or checking. Null while another clone goes first.",
                             "type": [
                               "string",
                               "null"
@@ -16423,7 +16332,7 @@
                     }
                   },
                   "required": [
-                    "copies",
+                    "clones",
                     "old_on_remotes"
                   ],
                   "type": "object"
@@ -16447,15 +16356,15 @@
             "sessionCookie": []
           }
         ],
-        "summary": "The copies of repos",
+        "summary": "The clones of repos",
         "tags": [
           "Backups"
         ],
         "x-required-role": "owner"
       },
       "post": {
-        "description": "Keep a copy of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the copy.",
-        "operationId": "post_api_owner_copies",
+        "description": "Keep a clone of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the clone.",
+        "operationId": "post_api_owner_clones",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16463,7 +16372,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "at": {
-                    "description": "HH:MM to bring the copy up to date every day. Left out, it is copied once.",
+                    "description": "HH:MM to bring the clone up to date every day. Left out, it is cloned once.",
                     "type": "string"
                   },
                   "csrf_token": {
@@ -16478,7 +16387,7 @@
                   },
                   "remote": {
                     "default": "",
-                    "description": "The remote to copy it to. Empty for a drive in a slot.",
+                    "description": "The remote to clone it to. Empty for a drive in a slot.",
                     "type": "string"
                   },
                   "repo": {
@@ -16487,7 +16396,7 @@
                   },
                   "slot": {
                     "default": 1,
-                    "description": "The slot of the drive to copy it to, if not to a remote. The drive has to be mounted writable.",
+                    "description": "The slot of the drive to clone it to, if not to a remote. The drive has to be mounted writable.",
                     "maximum": 10,
                     "minimum": 1,
                     "type": "integer"
@@ -16554,17 +16463,17 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Copy a repo",
+        "summary": "Clone a repo",
         "tags": [
           "Backups"
         ],
         "x-required-role": "owner"
       }
     },
-    "/api/owner/copies/{id}": {
+    "/api/owner/clones/{id}": {
       "post": {
-        "description": "Change when a copy is brought up to date. What is left out stays as it is.",
-        "operationId": "post_api_owner_copies_id",
+        "description": "Change when a clone is brought up to date. What is left out stays as it is.",
+        "operationId": "post_api_owner_clones_id",
         "parameters": [
           {
             "in": "path",
@@ -16642,17 +16551,17 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Change a copy",
+        "summary": "Change a clone",
         "tags": [
           "Backups"
         ],
         "x-required-role": "owner"
       }
     },
-    "/api/owner/copies/{id}/delete": {
+    "/api/owner/clones/{id}/delete": {
       "post": {
-        "description": "No longer keep a copy. Its files stay as an old copy of the repo, unless they are to be deleted.",
-        "operationId": "post_api_owner_copies_id_delete",
+        "description": "No longer keep a clone. Its files stay as an old copy of the repo, unless they are to be deleted.",
+        "operationId": "post_api_owner_clones_id_delete",
         "parameters": [
           {
             "in": "path",
@@ -16675,7 +16584,7 @@
                   },
                   "delete_files": {
                     "default": false,
-                    "description": "Delete its files too: only restic's own, and only when the repo has every one of them. A copy that never was whole is always deleted.",
+                    "description": "Delete its files too: only restic's own, and only when the repo has every one of them. A clone that never was whole is always deleted.",
                     "type": "boolean"
                   }
                 },
@@ -16728,17 +16637,17 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Remove a copy",
+        "summary": "Remove a clone",
         "tags": [
           "Backups"
         ],
         "x-required-role": "owner"
       }
     },
-    "/api/owner/copies/{id}/run": {
+    "/api/owner/clones/{id}/run": {
       "post": {
-        "description": "Bring a copy up to date now. A stopped or failed one goes on from where it was.",
-        "operationId": "post_api_owner_copies_id_run",
+        "description": "Bring a clone up to date now. A stopped or failed one goes on from where it was.",
+        "operationId": "post_api_owner_clones_id_run",
         "parameters": [
           {
             "in": "path",
@@ -16809,7 +16718,923 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Bring a copy up to date",
+        "summary": "Bring a clone up to date",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/clones/{id}/stop": {
+      "post": {
+        "description": "Stop cloning. What was sent stays, and it can go on from there.",
+        "operationId": "post_api_owner_clones_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a clone",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/control": {
+      "post": {
+        "operationId": "post_api_owner_control",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_at": {
+                      "description": "null when it never expires.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "expires_in_seconds": {
+                      "description": "0 when it never expires.",
+                      "type": "integer"
+                    },
+                    "login_path": {
+                      "description": "Path of the login link. A credential: treat it like a password.",
+                      "type": "string"
+                    },
+                    "max_uses": {
+                      "description": "0 when unlimited.",
+                      "type": "integer"
+                    },
+                    "unlimited": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "expires_at",
+                    "expires_in_seconds",
+                    "login_path",
+                    "max_uses",
+                    "unlimited"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Go back to the Instances screen",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies": {
+      "get": {
+        "description": "The copies of repos into others, newest first, and how far each is.",
+        "operationId": "get_api_owner_copies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "copies": {
+                      "items": {
+                        "properties": {
+                          "from": {
+                            "description": "The repo that is copied.",
+                            "type": "string"
+                          },
+                          "new_snapshots": {
+                            "description": "How many snapshots it got since, as far as it was read.",
+                            "type": "integer"
+                          },
+                          "work": {
+                            "description": "How far it is. It has one part, and no combined snapshot.",
+                            "properties": {
+                              "bytes_per_second": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "check": {
+                                "type": "boolean"
+                              },
+                              "combined": {
+                                "description": "The snapshot that holds the newest state of everything, once it is made.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "done_bytes": {
+                                "type": "integer"
+                              },
+                              "ended_at": {
+                                "format": "date-time",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "file": {
+                                "description": "The file it reads now.",
+                                "type": "string"
+                              },
+                              "folders": {
+                                "description": "Folder lists read so far, while it counts.",
+                                "type": "integer"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "into": {
+                                "description": "The name of the new repo.",
+                                "type": "string"
+                              },
+                              "layout": {
+                                "type": "string"
+                              },
+                              "parts": {
+                                "items": {
+                                  "properties": {
+                                    "checked": {
+                                      "description": "How many were compared with the old ones.",
+                                      "type": "integer"
+                                    },
+                                    "copied": {
+                                      "description": "How many of them are in the new repo.",
+                                      "type": "integer"
+                                    },
+                                    "damaged": {
+                                      "description": "Files that could not be read.",
+                                      "items": {
+                                        "properties": {
+                                          "path": {
+                                            "description": "Where it would be in the new repo.",
+                                            "type": "string"
+                                          },
+                                          "problem": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "path",
+                                          "problem"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "done_bytes": {
+                                      "type": "integer"
+                                    },
+                                    "files": {
+                                      "type": "integer"
+                                    },
+                                    "left_out": {
+                                      "description": "Such files that the merge goes on without.",
+                                      "items": {
+                                        "properties": {
+                                          "path": {
+                                            "description": "Where it would be in the new repo.",
+                                            "type": "string"
+                                          },
+                                          "problem": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "path",
+                                          "problem"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "repo": {
+                                      "type": "string"
+                                    },
+                                    "snapshots": {
+                                      "type": "integer"
+                                    },
+                                    "state": {
+                                      "description": "queued, reading, copying, checking or done.",
+                                      "type": "string"
+                                    },
+                                    "total_bytes": {
+                                      "description": "How much there is to read, and to read back where that was asked for. 0 until it was counted.",
+                                      "type": "integer"
+                                    },
+                                    "volume": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "checked",
+                                    "copied",
+                                    "damaged",
+                                    "done_bytes",
+                                    "files",
+                                    "left_out",
+                                    "repo",
+                                    "snapshots",
+                                    "state",
+                                    "total_bytes",
+                                    "volume"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "phase": {
+                                "description": "What it does while it runs: reading, copying, checking, combining or closing.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "problem": {
+                                "description": "Why it waits or failed.",
+                                "type": "string"
+                              },
+                              "saved_bytes": {
+                                "description": "How much did not have to be written, as it was there already.",
+                                "type": "integer"
+                              },
+                              "seconds_left": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "started_at": {
+                                "format": "date-time",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "description": "running, waiting, stopped, failed or done.",
+                                "type": "string"
+                              },
+                              "stopping": {
+                                "description": "It was asked to stop and is about to.",
+                                "type": "boolean"
+                              },
+                              "total_bytes": {
+                                "type": "integer"
+                              },
+                              "written_bytes": {
+                                "description": "How much was written to the new repo.",
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "bytes_per_second",
+                              "check",
+                              "combined",
+                              "done_bytes",
+                              "ended_at",
+                              "file",
+                              "folders",
+                              "id",
+                              "into",
+                              "layout",
+                              "parts",
+                              "phase",
+                              "problem",
+                              "saved_bytes",
+                              "seconds_left",
+                              "started_at",
+                              "state",
+                              "stopping",
+                              "total_bytes",
+                              "written_bytes"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "new_snapshots",
+                          "work"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "other_runs": {
+                      "description": "A merge runs or waits, so no copy can start.",
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "description": "Every repo, and whether it can be copied into.",
+                      "items": {
+                        "properties": {
+                          "problem": {
+                            "description": "Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it can.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "repo": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "problem",
+                          "repo"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "copies",
+                    "other_runs",
+                    "targets"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The copies of repos into others",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      },
+      "post": {
+        "description": "Copy the snapshots of a repo into another repo. Files are cut again for the other repo, so what it has already is not stored twice, and a snapshot that it has is not made twice. One copy or merge runs at a time, and it goes on after a restart.",
+        "operationId": "post_api_owner_copies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "default": true,
+                    "description": "Read every file back at the end and compare it.",
+                    "type": "boolean"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The repo whose snapshots are copied. It is only read.",
+                    "type": "string"
+                  },
+                  "into": {
+                    "description": "The repo they are added to. It keeps its password and all that is in it.",
+                    "type": "string"
+                  },
+                  "snapshots": {
+                    "default": [],
+                    "description": "The whole IDs of the snapshots to copy. Empty for all.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from",
+                  "into"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Copy a repo into another",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/preview": {
+      "post": {
+        "description": "Whether one repo can be copied into another, and the room it can take. Nothing is written.",
+        "operationId": "post_api_owner_copies_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The repo whose snapshots are copied.",
+                    "type": "string"
+                  },
+                  "into": {
+                    "description": "The repo they are added to.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "into"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "free_bytes": {
+                      "description": "Not set when the place does not say.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "needed_bytes": {
+                      "description": "The most room it can take, with what has to stay free on the drive.",
+                      "type": "integer"
+                    },
+                    "snapshots": {
+                      "description": "How many snapshots there are to copy.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "free_bytes",
+                    "needed_bytes",
+                    "snapshots"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview a copy of a repo into another",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/continue": {
+      "post": {
+        "description": "Have a stopped or failed copy go on from where it was. Files that could not be read are tried again, unless they are to be left out.",
+        "operationId": "post_api_owner_copies_id_continue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "leave_out_damaged": {
+                    "default": false,
+                    "description": "Go on without the files that could not be read. The merge keeps a list of them.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Continue a copy",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/delete": {
+      "post": {
+        "description": "Remove a copy from the list. The snapshots it made stay. One that is not done cannot go on afterwards.",
+        "operationId": "post_api_owner_copies_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a copy from the list",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/copies/{id}/new": {
+      "post": {
+        "description": "Copy the snapshots that were made since a copy was last started. Those that were not picked then stay out.",
+        "operationId": "post_api_owner_copies_id_new",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Copy what is new",
         "tags": [
           "Backups"
         ],
@@ -16818,7 +17643,7 @@
     },
     "/api/owner/copies/{id}/stop": {
       "post": {
-        "description": "Stop copying. What was sent stays, and it can go on from there.",
+        "description": "Stop a copy. What it copied stays, and it can go on from there.",
         "operationId": "post_api_owner_copies_id_stop",
         "parameters": [
           {
@@ -16933,8 +17758,8 @@
                             "description": "The whole path on the server.",
                             "type": "string"
                           },
-                          "kept_copy": {
-                            "description": "It is a copy that is kept up to date (GET /api/owner/copies).",
+                          "is_clone": {
+                            "description": "It is a clone that is kept up to date (GET /api/owner/clones).",
                             "type": "boolean"
                           },
                           "old_copy": {
@@ -16952,7 +17777,7 @@
                         "required": [
                           "added_as",
                           "full_path",
-                          "kept_copy",
+                          "is_clone",
                           "old_copy",
                           "path",
                           "slot"
@@ -20092,10 +20917,15 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "other_runs": {
+                      "description": "A copy of a repo into another runs or waits, so no merge can start.",
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "merges"
+                    "merges",
+                    "other_runs"
                   ],
                   "type": "object"
                 }

@@ -31,11 +31,14 @@ const Repos = {
 		Compare.init();
 		Duplicates.init();
 		ReposScreen.init();
+		SnapshotsScreen.init();
 		if ( this.isOwner ) {
+			DrivesScreen.init();
 			await Clients.init();
 			await MergeScreen.init();
+			await CopyScreen.init();
 			await Moves.init();
-			await Copies.init();
+			await Clones.init();
 			await Remotes.init();
 		}
 		Changes.watch( "repos" , { refresh: () => this.refresh() } );

@@ -132,6 +132,27 @@ pub fn plan_of( layout: Layout , volume: &str , index: &Index ) -> Result<Vec<Co
 	})
 }
 
+/// What to make of the snapshots of a repo that is copied as it is: these, or
+/// all when none are named. The other answer is every snapshot it has.
+pub fn plan_copy( index: &Index , picked: &[ String ] ) -> Result<( Vec<Copied> , Vec<String> )> {
+	let mut snapshots = index.store.read( |tx| index.snapshots( tx ) )?;
+	snapshots.retain( |one| one.ready );
+	let known = snapshots.iter().map( |one| one.id.clone() ).collect();
+	let wanted = snapshots.into_iter().filter( |one| picked.is_empty() || picked.contains( &one.id ) );
+	let plan = wanted
+		.map( |one| Copied {
+			id: one.id,
+			host: one.host,
+			time: one.time,
+			strip: "/".into(),
+			put: "/".into(),
+			paths: one.paths,
+			..Copied::default()
+		})
+		.collect();
+	Ok( ( plan , known ) )
+}
+
 /// Something right in a volume.
 pub struct Top {
 	pub name: String,
