@@ -189,3 +189,8 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 
 /* Help and dialogs name whole paths, which have no spaces to break at. */
 .form-text, .modal-title, .modal-body { overflow-wrap: anywhere; }
+
+/* The Clean up screen: a snapshot in a few lines, with a box or a button. */
+.cleanup-row + .cleanup-row { margin-top: 0.9rem; }
+.cleanup-removed { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
+.cleanup-removed > div { flex: 1 1 16rem; min-width: 0; }

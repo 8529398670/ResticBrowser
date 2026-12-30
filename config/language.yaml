@@ -54,6 +54,7 @@ nav:
   copy: "Copy"
   merge: "Merge"
   remotes: "Remotes"
+  cleanup: "Clean up"
   account: "Account"
   appearance: "Appearance"
   shortcuts: "Shortcuts"
@@ -1108,6 +1109,49 @@ moves:
   delete_old: "Delete"
   delete_old_label: "Delete the old copy of {name}"
   delete_confirm: "Delete the old copy of {name} in {path}? The repo itself is somewhere else and stays. This cannot be undone."
+
+# The Clean up screen: snapshots taken off a list (static/js/restic_cleanup.js).
+cleanup:
+  description: "Take snapshots you do not need off a repo's list. No file contents are deleted, so this does not free space, and you can put a snapshot back."
+  leftovers_heading: "Leftovers"
+  leftovers_help: "Another snapshot of the same folders, computer and date has everything these have. That happens when a backup is run again for files it could not read."
+  leftovers_none: "There are no leftovers."
+  why_same: "It has the same files as {keep}, which stays."
+  why_missing_one: "It is missing {count} file. The complete one, {keep}, stays."
+  why_missing_many: "It is missing {count} files. The complete one, {keep}, stays."
+  remove: "Remove"
+  remove_one: "Remove {count} snapshot"
+  remove_many: "Remove {count} snapshots"
+  confirm_one: "Remove this snapshot from the list? You can put it back until the repo is pruned with restic."
+  confirm_many: "Remove these {count} snapshots from the list? You can put them back until the repo is pruned with restic."
+  removed_toast_one: "{count} snapshot was removed."
+  removed_toast_many: "{count} snapshots were removed."
+  # The card for any other snapshot.
+  any_heading: "Remove another snapshot"
+  any_help: "Pick one to see whether it has files that no other snapshot of its repo has."
+  repo: "Repo"
+  snapshot: "Snapshot"
+  pick: "Pick a snapshot"
+  looking: "Looking for files that only this one has."
+  only_none: "Every file in it is in another snapshot of this repo too."
+  only_one: "{count} file ({size}) is in no other snapshot of this repo:"
+  only_many: "{count} files ({size}) are in no other snapshot of this repo:"
+  only_more: "And {count} more."
+  sure: "Remove it anyway. I will not see these files until I put it back, and a prune would delete them."
+  any_remove: "Remove this snapshot"
+  # What was removed.
+  removed_heading: "Removed"
+  removed_help: "Putting one back works as long as nobody has pruned the repo with restic since."
+  removed_none: "Nothing has been removed."
+  removed_at: "Removed {when}"
+  put_back: "Put back"
+  back_toast: "The snapshot is back."
+  # Why nothing can be removed from a repo now.
+  problem_in_config: "{repo} is listed in config.yaml, and those are only read."
+  problem_remote: "This works only for repos on a drive in a slot."
+  problem_not_connected: "The drive with {repo} is not connected."
+  problem_read_only: "The drive with {repo} is mounted read-only. docker/slots.sh mounts it with --writable."
+  problem_in_use: "Something else is using {repo} now. Try again when it is done."
 
 # The Copy screen: a repo into another (static/js/restic_copy.js). Words that are
 # not here are those of the Merge screen.

@@ -32,9 +32,13 @@ CONTAINER_SECRET="/app/config/secret.key"
 # the full id of the commit they were built from.
 SHIPPED_IMAGE="restic-browser-shipped"
 
-# What `hostname` prints on the deployment computer. Compiling this app there
-# overloads it, so an unattended deploy there runs shipped images only.
-DEPLOY_HOSTNAME="morpheous-HP-EliteDesk-800-G3-TWR"
+# Whether this is a checkout that autodeploy made, on the deployment computer.
+# Compiling this app there overloads it, so an unattended deploy there runs
+# shipped images only.
+in_autodeploy() {
+	case "$PWD/" in */autodeploy/worktrees/*) return 0 ;; esac
+	return 1
+}
 
 # config_dir_run runs the binary with the project's config/ folder mounted at
 # /work, as the invoking user: for the commands that create or rewrite files
@@ -160,7 +164,7 @@ build_image() {
 
 	if use_shipped_image; then
 		echo "Using the image shipped for commit $( git rev-parse --short HEAD ), version ${VERSION}. Nothing is built here."
-	elif [ "$( hostname )" = "$DEPLOY_HOSTNAME" ] && [ ! -t 0 ]; then
+	elif in_autodeploy && [ ! -t 0 ]; then
 		echo "ERROR: no image was shipped for commit $( git rev-parse --short HEAD ), and this computer does not" >&2
 		echo "       compile the app unattended. Nothing was started or replaced. Run" >&2
 		echo "       docker/ship.sh on the development machine, then deploy again." >&2

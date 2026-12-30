@@ -22,6 +22,7 @@ pub mod owner;
 pub mod page;
 pub mod remotes;
 pub mod restic_repos;
+pub mod removed_snapshots;
 pub mod roles;
 pub mod sessions;
 pub mod soft_delete;

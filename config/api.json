@@ -14858,6 +14858,428 @@
         ]
       }
     },
+    "/api/owner/cleanup": {
+      "get": {
+        "description": "The snapshots that another one makes needless, as when a backup was run again for the files it could not read, and those that were removed and can be put back.",
+        "operationId": "get_api_owner_cleanup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "leftovers": {
+                      "items": {
+                        "properties": {
+                          "host": {
+                            "type": "string"
+                          },
+                          "keep": {
+                            "description": "The snapshot of the same computer, date and folders that has everything this one has.",
+                            "type": "string"
+                          },
+                          "missing_files": {
+                            "description": "How many files that one has and this one does not.",
+                            "type": "integer"
+                          },
+                          "paths": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "type": "string"
+                          },
+                          "tags": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "time": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "host",
+                          "keep",
+                          "missing_files",
+                          "paths",
+                          "repo",
+                          "snapshot",
+                          "tags",
+                          "time"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "removed": {
+                      "items": {
+                        "properties": {
+                          "host": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "removed_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "type": "string"
+                          },
+                          "tags": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "time": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "host",
+                          "id",
+                          "paths",
+                          "removed_at",
+                          "repo",
+                          "snapshot",
+                          "tags",
+                          "time"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "repos": {
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "description": "Why nothing can be removed from it now: in_config, remote, not_connected, read_only or in_use. Null when it can.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "problem"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "leftovers",
+                    "removed",
+                    "repos"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Snapshots to clean up",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/cleanup/only": {
+      "get": {
+        "description": "What would be in no snapshot of its repo any more if this one was removed.",
+        "operationId": "get_api_owner_cleanup_only",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The whole id of a snapshot.",
+            "in": "query",
+            "name": "snapshot",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "bytes": {
+                      "type": "integer"
+                    },
+                    "files": {
+                      "description": "How many files no other snapshot of the repo has, at any path.",
+                      "type": "integer"
+                    },
+                    "some": {
+                      "description": "The paths of some of them.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "bytes",
+                    "files",
+                    "some"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What only one snapshot has",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/cleanup/remove": {
+      "post": {
+        "description": "Take a snapshot off a repo's list. No file contents are deleted, so this frees no space, and the snapshot can be put back until somebody prunes the repo with restic.",
+        "operationId": "post_api_owner_cleanup_remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "keep": {
+                    "default": "",
+                    "description": "The snapshot that has everything it has. restic compares the two first, and nothing is removed if that is not so. Empty to remove it whatever others have.",
+                    "type": "string"
+                  },
+                  "lost_files": {
+                    "default": 0,
+                    "description": "Without `keep`: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed.",
+                    "type": "integer"
+                  },
+                  "repo": {
+                    "type": "string"
+                  },
+                  "snapshot": {
+                    "description": "The whole id of the snapshot to remove.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "repo",
+                  "snapshot"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "description": "What puts it back.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a snapshot",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/cleanup/removed/{id}/put-back": {
+      "post": {
+        "description": "Put a removed snapshot back, with its old id. It is refused when the repo no longer has all of its files.",
+        "operationId": "post_api_owner_cleanup_removed_id_put_back",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Put a snapshot back",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/clients": {
       "get": {
         "description": "The linked computers, and what each backs up.",

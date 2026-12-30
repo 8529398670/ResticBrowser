@@ -7,6 +7,7 @@ mod admin;
 mod api_keys;
 mod appearance;
 mod changes;
+mod cleanup;
 mod client;
 mod clients;
 mod clones;

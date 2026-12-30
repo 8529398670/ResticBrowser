@@ -1,6 +1,6 @@
 # Restic Browser
 
-A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also copy one repo into another, and merge several into a new one. It only reads a repo until its owner lets it accept backups, or copies or merges others into it, and then it only adds: it never changes or prunes one. The only thing it deletes is a second set of a repo's files: the old one after a checked move, or a clone you remove. Repos can be on drives, on Samba shares and in clouds.
+A web page that shows one file tree for all the snapshots in your restic repos. Other computers can also back their folders up to it. It can also copy one repo into another, and merge several into a new one. It only reads a repo until its owner lets it accept backups, or copies or merges others into it, and then it only adds: it never changes or prunes one. You can take snapshots off its list, which deletes no file contents and can be undone. The only files it deletes are a second set of a repo's: the old one after a checked move, or a clone you remove. Repos can be on drives, on Samba shares and in clouds.
 
 - **Browse**: every path from every snapshot, once. Pick a row to see a dot for each snapshot and, beside the tree, each version to download or preview.
 - **Views**: all paths merged, moved files joined, newest of everything, or one point in time. Repos show as a folder each or as one tree.
@@ -10,6 +10,7 @@ A web page that shows one file tree for all the snapshots in your restic repos. 
 - **Snapshots**: every snapshot of every repo.
 - **Repos**: how each repo's scan went. The owner adds and moves repos here.
 - **Drives**: what each drive slot holds.
+- **Clean up**: snapshots you do not need, taken off a repo's list or put back.
 - **Copy**: the snapshots of one repo added to another, and clones of whole repos.
 - **Merge**: several repos copied into one new repo, with one folder structure.
 - **Servers**: other servers of this app, linked with this one, and the repos each shares.
@@ -47,6 +48,16 @@ The **Drives** screen shows the same: each slot with the label, model, device an
 The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by default; empty turns them off). Drives are mounted read-only, unless you add `--writable` (see below). New drives reach a running container only on a Linux host. With Docker Desktop or colima, put folders in the slots and run `docker/restart.sh` after a change.
 
 Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.
+
+## Clean up snapshots
+
+The **Clean up** screen takes snapshots off the list of a repo. The repo has to be one added on the Repos screen, on a drive that is mounted writable (`docker/slots.sh mount ... --writable`).
+
+- **Leftovers** are snapshots that another one of the same folders, computer and date has everything of. A backup that was run again for files it could not read leaves one. restic compares the two once more before anything goes.
+- **Any other snapshot** can go too. The screen first shows which of its files no other snapshot of the repo has.
+- **Put back** works until the repo is pruned with `restic prune`. The app keeps the snapshot's own small file for it.
+
+Nothing is removed while something else is using the repo. No file contents are deleted, so this frees no space: only `restic prune`, which you run yourself, does. An old copy or a clone that still has the snapshot is not changed, and the app then no longer deletes its files.
 
 ## Move a repo
 
@@ -192,7 +203,7 @@ By default each computer gets a repo of its own. Its password is shown once: sav
 
 **On the computer**, the program is in `~/Library/Application Support/restic-client` (Mac), `~/.local/share/restic-client` (Linux) or `%LOCALAPPDATA%\restic-client` (Windows). `restic-client status`, `run`, `ssh` and `uninstall` are there for the terminal. macOS asks for permission the first time it reads a removable drive or a folder such as Documents.
 
-**What it cannot do.** A computer can only add to the repos its backups use. It cannot delete or replace anything in them, and **Unlink** ends its access at once. It does get the repo's password for each run, so it could read a copy of the repo it had some other way. Nothing here removes old snapshots, so repos only grow.
+**What it cannot do.** A computer can only add to the repos its backups use. It cannot delete or replace anything in them, and **Unlink** ends its access at once. It does get the repo's password for each run, so it could read a copy of the repo it had some other way. No old snapshots are removed by themselves, so repos only grow.
 
 Without Docker, `scripts/build_client.sh` builds the program that the server hands out.
 

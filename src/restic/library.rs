@@ -161,6 +161,11 @@ impl Repo {
 		self.adding.load( Ordering::SeqCst ) > 0
 	}
 
+	/// This app adds to it, reads all of it or changes its place now.
+	pub(super) fn is_worked_on( &self ) -> bool {
+		[ &self.closing , &self.importing , &self.cloning , &self.moving ].iter().any( |flag| flag.load( Ordering::SeqCst ) ) || self.is_added_to()
+	}
+
 	pub fn is_connected( &self ) -> bool {
 		self.folder().is_some()
 	}
@@ -320,13 +325,15 @@ pub struct Library {
 	pub runner: Runner,
 	pub merges: Merger,
 	pub moves: Mover,
+	/// Held while a snapshot is taken off a list or put back.
+	pub(super) cleaning: Mutex<()>,
 	pub imports: Importer,
 	pub clones: Cloner,
 	pub remotes: Arc<Remotes>,
 	pub(super) stop: AtomicBool,
 }
 
-fn lock<T>( mutex: &Mutex<T> ) -> MutexGuard<'_ , T> {
+pub(super) fn lock<T>( mutex: &Mutex<T> ) -> MutexGuard<'_ , T> {
 	mutex.lock().unwrap_or_else( |err| err.into_inner() )
 }
 
@@ -365,6 +372,7 @@ impl Library {
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
 			merges: Merger::default(),
 			moves: Mover::default(),
+			cleaning: Mutex::new( () ),
 			imports: Importer::default(),
 			clones: Cloner::default(),
 			remotes: Arc::new( Remotes::new( config , store.clone() , Arc::new( Links::new( config , app_dir , store.clone() ) ) ) ),

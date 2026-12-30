@@ -4,7 +4,8 @@
 //! the hash it is named by.
 //!
 //! A move (`moving`) makes a whole copy of a repo with it, and is the only one
-//! to delete: a copy that is not the repo, or not any more.
+//! to delete: a copy that is not the repo, or not any more. Taking a snapshot off
+//! the list (`cleanup`) is left to restic, which locks the repo for it.
 
 use std::collections::HashSet;
 use std::fs::{ self , File };

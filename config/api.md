@@ -58,6 +58,10 @@ An error reply is a JSON object whose `error` says what went wrong.
 | GET | [`/api/maps`](#get-apimaps) | The reconstruction maps | browser session or API key, admins |
 | POST | [`/api/maps`](#post-apimaps) | Make a reconstruction map | browser session or API key, admins |
 | GET | [`/api/maps/download`](#get-apimapsdownload) | Download a reconstruction map | browser session or API key, admins |
+| GET | [`/api/owner/cleanup`](#get-apiownercleanup) | Snapshots to clean up | browser session only, the owner |
+| GET | [`/api/owner/cleanup/only`](#get-apiownercleanuponly) | What only one snapshot has | browser session only, the owner |
+| POST | [`/api/owner/cleanup/remove`](#post-apiownercleanupremove) | Remove a snapshot | browser session only, the owner |
+| POST | [`/api/owner/cleanup/removed/{id}/put-back`](#post-apiownercleanupremovedidput-back) | Put a snapshot back | browser session only, the owner |
 | GET | [`/api/owner/clients`](#get-apiownerclients) | The linked computers | browser session only, the owner |
 | POST | [`/api/owner/clients/install`](#post-apiownerclientsinstall) | Link a new computer | browser session only, the owner |
 | POST | [`/api/owner/clients/{id}`](#post-apiownerclientsid) | Change a linked computer | browser session only, the owner |
@@ -351,6 +355,125 @@ A reconstruction map as a tar. Unpacked, it is a folder restic can list the file
 **Reply 200**: The map, always as an attachment
 
 Text, as `application/x-tar`.
+
+### GET /api/owner/cleanup
+
+Snapshots to clean up
+
+The snapshots that another one makes needless, as when a backup was run again for the files it could not read, and those that were removed and can be put back.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `leftovers` | array of object | yes |  |  |
+| `leftovers[].host` | string | yes |  |  |
+| `leftovers[].keep` | string | yes |  | The snapshot of the same computer, date and folders that has everything this one has. |
+| `leftovers[].missing_files` | integer | yes |  | How many files that one has and this one does not. |
+| `leftovers[].paths` | array of string | yes |  |  |
+| `leftovers[].repo` | string | yes |  |  |
+| `leftovers[].snapshot` | string | yes |  |  |
+| `leftovers[].tags` | array of string | yes |  |  |
+| `leftovers[].time` | string (date-time) | yes |  |  |
+| `removed` | array of object | yes |  |  |
+| `removed[].host` | string | yes |  |  |
+| `removed[].id` | string | yes |  |  |
+| `removed[].paths` | array of string | yes |  |  |
+| `removed[].removed_at` | string (date-time) or null | yes |  |  |
+| `removed[].repo` | string | yes |  |  |
+| `removed[].snapshot` | string | yes |  |  |
+| `removed[].tags` | array of string | yes |  |  |
+| `removed[].time` | string (date-time) | yes |  |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].name` | string | yes |  |  |
+| `repos[].problem` | string or null | yes |  | Why nothing can be removed from it now: in_config, remote, not_connected, read_only or in_use. Null when it can. |
+
+### GET /api/owner/cleanup/only
+
+What only one snapshot has
+
+What would be in no snapshot of its repo any more if this one was removed.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  |  |
+| `snapshot` | query | string | no |  | The whole id of a snapshot. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bytes` | integer | yes |  |  |
+| `files` | integer | yes |  | How many files no other snapshot of the repo has, at any path. |
+| `some` | array of string | yes |  | The paths of some of them. |
+
+### POST /api/owner/cleanup/remove
+
+Remove a snapshot
+
+Take a snapshot off a repo's list. No file contents are deleted, so this frees no space, and the snapshot can be put back until somebody prunes the repo with restic.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `keep` | string | no | default `` | The snapshot that has everything it has. restic compares the two first, and nothing is removed if that is not so. Empty to remove it whatever others have. |
+| `lost_files` | integer | no | default `0` | Without `keep`: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed. |
+| `repo` | string | yes |  |  |
+| `snapshot` | string | yes |  | The whole id of the snapshot to remove. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | What puts it back. |
+
+### POST /api/owner/cleanup/removed/{id}/put-back
+
+Put a snapshot back
+
+Put a removed snapshot back, with its old id. It is refused when the repo no longer has all of its files.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
 
 ### GET /api/owner/clients
 

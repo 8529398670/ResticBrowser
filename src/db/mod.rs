@@ -83,6 +83,8 @@ pub const LINK_SELF: Bucket = Bucket( "link_self" );
 pub const MERGES: Bucket = Bucket( "merges" );
 /// Moves of repos to another place. Only `control.db` uses it.
 pub const MOVES: Bucket = Bucket( "moves" );
+/// Snapshots taken out of a repo, to be put back. Only `control.db` uses it.
+pub const REMOVED_SNAPSHOTS: Bucket = Bucket( "removed_snapshots" );
 /// Remotes added in the app, and what is imported from where. Only `control.db`
 /// uses them.
 pub const REMOTES: Bucket = Bucket( "remotes" );
@@ -134,6 +136,7 @@ pub const BUCKETS: &[ Bucket ] = &[
 	LINK_SELF,
 	MERGES,
 	MOVES,
+	REMOVED_SNAPSHOTS,
 	REMOTES,
 	IMPORTS,
 	CLONES,

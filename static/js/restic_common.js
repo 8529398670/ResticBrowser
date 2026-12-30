@@ -34,6 +34,7 @@ const Repos = {
 		SnapshotsScreen.init();
 		if ( this.isOwner ) {
 			DrivesScreen.init();
+			CleanupScreen.init();
 			await Clients.init();
 			await MergeScreen.init();
 			await CopyScreen.init();

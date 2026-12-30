@@ -80,6 +80,7 @@
 						<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
 						<a class="nav-link" href="/drives" data-nav="drives"><i class="bi bi-device-hdd" aria-hidden="true"></i><span data-i18n="nav.drives"></span></a>
 						<a class="nav-link" href="/remotes" data-nav="remotes"><i class="bi bi-cloud" aria-hidden="true"></i><span data-i18n="nav.remotes"></span></a>
+						<a class="nav-link" href="/clean-up" data-nav="cleanup"><i class="bi bi-eraser" aria-hidden="true"></i><span data-i18n="nav.cleanup"></span></a>
 					</div>
 					<div class="sidebar-group" hidden>
 						<h3 class="sidebar-heading" data-i18n="nav.transfer_heading"></h3>
@@ -932,6 +933,53 @@
 									<tbody></tbody>
 								</table>
 							</div>
+						</div>
+					</section>
+				</section>
+
+				<!-- Clean up: snapshots taken off a list and put back (restic_cleanup.js). -->
+				<section class="view view-wide" data-view="cleanup" data-path="/clean-up" id="cleanup-panel" hidden>
+					<p class="view-description" data-i18n="cleanup.description"></p>
+
+					<section class="card" aria-labelledby="cleanup-leftovers-heading">
+						<div class="card-body">
+							<h3 id="cleanup-leftovers-heading" class="card-title" data-i18n="cleanup.leftovers_heading"></h3>
+							<p class="text-body-secondary" data-i18n="cleanup.leftovers_help"></p>
+							<p id="cleanup-leftovers-none" class="mb-0" data-i18n="cleanup.leftovers_none" hidden></p>
+							<ul id="cleanup-leftovers" class="list-unstyled cleanup-list"></ul>
+							<button id="cleanup-remove" type="button" class="btn btn-primary" data-write disabled hidden></button>
+						</div>
+					</section>
+
+					<section class="card" aria-labelledby="cleanup-any-heading" data-write>
+						<div class="card-body">
+							<h3 id="cleanup-any-heading" class="card-title" data-i18n="cleanup.any_heading"></h3>
+							<p class="text-body-secondary" data-i18n="cleanup.any_help"></p>
+							<div class="row g-3 mb-3">
+								<div class="col-md-4">
+									<label for="cleanup-any-repo" class="form-label" data-i18n="cleanup.repo"></label>
+									<select id="cleanup-any-repo" class="form-select"></select>
+								</div>
+								<div class="col-md-8">
+									<label for="cleanup-any-snapshot" class="form-label" data-i18n="cleanup.snapshot"></label>
+									<select id="cleanup-any-snapshot" class="form-select"></select>
+								</div>
+							</div>
+							<div id="cleanup-any-result" aria-live="polite"></div>
+							<div id="cleanup-any-sure-row" class="form-check mb-3" hidden>
+								<input id="cleanup-any-sure" class="form-check-input" type="checkbox" />
+								<label class="form-check-label" for="cleanup-any-sure" data-i18n="cleanup.sure"></label>
+							</div>
+							<button id="cleanup-any-remove" type="button" class="btn btn-outline-danger" data-i18n="cleanup.any_remove" disabled hidden></button>
+						</div>
+					</section>
+
+					<section class="card" aria-labelledby="cleanup-removed-heading">
+						<div class="card-body">
+							<h3 id="cleanup-removed-heading" class="card-title" data-i18n="cleanup.removed_heading"></h3>
+							<p class="text-body-secondary" data-i18n="cleanup.removed_help"></p>
+							<p id="cleanup-removed-none" class="mb-0" data-i18n="cleanup.removed_none" hidden></p>
+							<ul id="cleanup-removed" class="list-unstyled cleanup-list mb-0"></ul>
 						</div>
 					</section>
 				</section>
@@ -2154,6 +2202,7 @@
 	<script src="/js/restic_repos.js"></script>
 	<script src="/js/restic_drives.js"></script>
 	<script src="/js/restic_snapshots.js"></script>
+	<script src="/js/restic_cleanup.js"></script>
 	<script src="/js/restic_moves.js"></script>
 	<script src="/js/restic_clones.js"></script>
 	<script src="/js/restic_remotes.js"></script>

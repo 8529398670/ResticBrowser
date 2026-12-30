@@ -1,6 +1,7 @@
 //! The index of one repo: every path that was in any snapshot, once. It has a
 //! database of its own, and can always be made again from the repo.
 
+pub mod clean;
 pub mod finish;
 pub mod query;
 pub mod runs;
