@@ -275,7 +275,7 @@ impl Store {
 	pub fn write<R>( &self , work: impl FnOnce( &Tx ) -> Result<R> ) -> Result<R> {
 		let _turn = self.writer.enter()?;
 		let tx = Tx {
-			inner: Inner::Write( self.db.begin_write()? ),
+			inner: Inner::Write( self.begin_write()? ),
 			store: self,
 			after_commit: RefCell::default(),
 		};
@@ -312,8 +312,16 @@ impl Store {
 		file::copy( &self.db , to )
 	}
 
+	/// Each commit saves what redb needs to open the file again. Without it, a
+	/// server that was cut off reads every database whole before it answers.
+	fn begin_write( &self ) -> Result<redb::WriteTransaction> {
+		let mut raw = self.db.begin_write()?;
+		raw.set_quick_repair( true );
+		Ok( raw )
+	}
+
 	fn prepare( &self , is_new: bool , migrations: &'static [ Migration ] ) -> Result<()> {
-		let raw = self.db.begin_write()?;
+		let raw = self.begin_write()?;
 		for bucket in BUCKETS {
 			raw.open_table( bucket.table() )?;
 		}
@@ -601,4 +609,33 @@ pub fn set_private( path: &Path ) -> Result<()> {
 
 fn missing_table( err: &TableError ) -> bool {
 	matches!( err , TableError::TableDoesNotExist( _ ) )
+}
+
+#[cfg( test )]
+mod tests {
+	use std::sync::Arc;
+	use std::sync::atomic::{ AtomicBool , Ordering };
+
+	use super::*;
+
+	#[test]
+	fn a_database_that_was_cut_off_opens_without_being_read_whole() {
+		let folder = tempfile::tempdir().unwrap();
+		let ( path , cut ) = ( folder.path().join( "app.db" ) , folder.path().join( "cut.db" ) );
+		let options = Options { root: Key::random() , encrypt: true , migrations: INSTANCE_MIGRATIONS };
+		let store = Store::open( &path , &options ).unwrap();
+		for n in 0..20 {
+			store.write( |tx| tx.put( BUCKETS[ 0 ] , format!( "{n}" ).as_str() , &"x".repeat( 9000 ) ) ).unwrap();
+		}
+		// What is on the disk while it is open is what a kill leaves.
+		fs::copy( &path , &cut ).unwrap();
+		let read_whole = Arc::new( AtomicBool::new( false ) );
+		let seen = read_whole.clone();
+		let db = Database::builder().set_repair_callback( move |_| seen.store( true , Ordering::SeqCst ) ).create( &cut ).unwrap();
+		drop( db );
+		assert!( !read_whole.load( Ordering::SeqCst ) );
+		let again = Store::open( &cut , &options ).unwrap();
+		let kept: Option<String> = again.read( |tx| tx.get( BUCKETS[ 0 ] , "19" ) ).unwrap();
+		assert_eq!( kept.map( |text| text.len() ) , Some( 9000 ) );
+	}
 }

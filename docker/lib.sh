@@ -515,14 +515,14 @@ load_last_deployment() {
 	fi
 }
 
-# wait_healthy waits up to 30 seconds for the container to pass the image's
+# wait_healthy waits up to 3 minutes for the container to pass the image's
 # own healthcheck (/app/server health). If it stops or never answers, it
 # says which, shows the last log lines, and exits 1 instead of announcing a
 # success that is not there.
 wait_healthy() {
 	local status="starting" state
-	echo "Waiting for it to answer (up to 30 seconds)..."
-	for _ in $( seq 1 60 ); do
+	echo "Waiting for it to answer (up to 3 minutes)..."
+	for _ in $( seq 1 360 ); do
 		sleep 0.5
 		state="$( docker inspect -f '{{.State.Status}}' "$docker_container" 2>/dev/null || echo "gone" )"
 		if [ "$state" != "running" ]; then
@@ -538,7 +538,7 @@ wait_healthy() {
 	if [ "$status" != "healthy" ]; then
 		echo "" >&2
 		if [ "$status" = "starting" ]; then
-			echo "ERROR: ${docker_container} is running but not answering after 30 seconds." >&2
+			echo "ERROR: ${docker_container} is running but not answering after 3 minutes." >&2
 		else
 			echo "ERROR: ${docker_container} stopped (status: ${status}, exit code $( docker inspect -f '{{.State.ExitCode}}' "$docker_container" 2>/dev/null || echo "?" ))." >&2
 		fi
