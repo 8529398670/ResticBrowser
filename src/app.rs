@@ -253,6 +253,16 @@ impl App {
 		result
 	}
 
+	/// Does the moves of folders inside repos that are to be done.
+	pub fn run_folder_moves( &self ) -> crate::errors::Result<String> {
+		let changes = self.changes.clone();
+		let result = self.restic.run_folder_moves( Arc::new( move || changes.publish_everywhere( crate::restic::rearrange::TOPIC ) ) );
+		if !result.as_ref().is_ok_and( |note| note == "nothing to move" ) {
+			self.repos_changed();
+		}
+		result
+	}
+
 	/// Brings the clones of repos up to date that are due.
 	pub fn run_clones( &self ) -> crate::errors::Result<String> {
 		let changes = self.changes.clone();

@@ -39,6 +39,7 @@ const Repos = {
 			await MergeScreen.init();
 			await CopyScreen.init();
 			await Moves.init();
+			await FolderMoves.init();
 			await Clones.init();
 			await Remotes.init();
 			await Servers.init();

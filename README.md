@@ -79,6 +79,17 @@ docker/slots.sh mount 1 /dev/sdb1 --writable --keep
 
 An old copy is never used in place of the repo, not even while the drive of the repo is away. A repo listed in `config.yaml` is moved by hand.
 
+## Move a folder inside a repo
+
+On the Browse screen, pick a folder and choose **Move…**, then open the folder it is to go into. Change the end of the path to give it another name. **Next** shows what the move would do, and **Move** starts it. The Repos screen shows how far it is.
+
+- The folder moves in every snapshot that has it. A snapshot cannot be changed, so each gets one that takes its place, with the same date, computer and tags. No file contents are read or copied, so size does not matter.
+- If there is a folder at the new place, the two become one. If different files would get the same path, nothing is changed and the paths are listed.
+- All new snapshots are compared with the old ones, and `restic check` runs, before an old one is taken off the list. The old ones are then on the **Clean up** screen, and can be put back until the repo is pruned.
+- An import into the folder goes to its new place from then on. A backup of a linked computer, a daily copy into the repo, or an import into a folder above saves to its own paths, so the old folder is back after its next run. The dialog names them.
+- A clone of the repo keeps the old snapshots beside the new ones.
+- It works for repos that were added here and are on a drive mounted writable. No backup or import into the repo runs meanwhile. A move goes on after a restart.
+
 ## Copy into another repo
 
 A copy adds the snapshots of one repo to another repo, which keeps its own password and all that is in it. On the **Copy** screen, or with **Copy into…** in the row of a repo:

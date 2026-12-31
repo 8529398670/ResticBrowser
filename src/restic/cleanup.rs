@@ -10,7 +10,7 @@ use rustic_core::{ DataId , TreeId };
 
 use super::files::Files;
 use super::library::{ Library , Repo , lock };
-use super::reader;
+use super::reader::{ self , Found , Password };
 use super::store::{ Kind , Name };
 use crate::errors::{ Result , conflict , not_found , unavailable };
 use crate::index::Index;
@@ -121,22 +121,29 @@ impl Library {
 				}
 			}
 		}
-		let Some( content ) = folder.whole( &name( id )? )? else { anyhow::bail!( "the snapshot's own file is damaged, so nothing was removed" ) };
 		let found = reader::open( folder.clone() , &password )?.snapshots()?.into_iter().find( |one| one.id == id );
 		let found = found.ok_or_else( || not_found( "this repo has no such snapshot" ) )?;
+		self.take_off( &folder , &password , found )
+	}
+
+	/// Takes a snapshot off the list once it is sure that it may go. The caller
+	/// sees to it that nothing else is at work on the repo.
+	pub(super) fn take_off( &self , folder: &Files , password: &Password , found: Found ) -> Result<RemovedSnapshot> {
+		let id = found.id.as_str();
+		let Some( content ) = folder.whole( &name( id )? )? else { anyhow::bail!( "the snapshot's own file is damaged, so nothing was removed" ) };
 		let one = RemovedSnapshot {
 			fingerprint: folder.fingerprint().unwrap_or_default(),
 			snapshot: id.to_string(),
 			content: hex::encode( content ),
 			tree: found.tree.to_hex().to_string(),
 			time: found.time,
-			host: found.host,
-			paths: found.paths,
-			tags: found.tags,
+			host: found.host.clone(),
+			paths: found.paths.clone(),
+			tags: found.tags.clone(),
 			..RemovedSnapshot::default()
 		};
 		let one = self.store.write( |tx| removed_snapshots::add( tx , one ) )?;
-		let done = self.runner.forget( &folder , &password , id );
+		let done = self.runner.forget( folder , password , id );
 		if folder.has( "snapshots" , id ) {
 			self.store.write( |tx| removed_snapshots::remove( tx , &one.id ) )?;
 			done?;

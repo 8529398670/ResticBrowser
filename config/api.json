@@ -18523,6 +18523,383 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/folder-moves": {
+      "get": {
+        "description": "The moves of folders inside repos, newest first, and how far each is.",
+        "operationId": "get_api_owner_folder_moves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "moves": {
+                      "items": {
+                        "properties": {
+                          "clashes": {
+                            "description": "Paths that two different files would have.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "done": {
+                            "type": "integer"
+                          },
+                          "ended_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "phase": {
+                            "description": "What it does while it runs: reading, writing, checking or replacing. Null while another goes first.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "problem": {
+                            "description": "Why it waits or failed.",
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "snapshots": {
+                            "description": "How many snapshots have the folder.",
+                            "type": "integer"
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "description": "running, waiting, stopped, failed or done.",
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "description": "It was asked to stop and is about to.",
+                            "type": "boolean"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "description": "Snapshots, of this phase.",
+                            "type": "integer"
+                          },
+                          "unfinished": {
+                            "description": "Some new snapshots were made, and it is not done.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "clashes",
+                          "done",
+                          "ended_at",
+                          "from",
+                          "id",
+                          "phase",
+                          "problem",
+                          "repo",
+                          "snapshots",
+                          "started_at",
+                          "state",
+                          "stopping",
+                          "to",
+                          "total",
+                          "unfinished"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "moves"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The moves of folders",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/folder-moves/{id}/continue": {
+      "post": {
+        "description": "Have a stopped or failed move of a folder go on. Snapshots that came since are moved too.",
+        "operationId": "post_api_owner_folder_moves_id_continue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Continue a move of a folder",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/folder-moves/{id}/delete": {
+      "post": {
+        "description": "Take a move of a folder off the list. The snapshots stay as they are.",
+        "operationId": "post_api_owner_folder_moves_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove a move of a folder from the list",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/folder-moves/{id}/stop": {
+      "post": {
+        "description": "Stop a move of a folder. New snapshots that it made stay beside the old ones until it goes on.",
+        "operationId": "post_api_owner_folder_moves_id_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop a move of a folder",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/import-folders": {
       "get": {
         "description": "What is in a folder that can be imported: on a remote, or on a drive in a slot.",
@@ -24049,6 +24426,257 @@
           }
         ],
         "summary": "Remove a repo from this app",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/folders/move": {
+      "post": {
+        "description": "Move a folder to another place inside its repo, in every snapshot that has it. Each of those is replaced by one with the same date, computer and tags, after all new ones were compared with the old. No file contents are read or written. The old snapshots can be put back on the Clean up screen until the repo is pruned.",
+        "operationId": "post_api_owner_repos_name_folders_move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it.",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "to": {
+                    "description": "The whole path it gets, with its name: /School/Notes. Folders on the way are made.",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a folder inside a repo",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/repos/{name}/folders/preview": {
+      "post": {
+        "description": "What moving a folder inside its repo would do. Nothing is changed.",
+        "operationId": "post_api_owner_repos_name_folders_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it.",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "to": {
+                    "description": "The whole path it gets, with its name: /School/Notes. Folders on the way are made.",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "bytes": {
+                      "type": "integer"
+                    },
+                    "clashes": {
+                      "description": "Paths that two different files would have. With any, the move cannot be done. At most 100.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "clones": {
+                      "description": "Clones of the repo. They keep the old snapshots beside the new ones.",
+                      "type": "integer"
+                    },
+                    "comes_back": {
+                      "description": "What saves to the old place, so the folder is there again after its next run.",
+                      "items": {
+                        "properties": {
+                          "kind": {
+                            "description": "backup (of a linked computer), import or copy.",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "files": {
+                      "description": "What the newest state of the folder holds.",
+                      "type": "integer"
+                    },
+                    "follows": {
+                      "description": "Imports that go to the new place from then on.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "joined": {
+                      "description": "How many of them have something at the new place already, which it is joined with.",
+                      "type": "integer"
+                    },
+                    "snapshots": {
+                      "description": "How many snapshots have the folder. Each gets one that takes its place.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "bytes",
+                    "clashes",
+                    "clones",
+                    "comes_back",
+                    "files",
+                    "follows",
+                    "joined",
+                    "snapshots"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview a move of a folder",
         "tags": [
           "Backups"
         ],

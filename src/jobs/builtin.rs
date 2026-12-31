@@ -19,6 +19,8 @@ const SLOTS_EVERY: Duration = Duration::from_secs( 30 );
 pub const MERGE: &str = "merge";
 /// The job that moves repos to another place.
 pub const MOVES: &str = "moves";
+/// The job that moves folders inside repos.
+pub const FOLDER_MOVES: &str = "folder-moves";
 /// The job that looks whether the repos on remotes are there.
 pub const REMOTES: &str = "remotes";
 /// The job that keeps clones of repos up to date.
@@ -41,6 +43,7 @@ pub fn start( app: &Arc<App> ) {
 	let _ = app.jobs.run_now( REPOS );
 	let _ = app.jobs.run_now( MERGE );
 	let _ = app.jobs.run_now( MOVES );
+	let _ = app.jobs.run_now( FOLDER_MOVES );
 	let _ = app.jobs.run_now( IMPORTS );
 }
 
@@ -70,6 +73,7 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 	if app.restic.has_slots() {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
 		defs.push( def( MOVES , SLOTS_EVERY , blocking( app , run_moves ) ) );
+		defs.push( def( FOLDER_MOVES , SLOTS_EVERY , blocking( app , run_folder_moves ) ) );
 		defs.push( def( IMPORTS , SLOTS_EVERY , blocking( app , run_imports ) ) );
 		defs.push( def( CLONES , SLOTS_EVERY , blocking( app , run_clones ) ) );
 	}
@@ -105,6 +109,10 @@ fn run_merge( app: &App ) -> Result<String> {
 
 fn run_moves( app: &App ) -> Result<String> {
 	app.run_moves()
+}
+
+fn run_folder_moves( app: &App ) -> Result<String> {
+	app.run_folder_moves()
 }
 
 fn run_imports( app: &App ) -> Result<String> {

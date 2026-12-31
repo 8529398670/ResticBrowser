@@ -14,6 +14,7 @@ use super::map::{ Kept , Maps };
 use super::importing::Importer;
 use super::merge::Merger;
 use super::moving::Mover;
+use super::rearrange::Rearranger;
 use super::places::{ self , Drive , Place };
 use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
@@ -325,6 +326,7 @@ pub struct Library {
 	pub runner: Runner,
 	pub merges: Merger,
 	pub moves: Mover,
+	pub rearranges: Rearranger,
 	/// Held while a snapshot is taken off a list or put back.
 	pub(super) cleaning: Mutex<()>,
 	pub imports: Importer,
@@ -372,6 +374,7 @@ impl Library {
 			runner: Runner::new( binary , folder.join( "cache" ) , most ),
 			merges: Merger::default(),
 			moves: Mover::default(),
+			rearranges: Rearranger::default(),
 			cleaning: Mutex::new( () ),
 			imports: Importer::default(),
 			clones: Cloner::default(),
@@ -561,6 +564,7 @@ impl Library {
 		self.stop.store( true , Ordering::Relaxed );
 		self.merges.stop();
 		self.moves.stop();
+		self.rearranges.stop();
 		self.imports.stop();
 		self.clones.stop();
 		self.repos().iter().for_each( |repo| repo.stop.store( true , Ordering::Relaxed ) );

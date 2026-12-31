@@ -3,6 +3,7 @@
 
 use serde::{ Deserialize , Serialize };
 
+use super::folder_moves;
 use super::merges::State;
 use crate::db::{ MOVES , Tx };
 use crate::encryption;
@@ -82,6 +83,9 @@ pub fn remove( tx: &Tx , id: &str ) -> Result<()> {
 
 /// Refuses while a move of this repo is not done.
 pub fn check_free( tx: &Tx , repo: &str ) -> Result<()> {
+	if folder_moves::is_active( tx , repo )? {
+		return Err( conflict( format!( "a folder of {repo} is being moved: wait for it or stop it first" ) ).into() );
+	}
 	match tx.find::<Move>( MOVES , |one| one.state != State::Done && one.repo == repo )? {
 		Some( _ ) => {
 			let message = format!( "a move of {repo} is not done: finish it or remove it from the list first" );

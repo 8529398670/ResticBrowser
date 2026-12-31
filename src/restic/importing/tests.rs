@@ -344,3 +344,40 @@ fn remotes_come_from_the_server_and_the_app() {
 	remotes.stop();
 	assert_eq!( remotes.list( "nas" , "below" ).unwrap().len() , 1 );
 }
+
+#[test]
+#[ignore = "needs restic and rclone"]
+fn an_import_follows_its_folder_to_another_place() {
+	let place = Place::new();
+	fill( &place.remote( "" ) );
+	let there = contents( &place.remote( "" ) );
+	let id = place.add( "nas" , "" );
+	place.go();
+	let first = place.one( &id );
+	place.library.move_folder( "Into" , "/nas/all" , "/School/gdrive" ).unwrap();
+	let go = || {
+		place.library.run_folder_moves( Arc::new( || {} ) ).unwrap();
+		place.library.store.read( crate::models::folder_moves::list ).unwrap()[ 0 ].state
+	};
+	// An import that is to run goes first.
+	place.library.start_import( &id ).unwrap();
+	assert_eq!( go() , State::Waiting );
+	assert_eq!( place.one( &id ).put , "/nas/all" );
+	place.go();
+	assert_eq!( go() , State::Done );
+	let moved = place.one( &id );
+	assert_eq!( moved.put , "/School/gdrive" );
+	assert_ne!( moved.snapshot , first.snapshot );
+	assert_eq!( place.restored( &moved.snapshot , "School/gdrive" ) , there );
+
+	// It goes on there, and reads only what is new.
+	let again = place.again( &id );
+	assert_eq!( ( again.state , again.files , again.bytes ) , ( State::Done , 0 , 0 ) );
+	// The folders above it are its own from then on.
+	assert!( place.again( &id ).unchanged );
+	fs::write( place.remote( "a/b/new.txt" ) , b"new" ).unwrap();
+	let next = place.again( &id );
+	assert_eq!( ( next.state , next.files , next.bytes ) , ( State::Done , 1 , 3 ) , "{}" , next.problem );
+	assert_eq!( place.restored( &next.snapshot , "School/gdrive" ) , contents( &place.remote( "" ) ) );
+	place.restic( &[ "check" , "--read-data" ] );
+}

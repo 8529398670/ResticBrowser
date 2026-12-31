@@ -88,6 +88,10 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/copies/{id}/schedule`](#post-apiownercopiesidschedule) | Schedule a copy | browser session only, the owner |
 | POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
 | GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
+| GET | [`/api/owner/folder-moves`](#get-apiownerfolder-moves) | The moves of folders | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/continue`](#post-apiownerfolder-movesidcontinue) | Continue a move of a folder | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/delete`](#post-apiownerfolder-movesiddelete) | Remove a move of a folder from the list | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/stop`](#post-apiownerfolder-movesidstop) | Stop a move of a folder | browser session only, the owner |
 | GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
 | GET | [`/api/owner/imports`](#get-apiownerimports) | The imports | browser session only, the owner |
 | POST | [`/api/owner/imports`](#post-apiownerimports) | Import a folder into a repo | browser session only, the owner |
@@ -116,6 +120,8 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/folders/move`](#post-apiownerreposnamefoldersmove) | Move a folder inside a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/folders/preview`](#post-apiownerreposnamefolderspreview) | Preview a move of a folder | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
@@ -1365,6 +1371,125 @@ The drives in the slots, and the restic repos found on them.
 | `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
 | `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
 
+### GET /api/owner/folder-moves
+
+The moves of folders
+
+The moves of folders inside repos, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moves` | array of object | yes |  |  |
+| `moves[].clashes` | array of string | yes |  | Paths that two different files would have. |
+| `moves[].done` | integer | yes |  |  |
+| `moves[].ended_at` | string (date-time) or null | yes |  |  |
+| `moves[].from` | string | yes |  |  |
+| `moves[].id` | string | yes |  |  |
+| `moves[].phase` | string or null | yes |  | What it does while it runs: reading, writing, checking or replacing. Null while another goes first. |
+| `moves[].problem` | string | yes |  | Why it waits or failed. |
+| `moves[].repo` | string | yes |  |  |
+| `moves[].snapshots` | integer | yes |  | How many snapshots have the folder. |
+| `moves[].started_at` | string (date-time) or null | yes |  |  |
+| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `moves[].to` | string | yes |  |  |
+| `moves[].total` | integer | yes |  | Snapshots, of this phase. |
+| `moves[].unfinished` | boolean | yes |  | Some new snapshots were made, and it is not done. |
+
+### POST /api/owner/folder-moves/{id}/continue
+
+Continue a move of a folder
+
+Have a stopped or failed move of a folder go on. Snapshots that came since are moved too.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/folder-moves/{id}/delete
+
+Remove a move of a folder from the list
+
+Take a move of a folder off the list. The snapshots stay as they are.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/folder-moves/{id}/stop
+
+Stop a move of a folder
+
+Stop a move of a folder. New snapshots that it made stay beside the old ones until it goes on.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### GET /api/owner/import-folders
 
 Folders that can be imported
@@ -2279,6 +2404,77 @@ Remove an added repo from this app, with its saved password and its index. Its m
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/folders/move
+
+Move a folder inside a repo
+
+Move a folder to another place inside its repo, in every snapshot that has it. Each of those is replaced by one with the same date, computer and tags, after all new ones were compared with the old. No file contents are read or written. The old snapshots can be put back on the Clean up screen until the repo is pruned.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
+| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/repos/{name}/folders/preview
+
+Preview a move of a folder
+
+What moving a folder inside its repo would do. Nothing is changed.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
+| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bytes` | integer | yes |  |  |
+| `clashes` | array of string | yes |  | Paths that two different files would have. With any, the move cannot be done. At most 100. |
+| `clones` | integer | yes |  | Clones of the repo. They keep the old snapshots beside the new ones. |
+| `comes_back` | array of object | yes |  | What saves to the old place, so the folder is there again after its next run. |
+| `comes_back[].kind` | string | yes |  | backup (of a linked computer), import or copy. |
+| `comes_back[].name` | string | yes |  |  |
+| `files` | integer | yes |  | What the newest state of the folder holds. |
+| `follows` | array of string | yes |  | Imports that go to the new place from then on. |
+| `joined` | integer | yes |  | How many of them have something at the new place already, which it is joined with. |
+| `snapshots` | integer | yes |  | How many snapshots have the folder. Each gets one that takes its place. |
 
 ### POST /api/owner/repos/{name}/move
 

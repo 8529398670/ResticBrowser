@@ -327,7 +327,7 @@ fn start_run( c: &Ctx ) -> Result<Response> {
 		// again in a while, and the run does not count as one that went wrong.
 		let task = clients::task( tx , &client.id , &sent.task )?;
 		if c.app.restic.get( &task.repo ).is_ok_and( |repo| repo.is_closing() ) {
-			return Err( unavailable( "the repo is on its way to another drive" ).into() );
+			return Err( unavailable( "the repo is being moved, or a folder in it" ).into() );
 		}
 		clients::start_run( tx , &client.id , &sent.task )
 	})?;

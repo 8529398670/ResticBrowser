@@ -14,6 +14,7 @@ pub mod clones;
 pub mod credentials;
 pub mod links;
 pub mod login_tokens;
+pub mod folder_moves;
 pub mod imports;
 pub mod merges;
 pub mod moves;

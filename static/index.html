@@ -886,6 +886,13 @@
 							<div id="moves-list" class="merge-stack"></div>
 						</div>
 					</section>
+					<!-- Folders on their way to another place in their repo (restic_folders.js). -->
+					<section id="folder-moves-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="folder_moves.cards_heading"></h3>
+							<div id="folder-moves-list" class="merge-stack"></div>
+						</div>
+					</section>
 				</section>
 
 				<!-- Drives: what is in each slot, for the owner (restic_drives.js). -->
@@ -2110,7 +2117,12 @@
 						</div>
 						<div>
 							<label for="import-put" class="form-label" data-i18n="remotes.put"></label>
-							<input id="import-put" class="form-control" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" aria-describedby="import-put-help" />
+							<div class="input-group mb-2">
+								<button id="import-put-up" type="button" class="btn btn-outline-secondary" data-i18n-attr="aria-label:clients.up,title:clients.up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+								<input id="import-put" class="form-control" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" aria-describedby="import-put-help import-put-folder-problem" />
+							</div>
+							<div id="import-put-folders" class="list-group folder-picker"></div>
+							<div id="import-put-folder-problem" class="form-text text-break" role="status"></div>
 							<div id="import-put-help" class="form-text" data-i18n="remotes.put_help"></div>
 						</div>
 					</div>
@@ -2140,6 +2152,38 @@
 				<div class="modal-footer">
 					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-i18n="ui.cancel"></button>
 					<button id="import-save" type="submit" class="btn btn-primary"></button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<!-- Moving a folder inside its repo (restic_folders.js). -->
+	<div id="folder-move-modal" class="modal fade" tabindex="-1" aria-labelledby="folder-move-title" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+			<form id="folder-move-form" class="modal-content" autocomplete="off">
+				<div class="modal-header"><h2 id="folder-move-title" class="modal-title fs-5 text-break"></h2></div>
+				<div class="modal-body vstack gap-3">
+					<div>
+						<div class="form-label mb-1" data-i18n="moves.now_in"></div>
+						<div id="folder-move-from" class="font-monospace small text-break"></div>
+						<div id="folder-move-repo" class="small text-body-secondary"></div>
+					</div>
+					<div>
+						<label for="folder-move-to" class="form-label" data-i18n="folder_moves.to"></label>
+						<div class="input-group mb-2">
+							<button id="folder-move-to-up" type="button" class="btn btn-outline-secondary" data-i18n-attr="aria-label:clients.up,title:clients.up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+							<input id="folder-move-to" class="form-control" type="text" maxlength="4000" spellcheck="false" autocapitalize="off" aria-describedby="folder-move-to-help folder-move-to-folder-problem" />
+						</div>
+						<div id="folder-move-to-folders" class="list-group folder-picker"></div>
+						<div id="folder-move-to-folder-problem" class="form-text text-break" role="status"></div>
+						<div id="folder-move-to-help" class="form-text" data-i18n="folder_moves.to_help"></div>
+					</div>
+					<div id="folder-move-preview" role="status"></div>
+					<div id="folder-move-problem" class="alert alert-danger text-break mb-0" role="alert" hidden></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="ui.cancel"></button>
+					<button id="folder-move-save" type="submit" class="btn btn-primary"></button>
 				</div>
 			</form>
 		</div>
@@ -2215,6 +2259,7 @@
 	<script src="/js/restic_snapshots.js"></script>
 	<script src="/js/restic_cleanup.js"></script>
 	<script src="/js/restic_moves.js"></script>
+	<script src="/js/restic_folders.js"></script>
 	<script src="/js/restic_clones.js"></script>
 	<script src="/js/restic_remotes.js"></script>
 	<script src="/js/restic_servers.js"></script>

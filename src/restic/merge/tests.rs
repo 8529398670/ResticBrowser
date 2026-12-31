@@ -532,3 +532,45 @@ fn a_record_from_before_copies_is_a_merge() {
 	let old: Merge = serde_json::from_str( r#"{"id":"a","target":"All","parts":[{"repo":"Alpha","snapshots":[{"id":"b"}]}]}"# ).unwrap();
 	assert_eq!( ( old.kind , old.known.len() , old.parts[ 0 ].snapshots[ 0 ].anew ) , ( Kind::Merge , 0 , false ) );
 }
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_moved_folder_is_neither_copied_nor_merged_again() {
+	let place = Place::new();
+	let ( alpha , all ) = ( place.slot( "1/Alpha" ) , place.slot( "2/All" ) );
+	clone( "alpha" , &alpha );
+	let library = place.library();
+	let merged = place.begin( &library , &[ "Alpha" ] , Layout::Full );
+	library.run_merge( quiet() ).unwrap();
+	// A copy of what was merged, to a third repo.
+	let fresh = FreshRepo { name: "Third" , remote: "" , slot: 2 , folder: "" , password: "test-only" , accepts_backups: false };
+	library.create( &fresh ).unwrap();
+	let source = library.get( "All" ).unwrap();
+	library.refresh( &source , &|| {} ).unwrap();
+	let copy = copy_into( &place , &library.get( "All" ).unwrap() , "Third" , &[] );
+	library.run_merge( quiet() ).unwrap();
+	assert_eq!( ( place.merge( &merged ).state , place.merge( &copy ).state ) , ( State::Done , State::Done ) );
+	let had = ( count_snapshots( &all ) , count_snapshots( &place.slot( "2/Third" ) ) );
+	let before = place.merge( &merged );
+
+	library.move_folder( "All" , "/Alpha" , "/School/Alpha" ).unwrap();
+	library.run_folder_moves( Arc::new( || {} ) ).unwrap();
+	let after = place.merge( &merged );
+	assert_ne!( after.parts[ 0 ].snapshots[ 0 ].made , before.parts[ 0 ].snapshots[ 0 ].made );
+	assert_eq!( count_snapshots( &all ) , had.0 );
+	for one in &after.parts[ 0 ].snapshots {
+		assert!( all.join( "snapshots" ).join( &one.made ).is_file() );
+	}
+
+	// The copy knows them all, and has nothing to send.
+	assert_eq!( library.copy_new( &copy ).err().unwrap().downcast_ref::<crate::errors::Refusal>().unwrap().status , 409 );
+	// The merge goes on, and makes none of them again.
+	place.again( &merged , |merge| merge.combined.clear() );
+	library.run_merge( quiet() ).unwrap();
+	let last = place.merge( &merged );
+	assert_eq!( ( last.state , last.problem.as_str() ) , ( State::Done , "" ) );
+	assert_eq!( last.parts[ 0 ].snapshots.iter().map( |one| &one.made ).collect::<Vec<_>>() , after.parts[ 0 ].snapshots.iter().map( |one| &one.made ).collect::<Vec<_>>() );
+	assert!( count_snapshots( &all ) <= had.0 + 1 );
+	assert_eq!( count_snapshots( &place.slot( "2/Third" ) ) , had.1 );
+	restic( &all , &[ "check" , "--read-data" ] , None );
+}

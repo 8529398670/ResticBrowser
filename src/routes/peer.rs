@@ -133,7 +133,7 @@ fn to_add_to( c: &Ctx , name: &str ) -> Result<Files> {
 		return Err( refuse( 403 , format!( "{name} is shared to read only" ) ).into() );
 	}
 	if repo.is_closing() {
-		return Err( unavailable( format!( "{name} is on its way to another drive" ) ).into() );
+		return Err( unavailable( format!( "{name} is being moved, or a folder in it" ) ).into() );
 	}
 	repo.folder_for_additions()
 }

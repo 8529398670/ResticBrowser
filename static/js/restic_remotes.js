@@ -24,6 +24,11 @@ const Remotes = {
 			event.preventDefault();
 			await this.onSave();
 		});
+		this.picker = FolderPicker.make( "import-put" , {
+			repo: () => { const repo = Dom.get( "import-repo" ).value; return repo === "new" ? "" : repo.slice( 5 ); },
+			leaf: () => Dom.get( "import-put" ).placeholder.split( "/" ).pop(),
+		});
+		Dom.get( "import-repo" ).addEventListener( "input" , () => this.picker.reset() );
 		Dom.onPress( Dom.get( "import-up" ) , () => this.open( this.path().split( "/" ).slice( 0 , -1 ).join( "/" ) ) );
 		Dom.get( "import-path" ).addEventListener( "change" , () => this.open( this.path() ) );
 		Dom.get( "import-from" ).addEventListener( "change" , () => this.open( "" ) );
@@ -321,7 +326,7 @@ const Remotes = {
 			Dom.get( "import-repo" ).replaceChildren( ...open.map( ( repo ) => option( "repo:" + repo.name , repo.name ) ) , option( "new" , this.t( "repo_new" ) ) );
 			Dom.get( "import-slot" ).replaceChildren( ...this.places.map( ( place ) => option( place.value , place.label ) ) );
 			Dom.get( "import-new-name" ).value = "";
-			Dom.get( "import-put" ).value = "";
+			this.picker.reset();
 		}
 		Dom.text( Dom.get( "import-title" ) , one ? this.t( "edit_heading" , { name: one.name } ) : this.t( "new_import" ) );
 		Dom.get( "import-name" ).value = one ? one.name : "";
@@ -393,6 +398,7 @@ const Remotes = {
 		Dom.get( "import-name" ).placeholder = ( below[ below.length - 1 ] || label || "" ).slice( 0 , 60 );
 		Dom.get( "import-put" ).placeholder = "/" + [ label , ...below ].filter( Boolean ).join( "/" );
 		Dom.get( "import-new-name" ).placeholder = this.repoName( label || "" );
+		this.picker.rename();
 		this.showFields();
 	},
 

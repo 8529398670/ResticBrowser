@@ -13,6 +13,7 @@ mod clients;
 mod clones;
 mod copies;
 mod files;
+mod folder_moves;
 mod imports;
 mod instances;
 mod invite_links;

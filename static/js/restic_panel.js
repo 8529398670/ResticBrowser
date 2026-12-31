@@ -157,6 +157,8 @@ const Panel = {
 		if ( version.kind === "folder" ) {
 			buttons.push( Repos.downloadLink( pick , { archive: "zip" , text: I18n.get( "backups.download_zip" ) , class: "btn btn-sm btn-primary" } ) );
 			buttons.push( Repos.downloadLink( pick , { archive: "tar" , text: I18n.get( "backups.download_tar" ) } ) );
+			const move = FolderMoves.button( version );
+			if ( move ) buttons.push( move );
 		} else if ( version.kind === "file" ) {
 			buttons.push( Repos.downloadLink( pick , { class: "btn btn-sm btn-primary" } ) );
 			buttons.push( Dom.el( "button" , {

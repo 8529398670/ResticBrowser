@@ -423,7 +423,7 @@ impl Work<'_> {
 		// In this order, as a move looks at the two in the other.
 		repo.importing.store( true , Ordering::SeqCst );
 		if repo.is_closing() {
-			return Err( Away { problem: format!( "{} is on its way to another place" , self.one.repo ) , soon: true }.into() );
+			return Err( Away { problem: format!( "{} is being moved, or a folder in it" , self.one.repo ) , soon: true }.into() );
 		}
 
 		let own = self.library.import_folder( &self.one.id );
