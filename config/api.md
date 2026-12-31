@@ -1536,6 +1536,9 @@ The imports, and how far each is.
 | `imports[].at` | string or null | yes |  |  |
 | `imports[].bytes` | integer | yes |  |  |
 | `imports[].bytes_per_second` | integer or null | yes |  |  |
+| `imports[].can_rename` | boolean | yes |  | Some were left out for their name, and would not be with rename. |
+| `imports[].done_bytes` | integer | yes |  |  |
+| `imports[].done_files` | integer | yes |  | How far it is through all there is, with the files that did not change. |
 | `imports[].ended_at` | string (date-time) or null | yes |  |  |
 | `imports[].excludes` | array of string | yes |  |  |
 | `imports[].file` | string | yes |  | The file it reads now. |
@@ -1563,6 +1566,8 @@ The imports, and how far each is.
 | `imports[].problem` | string | yes |  | Why it waits or failed. |
 | `imports[].put` | string | yes |  |  |
 | `imports[].remote` | string | yes |  | Empty for a drive. |
+| `imports[].rename` | boolean | yes |  | Files with the same name in one folder get new names in the repo. |
+| `imports[].renamed` | integer | yes |  | How many files or folders got a new name in the last run. |
 | `imports[].repo` | string | yes |  |  |
 | `imports[].retry_at` | string (date-time) or null | yes |  |  |
 | `imports[].skip` | array of string | yes |  | The groups of junk it leaves out. |
@@ -1574,6 +1579,8 @@ The imports, and how far each is.
 | `imports[].started_at` | string (date-time) or null | yes |  |  |
 | `imports[].state` | string | yes |  | running, waiting, stopped, failed or done. |
 | `imports[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `imports[].total_bytes` | integer or null | yes |  |  |
+| `imports[].total_files` | integer or null | yes |  | All there is. Null until it is counted, and when it does not run. |
 | `imports[].unchanged` | boolean | yes |  | The last run found nothing new, so it made no snapshot. |
 | `imports[].written` | integer | yes |  | What of it the repo did not have yet, compressed. |
 | `imports[].zone` | string | yes |  |  |
@@ -1600,6 +1607,7 @@ Import a folder into a repo as a snapshot, now and, if wanted, every day. Files 
 | `name` | string | yes | 1 to 60 characters |  |
 | `put` | string | yes | at most 1000 characters | The folder the files get in the repo, such as /gdrive/Photos. |
 | `remote` | string | no | default `` | The remote to import from. Empty for a drive in a slot. |
+| `rename` | boolean | no | default `true` | Google Drive can have files with the same name in one folder. All but one get a new name in the repo, such as Essay (2).docx. Without this they are left out. |
 | `repo` | string | yes |  | An added repo on a drive that is mounted writable. |
 | `skip` | array of string | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
 | `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
@@ -1636,6 +1644,7 @@ Change an import. What is left out stays as it is.
 | `excludes` | array of string | no |  | For its next run. |
 | `name` | string | no | 1 to 60 characters |  |
 | `paused` | boolean | no |  |  |
+| `rename` | boolean | no |  | Give files with the same name in one folder new names from its next run on. |
 | `skip` | array of string | no |  | Groups of the usual junk to leave out from its next run on. |
 | `zone` | string | no |  |  |
 

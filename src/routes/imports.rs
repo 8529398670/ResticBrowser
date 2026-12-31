@@ -15,7 +15,7 @@ use crate::jobs::builtin;
 use crate::logs::Kind;
 use crate::models::imports::{ self , Import };
 use crate::models::merges::State;
-use crate::restic::importing::{ TOPIC , Wanted , patterns };
+use crate::restic::importing::{ SAME_NAME , TOPIC , Wanted , patterns };
 use crate::restic::junk;
 use crate::restic::library::Library;
 use crate::time::Time;
@@ -55,6 +55,10 @@ pub struct AddImportIn {
 	/// Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.
 	#[field( omit )]
 	pub skip: Option<Vec<String>>,
+	/// Google Drive can have files with the same name in one folder. All but one get a new name in the
+	/// repo, such as Essay (2).docx. Without this they are left out.
+	#[field( default = true )]
+	pub rename: bool,
 	/// HH:MM to import every day. Left out, it runs once.
 	#[field( omit )]
 	pub at: Option<String>,
@@ -91,6 +95,7 @@ fn add_import( c: &Ctx , input: AddImportIn ) -> Result<ImportStartedOut> {
 		put: &input.put,
 		excludes: input.excludes,
 		skip: input.skip.unwrap_or_else( junk::usual ),
+		rename: input.rename,
 		at: input.at,
 		zone: &input.zone,
 	})?;
@@ -129,6 +134,9 @@ pub struct ChangeImportIn {
 	/// Groups of the usual junk to leave out from its next run on.
 	#[field( omit )]
 	pub skip: Option<Vec<String>>,
+	/// Give files with the same name in one folder new names from its next run on.
+	#[field( omit )]
+	pub rename: Option<bool>,
 }
 
 /// Change an import. What is left out stays as it is.
@@ -166,6 +174,9 @@ fn change_import( c: &Ctx , input: ChangeImportIn ) -> Result<ImportChangedOut> 
 		}
 		if let Some( skip ) = &input.skip {
 			one.skip.clone_from( skip );
+		}
+		if let Some( rename ) = input.rename {
+			one.rename = rename;
 		}
 		Ok( () )
 	}))?;
@@ -243,6 +254,8 @@ pub struct ImportRow {
 	pub excludes: Vec<String>,
 	/// The groups of junk it leaves out.
 	pub skip: Vec<String>,
+	/// Files with the same name in one folder get new names in the repo.
+	pub rename: bool,
 	pub at: Option<String>,
 	pub zone: String,
 	pub paused: bool,
@@ -264,9 +277,19 @@ pub struct ImportRow {
 	/// What of it the repo did not have yet, compressed.
 	pub written: u64,
 	pub bytes_per_second: Option<u64>,
+	/// How far it is through all there is, with the files that did not change.
+	pub done_files: u64,
+	pub done_bytes: u64,
+	/// All there is. Null until it is counted, and when it does not run.
+	pub total_files: Option<u64>,
+	pub total_bytes: Option<u64>,
 	/// Files that did not read: the first 200, and how many there were.
 	pub skipped: Vec<SkippedFile>,
 	pub skipped_count: u64,
+	/// Some were left out for their name, and would not be with rename.
+	pub can_rename: bool,
+	/// How many files or folders got a new name in the last run.
+	pub renamed: u64,
 	/// The newest snapshot it made.
 	pub snapshot: String,
 	/// The last run found nothing new, so it made no snapshot.
@@ -291,7 +314,14 @@ fn import_row( library: &Library , one: Import ) -> ImportRow {
 	let so_far = |read: fn( &crate::restic::importing::Live ) -> &std::sync::atomic::AtomicU64| {
 		live.map_or( 0 , |live| read( live ).load( Ordering::Relaxed ) )
 	};
+	let has_same = !one.rename && one.skipped.iter().any( |file| file.problem == SAME_NAME );
+	let total = live.and_then( |live| live.total() );
 	ImportRow {
+		can_rename: has_same && library.remotes.tells_apart( &one.remote ),
+		done_files: so_far( |live| &live.done_files ),
+		done_bytes: so_far( |live| &live.done_bytes ),
+		total_files: total.map( |( files , _ )| files ),
+		total_bytes: total.map( |( _ , bytes )| bytes ),
 		next_at: if one.state == State::Running { None } else { one.next() },
 		from,
 		state: one.state.name().into(),
@@ -313,6 +343,8 @@ fn import_row( library: &Library , one: Import ) -> ImportRow {
 		put: one.put,
 		excludes: one.excludes,
 		skip: one.skip,
+		rename: one.rename,
+		renamed: one.renamed,
 		at: one.at,
 		zone: one.zone,
 		paused: one.paused,

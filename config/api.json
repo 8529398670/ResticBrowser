@@ -19018,6 +19018,17 @@
                               "null"
                             ]
                           },
+                          "can_rename": {
+                            "description": "Some were left out for their name, and would not be with rename.",
+                            "type": "boolean"
+                          },
+                          "done_bytes": {
+                            "type": "integer"
+                          },
+                          "done_files": {
+                            "description": "How far it is through all there is, with the files that did not change.",
+                            "type": "integer"
+                          },
                           "ended_at": {
                             "format": "date-time",
                             "type": [
@@ -19159,6 +19170,14 @@
                             "description": "Empty for a drive.",
                             "type": "string"
                           },
+                          "rename": {
+                            "description": "Files with the same name in one folder get new names in the repo.",
+                            "type": "boolean"
+                          },
+                          "renamed": {
+                            "description": "How many files or folders got a new name in the last run.",
+                            "type": "integer"
+                          },
                           "repo": {
                             "type": "string"
                           },
@@ -19217,6 +19236,19 @@
                             "description": "It was asked to stop and is about to.",
                             "type": "boolean"
                           },
+                          "total_bytes": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "total_files": {
+                            "description": "All there is. Null until it is counted, and when it does not run.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
                           "unchanged": {
                             "description": "The last run found nothing new, so it made no snapshot.",
                             "type": "boolean"
@@ -19233,6 +19265,9 @@
                           "at",
                           "bytes",
                           "bytes_per_second",
+                          "can_rename",
+                          "done_bytes",
+                          "done_files",
                           "ended_at",
                           "excludes",
                           "file",
@@ -19249,6 +19284,8 @@
                           "problem",
                           "put",
                           "remote",
+                          "rename",
+                          "renamed",
                           "repo",
                           "retry_at",
                           "skip",
@@ -19258,6 +19295,8 @@
                           "started_at",
                           "state",
                           "stopping",
+                          "total_bytes",
+                          "total_files",
                           "unchanged",
                           "written",
                           "zone"
@@ -19342,6 +19381,11 @@
                     "default": "",
                     "description": "The remote to import from. Empty for a drive in a slot.",
                     "type": "string"
+                  },
+                  "rename": {
+                    "default": true,
+                    "description": "Google Drive can have files with the same name in one folder. All but one get a new name in the repo, such as Essay (2).docx. Without this they are left out.",
+                    "type": "boolean"
                   },
                   "repo": {
                     "description": "An added repo on a drive that is mounted writable.",
@@ -19462,6 +19506,10 @@
                     "type": "string"
                   },
                   "paused": {
+                    "type": "boolean"
+                  },
+                  "rename": {
+                    "description": "Give files with the same name in one folder new names from its next run on.",
                     "type": "boolean"
                   },
                   "skip": {

@@ -6,13 +6,15 @@
 
 use std::collections::{ BTreeMap , BTreeSet };
 
+pub const DRIVE: &str = "Google Drive";
+
 /// The kinds of remotes that can be used, with their names.
 const KINDS: &[ ( &str , &str ) ] = &[
 	( "azureblob" , "Azure Blob Storage" ),
 	( "azurefiles" , "Azure Files" ),
 	( "b2" , "Backblaze B2" ),
 	( "box" , "Box" ),
-	( "drive" , "Google Drive" ),
+	( "drive" , DRIVE ),
 	( "dropbox" , "Dropbox" ),
 	( "filescom" , "Files.com" ),
 	( "ftp" , "FTP" ),

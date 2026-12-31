@@ -214,7 +214,7 @@ const Remotes = {
 		ref.heading = Dom.el( "h4" , { class: "fs-6 mb-0 text-break" , attrs: { id: id } } );
 		ref.badge = Dom.el( "span" , { class: "badge" } );
 		ref.facts = Dom.el( "dl" , { class: "merge-facts my-2" } );
-		ref.bar = Dom.el( "progress" , { class: "merge-bar" , attrs: { "aria-labelledby": id } } );
+		ref.bar = Dom.el( "progress" , { class: "merge-bar" , attrs: { max: "1" , "aria-labelledby": id } } );
 		ref.numbers = Dom.el( "p" , { class: "small text-body-secondary mb-1" } );
 		ref.file = Dom.el( "p" , { class: "small text-body-secondary text-break mb-2" } );
 		ref.problem = Dom.el( "div" , { class: "alert alert-warning text-break my-2" } );
@@ -222,6 +222,7 @@ const Remotes = {
 		const button = ( key , tone , run ) => Dom.el( "button" , { class: "btn btn-sm btn-" + tone , text: this.t( key ) , attrs: { type: "button" , "aria-describedby": id } , on: { click: run } } );
 		ref.stop = button( "stop" , "outline-secondary" , () => this.send( ref.one , "/stop" ) );
 		ref.run = button( "run" , "primary" , () => this.send( ref.one , "/run" ) );
+		ref.rename = button( "rename_run" , "primary" , () => this.onRename( ref.one ) );
 		ref.pause = button( "pause" , "outline-secondary" , () => this.send( ref.one , "" , { paused: !ref.one.paused } ) );
 		ref.edit = button( "edit" , "outline-secondary" , () => this.onImport( ref.one ) );
 		ref.remove = button( "remove" , "outline-danger" , () => this.onRemoveImport( ref.one ) );
@@ -233,7 +234,7 @@ const Remotes = {
 			ref.file,
 			ref.problem,
 			ref.skipped,
-			Dom.el( "div" , { class: "merge-actions" , children: [ ref.run , ref.stop , ref.pause , ref.edit , ref.remove ] } ),
+			Dom.el( "div" , { class: "merge-actions" , children: [ ref.rename , ref.run , ref.stop , ref.pause , ref.edit , ref.remove ] } ),
 		] } );
 		return ref;
 	},
@@ -258,12 +259,19 @@ const Remotes = {
 				this.fact( "last" , one.last_success ? Dom.el( "div" , { class: "small" , children: [ Dom.when( one.last_success , "" ) ] } ) : this.line( this.t( "never" ) ) ) );
 		}
 		Dom.show( ref.bar , one.live );
+		const counted = one.live && one.total_files !== null;
+		// Without a value it only shows that something goes on.
+		if ( counted ) ref.bar.value = this.share( one );
+		else ref.bar.removeAttribute( "value" );
 		const ran = one.live || one.files > 0 || one.state === "done";
 		set( ref.numbers , ran ? [
-			one.unchanged ? this.t( "unchanged" ) : this.t( one.files === 1 ? "files_one" : "files_many" , { count: one.files.toLocaleString() , size: Dom.size( one.bytes ) } ),
+			counted ? this.t( "progress" , { done: one.done_files.toLocaleString() , total: one.total_files.toLocaleString() , size: Dom.size( one.done_bytes ) , all: Dom.size( one.total_bytes ) } ) : one.live ? this.t( "counting" ) : "",
+			counted ? "" : one.unchanged ? this.t( "unchanged" ) : this.t( one.files === 1 ? "files_one" : "files_many" , { count: one.files.toLocaleString() , size: Dom.size( one.bytes ) } ),
 			one.written > 0 ? this.t( "written" , { size: Dom.size( one.written ) } ) : "",
-			one.live ? this.t( one.folders === 1 ? "folders_one" : "folders_many" , { count: one.folders.toLocaleString() } ) : "",
+			one.renamed > 0 && !one.live ? this.t( one.renamed === 1 ? "renamed_one" : "renamed_many" , { count: one.renamed.toLocaleString() } ) : "",
+			one.live && !counted ? this.t( one.folders === 1 ? "folders_one" : "folders_many" , { count: one.folders.toLocaleString() } ) : "",
 			one.bytes_per_second ? I18n.get( "merge.per_second" ).replace( "{size}" , () => Dom.size( one.bytes_per_second ) ) : "",
+			counted && one.bytes_per_second && one.total_bytes > one.done_bytes ? this.t( "time_left" , { time: MergeScreen.duration( Math.ceil( ( one.total_bytes - one.done_bytes ) / one.bytes_per_second ) ) } ) : "",
 		].filter( Boolean ).join( " · " ) : "" );
 		Dom.show( ref.numbers , ref.numbers.textContent !== "" );
 		set( ref.file , one.file ? MergeScreen.short( one.file ) : "" );
@@ -286,10 +294,29 @@ const Remotes = {
 		set( ref.stop , one.stopping ? I18n.get( "merge.stopping" ) : this.t( "stop" ) );
 		ref.stop.classList.toggle( "disabled" , one.stopping );
 		Dom.show( ref.run , one.state !== "running" );
+		Dom.show( ref.rename , one.can_rename && !active );
+		ref.run.classList.toggle( "btn-primary" , !one.can_rename );
+		ref.run.classList.toggle( "btn-outline-secondary" , one.can_rename );
 		set( ref.run , this.t( one.state === "stopped" || one.state === "failed" ? "continue" : "run" ) );
 		Dom.show( ref.pause , Boolean( one.at ) );
 		set( ref.pause , this.t( one.paused ? "resume" : "pause" ) );
 		Dom.show( ref.remove , !active );
+	},
+
+	// From 0 to 1. A small file takes its time too, so each counts as some bytes.
+	share( one ) {
+		const each = 200000;
+		const all = one.total_bytes + one.total_files * each;
+		return all === 0 ? 1 : Math.min( 1 , ( one.done_bytes + one.done_files * each ) / all );
+	},
+
+	// Has those that were left out for their names imported under new ones.
+	onRename( one ) {
+		const path = "/api/owner/imports/" + encodeURIComponent( one.id );
+		return this.act( async () => {
+			await Api.post( path , { rename: true } );
+			await Api.post( path + "/run" );
+		});
 	},
 
 	send( one , what , body ) {
@@ -332,6 +359,7 @@ const Remotes = {
 		Dom.get( "import-name" ).value = one ? one.name : "";
 		Dom.get( "import-daily" ).checked = Boolean( one && one.at );
 		Dom.get( "import-time" ).value = ( one && one.at ) || "03:00";
+		Dom.get( "import-rename" ).checked = one ? one.rename : true;
 		Dom.get( "import-excludes" ).value = one ? one.excludes.join( "\n" ) : "";
 		Junk.show( "import" , one ? one.skip : null );
 		Dom.show( Dom.get( "import-where" ) , !one );
@@ -358,6 +386,9 @@ const Remotes = {
 		const fresh = !this.one && repo === "new";
 		Dom.show( Dom.get( "import-time-field" ) , Dom.get( "import-daily" ).checked );
 		Dom.show( Dom.get( "import-new" ) , fresh );
+		// No other kind can have two of one name.
+		const from = this.one ? this.one.remote : this.remote();
+		Dom.show( Dom.get( "import-rename-field" ) , this.list.some( ( each ) => each.name === from && each.kind === "Google Drive" ) );
 		Dom.swap( Dom.get( "import-repo-place" ) , ...( fresh || this.one ? [] : Repos.where( Repos.named( repo.slice( 5 ) ) ) ) );
 		const place = this.places.find( ( each ) => each.value === Dom.get( "import-slot" ).value );
 		const name = Dom.get( "import-new-name" );
@@ -434,7 +465,7 @@ const Remotes = {
 		try {
 			if ( this.one ) {
 				const name = Dom.get( "import-name" ).value.trim() || this.one.name;
-				await Api.post( "/api/owner/imports/" + encodeURIComponent( this.one.id ) , { name: name , at: at , zone: zone , excludes: excludes , skip: Junk.picked( "import" ) } );
+				await Api.post( "/api/owner/imports/" + encodeURIComponent( this.one.id ) , { name: name , at: at , zone: zone , excludes: excludes , skip: Junk.picked( "import" ) , rename: Dom.get( "import-rename" ).checked } );
 				await close();
 				return this.load();
 			}
@@ -445,7 +476,7 @@ const Remotes = {
 				if ( made.problem ) throw new Error( made.problem );
 				repo = made.name;
 			}
-			const body = { name: filled( "import-name" ) , remote: this.remote() , folder: this.path() , repo: repo , put: filled( "import-put" ) , excludes: excludes , skip: Junk.picked( "import" ) , zone: zone };
+			const body = { name: filled( "import-name" ) , remote: this.remote() , folder: this.path() , repo: repo , put: filled( "import-put" ) , excludes: excludes , skip: Junk.picked( "import" ) , rename: Dom.get( "import-rename" ).checked , zone: zone };
 			if ( at ) body.at = at;
 			await Api.post( "/api/owner/imports" , body );
 			await close();

@@ -127,7 +127,9 @@ The Remotes screen lists folders that are somewhere else. Import them into a res
 
 What you add in the app is encrypted in the database. rclone gets it through a file that is only in memory. Settings that run a program or read a file on the server are refused, and so are remotes of type `local`.
 
-An import copies a folder of a remote, or of a drive in a slot, into a repo as a snapshot, once or every day. Files go straight into the repo, so it needs no room for a copy. Files with the same size and date as last time are not read again. An import that was cut off goes on, waits for a remote or drive that is away, and lists every file it could not read.
+An import copies a folder of a remote, or of a drive in a slot, into a repo as a snapshot, once or every day. Files go straight into the repo, so it needs no room for a copy. Files with the same size and date as last time are not read again. An import that was cut off goes on, waits for a remote or drive that is away, and lists every file it could not read. Its bar fills once the files are counted, which goes on while the first ones are read.
+
+Google Drive can have several files or folders with the same name in one folder. An import gives all but one a new name in the repo, such as `Essay (2).docx`, and changes nothing on the drive. This can be turned off in its dialog; then only one of them is imported and the others are listed. A file that shares its name, or is in a folder that does, is first copied into the app's data folder, and deleted there as soon as it is opened.
 
 A new import or backup of a linked computer leaves out the usual junk: system files, trash, caches, Android app caches, build output and unfinished downloads. Each group is a checkbox in its dialog. What they skip is in `src/restic/junk.rs`.
 

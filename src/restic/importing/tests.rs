@@ -83,7 +83,7 @@ impl Place {
 
 	fn add( &self , remote: &str , folder: &str ) -> String {
 		let excludes = vec![ "*.tmp".to_string() ];
-		let wanted = Wanted { name: "Test" , remote , folder , repo: "Into" , put: "/nas//all/" , excludes , skip: Vec::new() , at: None , zone: "UTC" };
+		let wanted = Wanted { name: "Test" , remote , folder , repo: "Into" , put: "/nas//all/" , excludes , skip: Vec::new() , rename: true , at: None , zone: "UTC" };
 		self.library.add_import( wanted ).unwrap().id
 	}
 
@@ -200,7 +200,7 @@ fn the_usual_junk_stays_out_until_it_is_wanted() {
 		fs::write( place.remote( name ) , name ).unwrap();
 	}
 	let add = |folder: &str| {
-		let wanted = Wanted { name: "Test" , remote: "nas" , folder , repo: "Into" , put: "/p" , excludes: Vec::new() , skip: junk::usual() , at: None , zone: "UTC" };
+		let wanted = Wanted { name: "Test" , remote: "nas" , folder , repo: "Into" , put: "/p" , excludes: Vec::new() , skip: junk::usual() , rename: true , at: None , zone: "UTC" };
 		place.library.add_import( wanted ).unwrap().id
 	};
 	let id = add( "" );
@@ -232,6 +232,71 @@ fn files_without_a_size_are_read_again_only_when_their_date_changed() {
 	let later = std::time::SystemTime::now() + Duration::from_secs( 5 );
 	fs::File::options().write( true ).open( place.remote( "a.txt" ) ).unwrap().set_modified( later ).unwrap();
 	assert_eq!( place.again( &id ).files , 1 );
+}
+
+#[test]
+#[ignore = "needs restic and rclone"]
+fn files_of_one_name_are_left_out_or_renamed() {
+	let place = Place::new();
+	place.library.remotes.has_doubles.store( true , Ordering::Relaxed );
+	for name in [ "a~1.txt" , "a~2.txt" , "b.txt" , "F~1/x~1.bin" , "F~1/x~2.bin" , "F~2/in/y.txt" , "F~2/x.bin" ] {
+		fs::create_dir_all( place.remote( name ).parent().unwrap() ).unwrap();
+		fs::write( place.remote( name ) , format!( "this is {name}" ) ).unwrap();
+	}
+	let id = place.add( "nas" , "" );
+	let rename = |to: bool| place.library.store.write( |tx| imports::change( tx , &id , |one| { one.rename = to; Ok( () ) } ) ).unwrap();
+	rename( false );
+	// A step for every file: what was left out is still known at the end.
+	place.library.run_imports_by( 1 , Arc::new( || {} ) ).unwrap();
+	let first = place.one( &id );
+	assert_eq!( ( first.state , first.renamed ) , ( State::Done , 0 ) , "{}" , first.problem );
+	let left: Vec<_> = first.skipped.iter().map( |one| ( one.path.as_str() , one.problem.as_str() ) ).collect();
+	assert_eq!( left , [ "F" , "F/x.bin" , "a.txt" ].map( |path| ( path , SAME_NAME ) ) );
+	assert_eq!( place.restored( &first.snapshot , "nas/all" )[ Path::new( "a.txt" ) ].1 , b"this is a~1.txt" );
+
+	rename( true );
+	let second = place.again( &id );
+	assert_eq!( ( second.state , second.skipped_count , second.renamed ) , ( State::Done , 0 , 3 ) , "{}" , second.problem );
+	let texts = place.restored( &second.snapshot , "nas/all" ).into_iter().map( |( path , ( _ , bytes ) )| ( path.display().to_string() , String::from_utf8( bytes ).unwrap() ) );
+	let expected = [
+		( "F (2)/in/y.txt" , "F~2/in/y.txt" ) , ( "F (2)/x.bin" , "F~2/x.bin" ) , ( "F/x (2).bin" , "F~1/x~2.bin" ) , ( "F/x.bin" , "F~1/x~1.bin" ),
+		( "a (2).txt" , "a~2.txt" ) , ( "a.txt" , "a~1.txt" ) , ( "b.txt" , "b.txt" ),
+	];
+	assert_eq!( texts.collect::<BTreeMap<_ , _>>() , expected.map( |( path , from )| ( path.to_string() , format!( "this is {from}" ) ) ).into() );
+	// They have the same names again, so nothing is read.
+	let third = place.again( &id );
+	assert_eq!( ( third.files , third.unchanged , third.renamed ) , ( 0 , true , 3 ) );
+	assert!( !place.library.import_folder( &id ).exists() );
+}
+
+#[test]
+#[ignore = "needs restic and rclone"]
+fn it_says_how_far_it_is() {
+	let place = Place::new();
+	for number in 0 .. 40 {
+		fs::write( place.remote( &format!( "{number:03}.bin" ) ) , noise( 300_000 , number ) ).unwrap();
+	}
+	let id = place.add( "nas" , "" );
+	let seen = {
+		let seen = Arc::new( Mutex::new( Vec::new() ) );
+		let ( noted , library , id ) = ( seen.clone() , Arc::downgrade( &place.library ) , id.clone() );
+		let changed = move || {
+			// Told while the import takes or gives up its place, which is locked then.
+			let Some( library ) = library.upgrade() else { return };
+			let Ok( running ) = library.imports.running.try_lock() else { return };
+			if let Some( live ) = running.as_ref().filter( |live| live.id == id ) {
+				lock( &noted ).push( ( live.done_files.load( Ordering::SeqCst ) , live.done_bytes.load( Ordering::SeqCst ) , live.total() ) );
+			}
+		};
+		// Many steps, each of which goes through everything again.
+		place.library.run_imports_by( 2_000_000 , Arc::new( changed ) ).unwrap();
+		let seen = lock( &seen ).clone();
+		assert!( seen.is_sorted_by_key( |( files , bytes , _ )| ( *files , *bytes ) ) , "{seen:?}" );
+		seen
+	};
+	let all = Some( ( 40 , 12_000_000 ) );
+	assert!( seen.iter().any( |( .. , total )| *total == all ) , "{seen:?}" );
+	assert!( seen.iter().all( |( files , bytes , _ )| *files <= 40 && *bytes <= 12_000_000 ) , "{seen:?}" );
 }
 
 #[test]
@@ -294,7 +359,7 @@ fn a_drive_is_imported_and_what_does_not_read_is_named() {
 	assert_eq!( fs::read_link( out.path().join( "nas/all/link" ) ).unwrap() , Path::new( "/etc" ) );
 
 	let refused = |folder: &str , put: &str| {
-		let wanted = Wanted { name: "No" , remote: "" , folder , repo: "Into" , put , excludes: Vec::new() , skip: Vec::new() , at: None , zone: "UTC" };
+		let wanted = Wanted { name: "No" , remote: "" , folder , repo: "Into" , put , excludes: Vec::new() , skip: Vec::new() , rename: true , at: None , zone: "UTC" };
 		status( place.library.add_import( wanted ) )
 	};
 	// The repo is in it, it is not on a drive, and it leads off the drive.

@@ -74,6 +74,8 @@ pub struct Entry {
 	/// Not known for some, such as Google Docs.
 	pub size: Option<u64>,
 	pub modified: Option<jiff::Timestamp>,
+	/// What the remote itself knows it by. Two of one name have the same path.
+	pub id: Option<String>,
 }
 
 /// An answer of rclone that is not the one asked for.
@@ -99,6 +101,9 @@ pub struct Remotes {
 	/// As a remote that does not know how large its files are.
 	#[cfg( test )]
 	pub hides_sizes: std::sync::atomic::AtomicBool,
+	/// As a remote that can have two of one name: `a~1.txt` is listed as `a.txt`.
+	#[cfg( test )]
+	pub has_doubles: std::sync::atomic::AtomicBool,
 }
 
 #[derive( Default )]
@@ -161,6 +166,8 @@ impl Remotes {
 			state: Mutex::default(),
 			#[cfg( test )]
 			hides_sizes: Default::default(),
+			#[cfg( test )]
+			has_doubles: Default::default(),
 		}
 	}
 
@@ -463,18 +470,55 @@ impl Remotes {
 		Err( conflict( format!( "{name} cannot be used: {problem}" ) ).into() )
 	}
 
+	/// Whether a folder of it can have two of one name, which are read by their
+	/// ids: Google Drive.
+	pub fn tells_apart( &self , name: &str ) -> bool {
+		#[cfg( test )]
+		if self.has_doubles.load( std::sync::atomic::Ordering::Relaxed ) {
+			return true;
+		}
+		self.get( name ).is_ok_and( |one| one.kind == config::DRIVE )
+	}
+
+	/// How rclone is asked for a path: the remote, and the path on it. With the
+	/// id of a folder, the path is one below that.
+	fn place( &self , name: &str , root: &str , above: Option<&str> , path: &str ) -> ( String , String ) {
+		match above {
+			#[cfg( test )]
+			Some( id ) if self.has_doubles.load( std::sync::atomic::Ordering::Relaxed ) => ( format!( "{name}:" ) , join( id , path ) ),
+			Some( id ) => ( format!( "{name},root_folder_id={id}:" ) , path.to_string() ),
+			None => ( format!( "{name}:" ) , join( root , path ) ),
+		}
+	}
+
 	/// What is in a folder, in no order.
 	pub fn list( &self , name: &str , path: &str ) -> Result<Vec<Entry>> {
+		self.list_below( name , None , path )
+	}
+
+	/// What is in a folder below the one with that id.
+	pub fn list_below( &self , name: &str , above: Option<&str> , path: &str ) -> Result<Vec<Entry>> {
 		if name.starts_with( links::PREFIX ) {
 			return self.links.list( name , path );
 		}
 		let ( client , root ) = self.ready( name )?;
-		let ask = json!( { "fs": format!( "{name}:" ) , "remote": join( &root , path ) , "opt": { "noMimeType": true } } );
+		let ( place , full ) = self.place( name , &root , above , path );
+		let ask = json!( { "fs": place , "remote": full , "opt": { "noMimeType": true } } );
 		let answer = call( &client , "operations/list" , ask )?;
 		let listed = answer[ "list" ].as_array().cloned().unwrap_or_default();
 		#[cfg( test )]
 		if self.hides_sizes.load( std::sync::atomic::Ordering::Relaxed ) {
 			return Ok( listed.iter().map( |one| Entry { size: None , ..entry( one ) } ).collect() );
+		}
+		#[cfg( test )]
+		if self.has_doubles.load( std::sync::atomic::Ordering::Relaxed ) {
+			return Ok( listed.iter().map( |one| {
+				let ( mut made , path ) = ( entry( one ) , one[ "Path" ].as_str().map( str::to_string ) );
+				if let Some( at ) = made.name.find( '~' ) {
+					made.name.replace_range( at .. at + 2 , "" );
+				}
+				Entry { id: path , ..made }
+			}).collect() );
 		}
 		Ok( listed.iter().map( entry ).collect() )
 	}
@@ -571,6 +615,40 @@ impl Remotes {
 			.args( [ "-o" , &option( &format!( "rclone.args=serve restic --stdio --append-only --config {}" , quoted( &self.config_file().display().to_string() ) ) ) ] )
 			.env( "HOME" , &self.folder );
 		Ok( () )
+	}
+
+	/// Copies the file with that id to this computer. Only so can it be read when
+	/// another has the same path: rclone gives out no file by its id, nor one
+	/// below a folder that is named by its id.
+	pub fn fetch( &self , name: &str , id: &str , to: &Path , is_stopping: &dyn Fn() -> bool ) -> Result<()> {
+		let ( client , _ ) = self.ready( name )?;
+		let place = format!( "{name}:" );
+		let ask = json!( { "fs": place , "command": "copyid" , "arg": [ id , to ] , "_async": true } );
+		let what = "backend/command";
+		#[cfg( test )]
+		let ( what , ask ) = if self.has_doubles.load( std::sync::atomic::Ordering::Relaxed ) {
+			let own = to.file_name().and_then( |own| own.to_str() );
+			( "operations/copyfile" , json!( { "srcFs": place , "srcRemote": id , "dstFs": to.parent() , "dstRemote": own , "_async": true } ) )
+		} else {
+			( what , ask )
+		};
+		let job = json!( { "jobid": call( &client , what , ask )?[ "jobid" ] } );
+		let since = Instant::now();
+		loop {
+			let status = call( &client , "job/status" , job.clone() )?;
+			if status[ "finished" ].as_bool() == Some( true ) {
+				if status[ "success" ].as_bool() == Some( true ) {
+					return Ok( () );
+				}
+				return Err( Failed { message: worded( &status.to_string() ) , is_missing: false }.into() );
+			}
+			let is_late = since.elapsed() > SEND_PATIENCE;
+			if is_late || is_stopping() {
+				let _ = call( &client , "job/stop" , job );
+				return Err( if is_late { too_slow() } else { anyhow::anyhow!( "it was stopped" ) } );
+			}
+			std::thread::sleep( Duration::from_millis( 100 ) );
+		}
 	}
 
 	/// Reads a file, all of it or what comes after its first bytes.
@@ -676,12 +754,21 @@ fn call_for( client: &reqwest::Client , what: &str , ask: Value , patience: Dura
 	})
 }
 
+/// An id as a remote says it, if it is one that can be put into the name of a
+/// remote. That of a shortcut on Google Drive is after the one it leads to.
+fn id( text: &str ) -> Option<String> {
+	let id = text.split( '\t' ).next().unwrap_or_default();
+	let is_plain = !id.is_empty() && id.chars().all( |each| each.is_ascii_alphanumeric() || matches!( each , '-' | '_' ) );
+	is_plain.then( || id.to_string() )
+}
+
 fn entry( from: &Value ) -> Entry {
 	Entry {
 		name: from[ "Name" ].as_str().unwrap_or_default().to_string(),
 		is_folder: from[ "IsDir" ].as_bool().unwrap_or( false ),
 		size: from[ "Size" ].as_u64(),
 		modified: from[ "ModTime" ].as_str().and_then( |text| text.parse().ok() ),
+		id: from[ "ID" ].as_str().and_then( id ),
 	}
 }
 

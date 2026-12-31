@@ -224,7 +224,7 @@ fn a_repo_lives_on_a_remote() {
 	assert!( repo.is_connected() && repo.far().is_some() );
 	assert_eq!( status( library.create( &fresh( "Far" ) ) ) , 409 );
 	let excludes = Vec::new();
-	let import = importing::Wanted { name: "Test" , remote: "" , folder: "2/Photos" , repo: "Far" , put: "/p" , excludes , skip: Vec::new() , at: None , zone: "UTC" };
+	let import = importing::Wanted { name: "Test" , remote: "" , folder: "2/Photos" , repo: "Far" , put: "/p" , excludes , skip: Vec::new() , rename: true , at: None , zone: "UTC" };
 	let import = library.add_import( import ).unwrap().id;
 	assert!( library.run_imports( Arc::new( || {} ) ).unwrap().contains( "done" ) );
 	let there = setup.remote( "backups/Far" );

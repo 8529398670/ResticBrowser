@@ -32,6 +32,9 @@ pub struct Import {
 	pub excludes: Vec<String>,
 	/// The groups of the usual junk it leaves out (restic/junk.rs).
 	pub skip: Vec<String>,
+	/// Of files with the same name in one folder, all but one get a new name in
+	/// the repo. Otherwise they are left out.
+	pub rename: bool,
 	/// `HH:MM` for every day, by the clock of `zone`.
 	pub at: Option<String>,
 	pub zone: String,
@@ -49,6 +52,8 @@ pub struct Import {
 	/// Some of the files this run could not read, and how many there were.
 	pub skipped: Vec<Damaged>,
 	pub skipped_count: u64,
+	/// How many got a new name in this run.
+	pub renamed: u64,
 	/// The newest snapshot it made.
 	pub snapshot: String,
 	/// The last run found nothing that the snapshot before did not have.
@@ -64,7 +69,7 @@ impl Import {
 	pub fn begin( &mut self ) {
 		( self.state , self.problem , self.retry_at ) = ( State::Running , String::new() , None );
 		( self.files , self.bytes , self.written , self.skipped_count ) = ( 0 , 0 , 0 , 0 );
-		( self.skipped , self.unchanged ) = ( Vec::new() , false );
+		( self.skipped , self.renamed , self.unchanged ) = ( Vec::new() , 0 , false );
 		( self.started_at , self.ended_at ) = ( Some( Time::now() ) , None );
 	}
 

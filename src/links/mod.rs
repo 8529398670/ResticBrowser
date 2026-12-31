@@ -543,7 +543,7 @@ impl Links {
 	/// A repo there is not empty, and there is nothing else to list.
 	pub fn list( &self , place: &str , path: &str ) -> Result<Vec<Entry>> {
 		let size = self.stat( place , &format!( "{path}/config" ) )?;
-		Ok( size.map( |size| Entry { name: "config".into() , is_folder: false , size: Some( size ) , modified: None } ).into_iter().collect() )
+		Ok( size.map( |size| Entry { name: "config".into() , is_folder: false , size: Some( size ) , modified: None , id: None } ).into_iter().collect() )
 	}
 
 	pub fn space( &self , place: &str , repo: &str ) -> Result<( Option<u64> , Option<u64> )> {

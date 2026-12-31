@@ -15,7 +15,7 @@ use anyhow::{ Context , bail };
 use rustic_core::BackupOptions;
 use rustic_core::repofile::SnapshotFile;
 
-pub use self::source::{ Kind , patterns };
+pub use self::source::{ Kind , SAME_NAME , patterns };
 use self::source::{ From , Leave , Source , Step };
 use super::files::Files;
 use super::junk;
@@ -59,6 +59,11 @@ pub struct Live {
 	pub written: AtomicU64,
 	/// Folders that were listed.
 	pub folders: AtomicU64,
+	/// How far the run is through all there is, with what did not have to be read.
+	pub done_files: AtomicU64,
+	pub done_bytes: AtomicU64,
+	/// All there is, files and bytes, once it is counted.
+	total: Mutex<Option<( u64 , u64 )>>,
 	pace: Pace,
 	changed: Arc<dyn Fn() + Send + Sync>,
 }
@@ -75,6 +80,15 @@ impl Live {
 	/// Bytes in a second.
 	pub fn speed( &self ) -> Option<u64> {
 		self.pace.speed()
+	}
+
+	pub fn total( &self ) -> Option<( u64 , u64 )> {
+		*lock( &self.total )
+	}
+
+	fn counted( &self , files: u64 , bytes: u64 ) {
+		*lock( &self.total ) = Some( ( files , bytes ) );
+		( self.changed )();
 	}
 
 	fn tell( &self ) {
@@ -138,6 +152,8 @@ pub struct Wanted<'a> {
 	pub excludes: Vec<String>,
 	/// Groups of junk.
 	pub skip: Vec<String>,
+	/// Files that share their name get new ones.
+	pub rename: bool,
 	pub at: Option<String>,
 	pub zone: &'a str,
 }
@@ -185,6 +201,7 @@ impl Library {
 			put,
 			excludes: wanted.excludes,
 			skip: wanted.skip,
+			rename: wanted.rename,
 			at: wanted.at,
 			zone: wanted.zone.to_string(),
 			..Import::default()
@@ -228,7 +245,7 @@ impl Library {
 		if !remote.is_empty() {
 			self.remotes.get( remote )?;
 			let folder = crate::remotes::clean( path )?;
-			return Ok( Some( From::Remote { remotes: self.remotes.clone() , name: remote.to_string() , folder } ) );
+			return Ok( Some( From::remote( self.remotes.clone() , remote , &folder , PathBuf::new() ) ) );
 		}
 		if path.trim_matches( '/' ).is_empty() { Ok( None ) } else { Ok( Some( From::Folder( self.drive_folder( path )? ) ) ) }
 	}
@@ -296,6 +313,9 @@ impl Library {
 				bytes: AtomicU64::new( 0 ),
 				written: AtomicU64::new( 0 ),
 				folders: AtomicU64::new( 0 ),
+				done_files: AtomicU64::new( 0 ),
+				done_bytes: AtomicU64::new( 0 ),
+				total: Mutex::default(),
 				pace: Pace::default(),
 				changed: changed.clone(),
 			});
@@ -361,10 +381,19 @@ impl Library {
 		one.written += live.written.swap( 0 , Ordering::Relaxed );
 		self.store.write( |tx| imports::change( tx , &one.id , |saved| {
 			let owned = saved.clone();
-			*saved = Import { name: owned.name , at: owned.at , zone: owned.zone , paused: owned.paused , excludes: owned.excludes , skip: owned.skip , ..one.clone() };
+			*saved = Import { name: owned.name , at: owned.at , zone: owned.zone , paused: owned.paused , excludes: owned.excludes , skip: owned.skip , rename: owned.rename , ..one.clone() };
 			Ok( () )
 		}))?;
 		Ok( () )
+	}
+}
+
+/// Has the count end with the run.
+struct Ended( Arc<Step> );
+
+impl Drop for Ended {
+	fn drop( &mut self ) {
+		self.0.has_ended.store( true , Ordering::SeqCst );
 	}
 }
 
@@ -388,11 +417,8 @@ impl Work<'_> {
 
 	fn from( &self ) -> Result<From> {
 		if !self.one.remote.is_empty() {
-			return Ok( From::Remote {
-				remotes: self.library.remotes.clone(),
-				name: self.one.remote.clone(),
-				folder: self.one.folder.clone(),
-			});
+			let aside = self.library.import_folder( &self.one.id ).join( "copies" );
+			return Ok( From::remote( self.library.remotes.clone() , &self.one.remote , &self.one.folder , aside ) );
 		}
 		let folder = self.library.folder_of( &self.one.place ).and_then( |files| files.folder().map( Path::to_path_buf ) );
 		let away = || Away { problem: "the drive to import from is not connected".into() , soon: true };
@@ -429,6 +455,8 @@ impl Work<'_> {
 		let own = self.library.import_folder( &self.one.id );
 		let ( aside , cache ) = ( own.join( "steps" ) , own.join( "cache" ) );
 		std::fs::create_dir_all( &own )?;
+		// Of a run that was cut off.
+		let _ = std::fs::remove_dir_all( own.join( "copies" ) );
 		if !self.one.held.is_empty() && !aside.join( &self.one.held ).is_file() {
 			self.one.held.clear();
 		}
@@ -436,7 +464,10 @@ impl Work<'_> {
 		self.look( &from )?;
 		let top = if self.one.remote.is_empty() { &self.one.place.path } else { &self.one.folder };
 		let leave = Leave { excludes: patterns( &self.one.excludes )? , junk: patterns( &junk::of( &self.one.skip ) )? , top: top.trim_matches( '/' ).to_string() };
-		let step = Arc::new( Step::new( from , self.live.clone() , leave , limit , self.library.store.read( |tx| imports::sizes( tx , &self.one.id ) )? ) );
+		let step = Arc::new( Step::new( from , self.live.clone() , leave , self.one.rename , limit , self.library.store.read( |tx| imports::sizes( tx , &self.one.id ) )? ) );
+		let counting = step.clone();
+		std::thread::Builder::new().name( "import-count".into() ).spawn( move || counting.count() )?;
+		let _ended = Ended( step.clone() );
 		loop {
 			self.go_on()?;
 			step.restart();
@@ -483,7 +514,8 @@ impl Work<'_> {
 				continue;
 			}
 
-			( self.one.skipped , self.one.skipped_count ) = ( std::mem::take( &mut *lock( &step.skipped ) ) , count );
+			( self.one.skipped , self.one.skipped_count ) = step.left_out();
+			self.one.renamed = step.renamed_count();
 			let known = match &last {
 				Some( id ) => reader::unlock( target.clone() , &repo.password() , Some( &cache ) )?.get_snapshots( &[ id ] )?.pop(),
 				None => None,
