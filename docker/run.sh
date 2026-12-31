@@ -251,6 +251,9 @@ host_addresses | docker run --rm -i --user "${APP_UID}:${APP_GID}" -v "${DATA_DI
 EXISTING="$( docker ps -a --filter "name=^${docker_container}\$" --format '{{.Status}}' )"
 if [ -n "$EXISTING" ]; then
 	echo "Replacing the existing ${docker_container} container (${EXISTING})..."
+	# Stopped first, so that it closes its databases. After a kill the next start
+	# reads all of them whole before it answers, which takes minutes for large repos.
+	docker stop -t 30 "$docker_container" >/dev/null || true
 	docker rm -f "$docker_container" >/dev/null
 fi
 
