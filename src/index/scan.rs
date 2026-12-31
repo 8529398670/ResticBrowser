@@ -12,7 +12,7 @@ use rustic_core::TreeId;
 use sha2::{ Digest , Sha256 };
 
 use super::runs::Runs;
-use super::{ Child , FolderPart , Index , Kind , Place , Snapshot , Version , finish , join };
+use super::{ Child , FolderPart , Index , Kind , Place , Snapshot , Version , finish , join , tops };
 use crate::db::{ RESTIC_CONTENT , RESTIC_FACTS , RESTIC_FOLDERS , RESTIC_SNAPSHOTS , Tx };
 use crate::errors::Result;
 use crate::restic::names;
@@ -82,7 +82,7 @@ pub fn refresh( index: &Index , opened: Opened , watch: &Watch ) -> Result<Outco
 					Ok( () )
 				})?;
 			}
-			Ok( () )
+			tops::fill( index , tx )
 		})?;
 	}
 	finish::run( index , start , watch.stop )?;
@@ -107,6 +107,7 @@ fn number_new( index: &Index , known: &[ Snapshot ] , found: Vec<Found> ) -> Res
 						user: snapshot.user.clone(),
 						tags: snapshot.tags.clone(),
 						paths: snapshot.paths.clone(),
+						tops: None,
 						ready: false,
 					};
 					tx.put( RESTIC_SNAPSHOTS , u64::from( number ) , &record )?;

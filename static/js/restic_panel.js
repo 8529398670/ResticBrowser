@@ -63,7 +63,7 @@ const Panel = {
 
 	// A snapshot of other folders says nothing about this file.
 	covers( snapshot , paths ) {
-		return snapshot.paths.some( ( top ) => paths.some( ( path ) => top === "/" || path === top || path.startsWith( top + "/" ) || top.startsWith( path + "/" ) ) );
+		return snapshot.tops.some( ( top ) => paths.some( ( path ) => top === "/" || path === top || path.startsWith( top + "/" ) || top.startsWith( path + "/" ) ) );
 	},
 
 	fillDots( strip , found ) {

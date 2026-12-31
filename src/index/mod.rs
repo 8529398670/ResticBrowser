@@ -6,6 +6,7 @@ pub mod finish;
 pub mod query;
 pub mod runs;
 pub mod scan;
+mod tops;
 
 #[cfg( test )]
 mod tests;
@@ -123,7 +124,11 @@ pub struct Snapshot {
 	pub host: String,
 	pub user: String,
 	pub tags: Vec<String>,
+	/// The backed-up folders as they were recorded. The tree may not have them there.
 	pub paths: Vec<String>,
+	/// Where they are in the tree. `None` until that is worked out.
+	#[serde( default )]
+	pub tops: Option<Vec<String>>,
 	/// Its scan is finished. Until then nothing shows it.
 	pub ready: bool,
 }
@@ -208,7 +213,11 @@ impl Index {
 			}
 		};
 		let path_key = store.key( "index-paths" ).to_hex();
-		Ok( Index { store , path_key } )
+		let index = Index { store , path_key };
+		if index.store.read( |tx| index.snapshots( tx ) )?.iter().any( tops::is_waiting ) {
+			index.store.write( |tx| tops::fill( &index , tx ) )?;
+		}
+		Ok( index )
 	}
 
 	fn key( &self , path: &str ) -> Vec<u8> {

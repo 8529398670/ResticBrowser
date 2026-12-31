@@ -28645,7 +28645,7 @@
                             "type": "boolean"
                           },
                           "paths": {
-                            "description": "The folders that were backed up.",
+                            "description": "The folders that were backed up, as restic recorded them.",
                             "items": {
                               "type": "string"
                             },
@@ -28664,6 +28664,13 @@
                             "format": "date-time",
                             "type": "string"
                           },
+                          "tops": {
+                            "description": "Where those folders are in the snapshot. Not the same as paths when restic was run on a relative path.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "user": {
                             "type": "string"
                           }
@@ -28676,6 +28683,7 @@
                           "repo",
                           "tags",
                           "time",
+                          "tops",
                           "user"
                         ],
                         "type": "object"

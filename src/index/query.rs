@@ -358,7 +358,7 @@ fn look<R>(
 				.filter( |snapshot| snapshot.ready && shown.contains( &snapshot.number ) )
 				.map( |snapshot| ( snapshot.number , snapshot ) )
 				.collect();
-			let tops = outermost( shown.values().flat_map( |snapshot| &snapshot.paths ) );
+			let tops = outermost( shown.values().flat_map( |snapshot| snapshot.tops.iter().flatten() ) );
 			let mut more: Vec<Eye> = Vec::with_capacity( at + 1 );
 			more.extend( eyes );
 			more.push( Eye {

@@ -10,7 +10,9 @@ use std::sync::atomic::AtomicBool;
 
 use super::query::{ self , Ask , Paths , Source , View };
 use super::scan::{ self , Outcome , Watch };
-use super::{ Index , Kind , join , latest };
+use super::runs::Runs;
+use super::{ Child , Index , Kind , Snapshot , Version , join , latest , split };
+use crate::db::RESTIC_SNAPSHOTS;
 use crate::encryption::Key;
 use crate::errors::Result;
 use crate::restic::reader::{ self , Password };
@@ -282,4 +284,121 @@ fn search_copies_duplicates_and_differences() {
 	let beta = all[ 1 ].index.store.read( |tx| all[ 1 ].index.snapshots( tx ) ).unwrap();
 	let other = ( &all[ 1 ] , beta[ 0 ].number );
 	assert_eq!( differ( other , DOCS ) , [ pair( "notes" , "changed" ) , pair( "thesis" , "likely_same" ) ] );
+}
+
+/// Backs up `path` from inside `folder`.
+fn back_up( repo: &Path , folder: &Path , path: &str ) {
+	let out = Command::new( "restic" )
+		.current_dir( folder )
+		.arg( "--repo" )
+		.arg( repo )
+		.arg( "--password-file" )
+		.arg( made().join( "test.pass" ) )
+		.args( [ "--no-cache" , "backup" , "--host" , "testhost" , path ] )
+		.output()
+		.unwrap();
+	assert!( out.status.success() , "{}" , String::from_utf8_lossy( &out.stderr ) );
+}
+
+#[test]
+#[ignore = "needs restic and scripts/make_test_repos.sh"]
+fn a_backup_of_a_relative_path_shows_where_its_files_are() {
+	let folder = tempfile::tempdir().unwrap();
+	let base = folder.path().canonicalize().unwrap();
+	let repo = base.join( "repo" );
+	for ( path , text ) in [ ( "one/HDNA/relative.txt" , "r" ) , ( "two/HDNA/absolute.txt" , "a" ) ] {
+		std::fs::create_dir_all( base.join( path ).parent().unwrap() ).unwrap();
+		std::fs::write( base.join( path ) , text ).unwrap();
+	}
+	restic( &repo , &[ "init" ] );
+	back_up( &repo , &base.join( "one" ) , "HDNA" );
+	back_up( &repo , &base , base.join( "two/HDNA" ).to_str().unwrap() );
+
+	let ( file , key ) = ( base.join( "own.db" ) , Key::random() );
+	let recorded = base.join( "one/HDNA" ).to_str().unwrap().to_string();
+	let absolute = base.join( "two/HDNA" ).to_str().unwrap().to_string();
+	let check = |index: Index| {
+		let snapshots = index.store.read( |tx| index.snapshots( tx ) ).unwrap();
+		assert_eq!( snapshots[ 0 ].paths , [ recorded.clone() ] );
+		assert_eq!( snapshots[ 0 ].tops , Some( vec![ "/HDNA".to_string() ] ) );
+		assert_eq!( snapshots[ 1 ].tops , Some( vec![ absolute.clone() ] ) );
+		let sources = [ source( "own" , index ) ];
+		let merged = ask( View::Merged );
+		let top = query::tree( &sources , &merged , "/" ).unwrap();
+		assert_eq!( top.iter().map( |row| ( row.path.as_str() , row.snapshots ) ).collect::<Vec<_>>() , [ ( "/HDNA" , 2 ) ] );
+		let rows = query::tree( &sources , &merged , "/HDNA" ).unwrap();
+		assert_eq!( rows.iter().map( |row| row.name.as_str() ).collect::<Vec<_>>() , [ "absolute.txt" , "relative.txt" ] );
+		assert_eq!( rows[ 1 ].newest.path , "/HDNA/relative.txt" );
+		assert_eq!( rows[ 0 ].newest.path , format!( "{absolute}/absolute.txt" ) );
+		assert_eq!( find( &sources , &merged , "relative" ) , [ "/HDNA/relative.txt" ] );
+		assert_eq!( query::versions( &sources , &merged , "/HDNA/relative.txt" , false ).unwrap().versions.len() , 1 );
+	};
+
+	let index = Index::open( &file , &key , true ).unwrap();
+	refresh( &index , &repo , false ).unwrap();
+	check( index );
+
+	// An index made before tops were kept has records without them.
+	let index = Index::open( &file , &key , true ).unwrap();
+	index
+		.store
+		.write( |tx| {
+			for snapshot in index.snapshots( tx )? {
+				let mut old = serde_json::to_value( &snapshot )?;
+				old.as_object_mut().unwrap().remove( "tops" );
+				tx.put( RESTIC_SNAPSHOTS , u64::from( snapshot.number ) , &old )?;
+			}
+			Ok( () )
+		})
+		.unwrap();
+	assert!( index.store.read( |tx| index.snapshots( tx ) ).unwrap().iter().all( |one| one.tops.is_none() ) );
+	drop( index );
+	check( Index::open( &file , &key , true ).unwrap() );
+}
+
+#[test]
+fn tops_are_where_the_files_are() {
+	let folder = tempfile::tempdir().unwrap();
+	let ( file , key ) = ( folder.path().join( "own.db" ) , Key::random() );
+	let tops = |recorded: &[ &str ] , files: &[ &str ]| {
+		let _ = std::fs::remove_file( &file );
+		let index = Index::open( &file , &key , true ).unwrap();
+		index
+			.store
+			.write( |tx| {
+				let mut folders: BTreeMap<String , BTreeMap<String , Kind>> = BTreeMap::new();
+				for path in files {
+					let ( mut path , mut kind ) = ( *path , Kind::File );
+					while let Some( ( parent , name ) ) = split( path ) {
+						folders.entry( parent.into() ).or_default().insert( name.into() , kind );
+						( path , kind ) = ( parent , Kind::Folder );
+					}
+				}
+				for ( path , names ) in folders {
+					let child = |( name , kind )| {
+						let runs = Runs::one( 1 );
+						let version = Version { runs , kind , size: 0 , modified: None , content: None , look: None , files: None , target: None };
+						Child { name , versions: vec![ version ] }
+					};
+					index.put_folder( tx , &path , names.into_iter().map( child ).collect() )?;
+				}
+				let paths = recorded.iter().map( |path| path.to_string() ).collect();
+				tx.put( RESTIC_SNAPSHOTS , 1u64 , &Snapshot { number: 1 , paths , ready: true , ..Snapshot::default() } )
+			})
+			.unwrap();
+		drop( index );
+		let index = Index::open( &file , &key , true ).unwrap();
+		index.store.read( |tx| index.snapshots( tx ) ).unwrap()[ 0 ].tops.clone().unwrap()
+	};
+	assert_eq!( tops( &[ "/a/b/" ] , &[ "/a/b/x" ] ) , [ "/a/b" ] );
+	assert_eq!( tops( &[ "/" ] , &[ "/a/x" ] ) , [ "/" ] );
+	assert_eq!( tops( &[ "/m/a/b" ] , &[ "/a/b/x" ] ) , [ "/a/b" ] );
+	assert_eq!( tops( &[ "a/b" ] , &[ "/a/b/x" ] ) , [ "/a/b" ] );
+	assert_eq!( tops( &[ "/m/x.txt" ] , &[ "/x.txt" ] ) , [ "/x.txt" ] );
+	// A backup of `.`, also of a folder that has one of its own name in it.
+	assert_eq!( tops( &[ "/m/a" ] , &[ "/x" , "/y/z" ] ) , [ "/x" , "/y" ] );
+	assert_eq!( tops( &[ "/m/a" ] , &[ "/a/x" , "/y" ] ) , [ "/a" , "/y" ] );
+	// One of two folders was left out: nothing above the other is a top.
+	assert_eq!( tops( &[ "/m/a" , "/m/gone" ] , &[ "/m/a/x" ] ) , [ "/m/a" ] );
+	assert_eq!( tops( &[ "/m/a" ] , &[] ) , Vec::<String>::new() );
 }

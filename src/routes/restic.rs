@@ -222,8 +222,11 @@ pub struct SnapshotRow {
 	pub host: String,
 	pub user: String,
 	pub tags: Vec<String>,
-	/// The folders that were backed up.
+	/// The folders that were backed up, as restic recorded them.
 	pub paths: Vec<String>,
+	/// Where those folders are in the snapshot. Not the same as paths when restic was run on a
+	/// relative path.
+	pub tops: Vec<String>,
 	/// No later snapshot has the same host and folders.
 	pub latest: bool,
 }
@@ -259,6 +262,7 @@ fn list_snapshots( c: &Ctx , input: ListSnapshotsIn ) -> Result<ListSnapshotsOut
 			user: snapshot.user,
 			tags: snapshot.tags,
 			paths: snapshot.paths,
+			tops: snapshot.tops.unwrap_or_default(),
 			latest: current.contains( &snapshot.number ),
 		}));
 	}

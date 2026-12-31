@@ -3021,10 +3021,11 @@ Every snapshot of the repos, newest first.
 | `snapshots[].host` | string | yes |  |  |
 | `snapshots[].id` | string | yes |  |  |
 | `snapshots[].latest` | boolean | yes |  | No later snapshot has the same host and folders. |
-| `snapshots[].paths` | array of string | yes |  | The folders that were backed up. |
+| `snapshots[].paths` | array of string | yes |  | The folders that were backed up, as restic recorded them. |
 | `snapshots[].repo` | string | yes |  |  |
 | `snapshots[].tags` | array of string | yes |  |  |
 | `snapshots[].time` | string (date-time) | yes |  |  |
+| `snapshots[].tops` | array of string | yes |  | Where those folders are in the snapshot. Not the same as paths when restic was run on a relative path. |
 | `snapshots[].user` | string | yes |  |  |
 | `total` | integer | yes |  |  |
 
