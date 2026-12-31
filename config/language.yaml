@@ -850,7 +850,7 @@ junk:
   android: "Android caches and game data"
   android_help: "App caches, thumbnails and Android/obb. Photos, chats and app files are kept"
   programming: "Programming leftovers"
-  programming_help: "node_modules, virtual environments, build output and package caches. Code and .git are kept"
+  programming_help: "node_modules, virtual environments, build output and package caches and Git history. Code and git-annex files are kept"
   unfinished: "Temporary and unfinished files"
   unfinished_help: "Such as *.tmp and downloads that were not finished"
   downloads: "Games and AI models"

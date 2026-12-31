@@ -76,11 +76,14 @@ pub const GROUPS: &[ Group ] = &[
 		id: "programming",
 		usual: true,
 		patterns: &[
+			// History. What is left of .git is its config, the files of git-annex, which are nowhere else in the folder, and
+			// modules: a submodule can have files of git-annex too, at a depth that its name decides.
+			".git/[^acm]*" , ".git/annex/[^o]*" , ".git/annex/othertmp*" , ".hg" , ".svn" ,
 			// JavaScript
 			"node_modules" , "bower_components" , ".npm/_cacache" , ".npm/_npx" , ".npm/_logs" , ".pnpm-store" , ".yarn/cache" , ".yarn/unplugged" ,
-			".bun/install/cache" , ".next" , ".nuxt" , ".svelte-kit" , ".parcel-cache" , ".turbo" , ".angular/cache" , ".sass-cache" , ".nyc_output" ,
+			".bun/install/cache" , ".next" , ".nuxt" , ".svelte-kit" , ".parcel-cache" , ".turbo" , ".angular/cache" , ".sass-cache" , ".nyc_output" , ".eslintcache" , "*.tsbuildinfo" ,
 			// Python
-			"__pycache__" , "*.pyc" , ".venv" , "venv" , ".tox" , ".nox" , ".eggs" , ".pytest_cache" , ".mypy_cache" , ".ruff_cache" , ".hypothesis" ,
+			"__pycache__" , "*.pyc" , "*.pyo" , ".ipynb_checkpoints" , ".venv" , "venv" , ".tox" , ".nox" , ".eggs" , ".pytest_cache" , ".mypy_cache" , ".ruff_cache" , ".hypothesis" ,
 			".conda/pkgs" , "anaconda3/pkgs" , "miniconda3/pkgs" ,
 			// Rust, Go, C
 			"target/debug" , "target/release" , "target/*-*-*/debug" , "target/*-*-*/release" , ".cargo/registry" , ".cargo/git" , ".rustup/toolchains" ,
@@ -185,6 +188,11 @@ mod tests {
 			"Users/ann/Library/Caches",
 			"code/app/node_modules",
 			"code/app/target/x86_64-unknown-linux-gnu/release",
+			"code/app/.git/objects",
+			"code/app/.git/HEAD",
+			"code/app/.git/index",
+			"data/set/.git/annex/journal",
+			"data/set/.git/annex/othertmp",
 			"Documents/~$letter.docx",
 			"$RECYCLE.BIN",
 		] {
@@ -196,6 +204,12 @@ mod tests {
 			"Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt14",
 			"Users/ann/Library/Application Support/MobileSync/Backup",
 			"code/app/.git",
+			"code/app/.git/config",
+			"code/app/.gitignore",
+			"data/set/.git/annex",
+			"data/set/.git/annex/objects",
+			"data/set/.git/annex/objects/0f/Zq/MD5E-s1--a.nii/MD5E-s1--a.nii",
+			"data/set/.git/modules/sub/a/annex/objects/0f/Zq/k/k",
 			"code/app/.env",
 			"code/app/target",
 			"code/app/build",
@@ -227,8 +241,8 @@ mod tests {
 		let folder = tempfile::tempdir().unwrap();
 		let from = folder.path().canonicalize().unwrap().join( "from" );
 		let ( kept , junk ) = (
-			[ "Android/data/a/files/x" , "app/.git/config" , "app/target/notes" ],
-			[ "Android/data/a/cache/x" , "Android/data/a/files/b/cache/x" , "app/node_modules/x" , "app/target/debug/x" , "~$x.docx" , "$RECYCLE.BIN/x" , ".~lock.x#" ],
+			[ "Android/data/a/files/x" , "app/.git/config" , "app/.git/annex/objects/0f/Zq/k/k" , "app/.git/modules/sub/a/annex/objects/0f/Zq/k/k" , "app/target/notes" ],
+			[ "Android/data/a/cache/x" , "Android/data/a/files/b/cache/x" , "app/node_modules/x" , "app/.git/HEAD" , "app/.git/objects/0f/x" , "app/.git/annex/index" , "app/.git/annex/othertmp/x" , "app/target/debug/x" , "~$x.docx" , "$RECYCLE.BIN/x" , ".~lock.x#" ],
 		);
 		for name in kept.iter().chain( &junk ) {
 			std::fs::create_dir_all( from.join( name ).parent().unwrap() ).unwrap();
