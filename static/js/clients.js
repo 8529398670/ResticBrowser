@@ -176,9 +176,10 @@ const Clients = {
 		this.task = task || null;
 		const own = this.repos( client );
 		let places = [];
-		if ( !task ) {
-			try { places = await ReposScreen.places(); } catch ( error ) { return App.showError( error.message ); }
-		}
+		try {
+			await Junk.load();
+			if ( !task ) places = await ReposScreen.places();
+		} catch ( error ) { return App.showError( error.message ); }
 		const option = ( value , label ) => Dom.el( "option" , { text: label , attrs: { value: value } } );
 		Dom.get( "backup-repo" ).replaceChildren(
 			...own.own.map( ( repo ) => option( "own:" + repo.name , this.t( "repo_own" , { name: repo.name } ) ) ),
@@ -191,6 +192,7 @@ const Clients = {
 		Dom.get( "backup-daily" ).checked = task ? Boolean( task.at ) : true;
 		Dom.get( "backup-time" ).value = ( task && task.at ) || "03:00";
 		Dom.get( "backup-excludes" ).value = task ? task.excludes.join( "\n" ) : "";
+		Junk.show( "backup" , task ? task.skip : null );
 		Dom.show( Dom.get( "backup-where" ) , !task );
 		Dom.show( Dom.get( "backup-into" ) , !task );
 		Dom.show( Dom.get( "backup-problem" ) , false );
@@ -283,7 +285,7 @@ const Clients = {
 		let made = null;
 		try {
 			if ( this.task ) {
-				await this.call( client , this.task , "" , { name: name , at: at , excludes: excludes } );
+				await this.call( client , this.task , "" , { name: name , at: at , excludes: excludes , skip: Junk.picked( "backup" ) } );
 				await close();
 				return this.refresh();
 			}
@@ -296,7 +298,7 @@ const Clients = {
 				if ( made.problem ) throw new Error( made.problem );
 				repo = made.name;
 			}
-			const task = { name: name , path: path , repo: repo , excludes: excludes };
+			const task = { name: name , path: path , repo: repo , excludes: excludes , skip: Junk.picked( "backup" ) };
 			if ( at ) task.at = at;
 			await Api.post( this.path( client , "/tasks" ) , task );
 			await close();

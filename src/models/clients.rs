@@ -54,6 +54,8 @@ pub struct Task {
 	pub below: String,
 	pub path: String,
 	pub excludes: Vec<String>,
+	/// The groups of the usual junk it leaves out (restic/junk.rs).
+	pub skip: Vec<String>,
 	/// `HH:MM` by the computer's own clock. None runs only when asked.
 	pub at: Option<String>,
 	pub paused: bool,

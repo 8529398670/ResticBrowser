@@ -30,6 +30,8 @@ pub struct Import {
 	/// The folder the files get in the repo, such as `/gdrive/Photos`.
 	pub put: String,
 	pub excludes: Vec<String>,
+	/// The groups of the usual junk it leaves out (restic/junk.rs).
+	pub skip: Vec<String>,
 	/// `HH:MM` for every day, by the clock of `zone`.
 	pub at: Option<String>,
 	pub zone: String,

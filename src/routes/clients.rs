@@ -10,6 +10,7 @@ use crate::errors::{ Result , conflict , invalid_field };
 use crate::http::Ctx;
 use crate::logs::Kind;
 use crate::models::clients::{ self , Client , Run , Task };
+use crate::restic::junk;
 use crate::time::Time;
 
 #[schema]
@@ -49,6 +50,8 @@ pub struct TaskRow {
 	pub path: String,
 	pub drive_name: String,
 	pub excludes: Vec<String>,
+	/// The groups of junk it leaves out.
+	pub skip: Vec<String>,
 	/// HH:MM by the computer's own clock. Null runs only when asked.
 	pub at: Option<String>,
 	pub paused: bool,
@@ -152,6 +155,7 @@ fn list_clients( c: &Ctx ) -> Result<ListClientsOut> {
 				path: task.path,
 				drive_name: task.drive_name,
 				excludes: task.excludes,
+				skip: task.skip,
 				at: task.at,
 				paused: task.paused,
 				wanted: task.wanted,
@@ -374,6 +378,9 @@ pub struct AddTaskIn {
 	/// Patterns of files to leave out, as restic's --exclude takes them.
 	#[field( default = [] )]
 	pub excludes: Vec<String>,
+	/// Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.
+	#[field( omit )]
+	pub skip: Option<Vec<String>>,
 }
 
 #[schema]
@@ -395,6 +402,7 @@ fn add_task( c: &Ctx , input: AddTaskIn ) -> Result<AddTaskOut> {
 	let store = control( c )?;
 	input.at.as_deref().map_or( Ok( () ) , check_time )?;
 	check_excludes( &input.excludes )?;
+	input.skip.as_deref().map_or( Ok( () ) , junk::check )?;
 	check_repo( c , &input.repo )?;
 	let known = store.read( |tx| clients::get( tx , &input.id ) )?;
 	let drives = c.app.clients.about( &input.id ).unwrap_or( known.about ).drives;
@@ -409,6 +417,7 @@ fn add_task( c: &Ctx , input: AddTaskIn ) -> Result<AddTaskOut> {
 		below,
 		path: input.path.clone(),
 		excludes: input.excludes,
+		skip: input.skip.unwrap_or_else( junk::usual ),
 		at: input.at,
 		..Task::default()
 	};
@@ -436,6 +445,9 @@ pub struct ChangeTaskIn {
 	pub paused: Option<bool>,
 	#[field( omit )]
 	pub excludes: Option<Vec<String>>,
+	/// Groups of the usual junk to leave out from its next run on.
+	#[field( omit )]
+	pub skip: Option<Vec<String>>,
 }
 
 /// Change a backup. What is left out stays as it is.
@@ -451,6 +463,7 @@ fn change_task( c: &Ctx , input: ChangeTaskIn ) -> Result<ClientChangedOut> {
 	let store = control( c )?;
 	input.at.as_deref().filter( |at| !at.is_empty() ).map_or( Ok( () ) , check_time )?;
 	input.excludes.as_deref().map_or( Ok( () ) , check_excludes )?;
+	input.skip.as_deref().map_or( Ok( () ) , junk::check )?;
 	input.repo.as_deref().map_or( Ok( () ) , |repo| check_repo( c , repo ) )?;
 	let task = store.write( |tx| {
 		clients::change_task( tx , &input.id , &input.task , |task| {
@@ -468,6 +481,9 @@ fn change_task( c: &Ctx , input: ChangeTaskIn ) -> Result<ClientChangedOut> {
 			}
 			if let Some( excludes ) = &input.excludes {
 				task.excludes = excludes.clone();
+			}
+			if let Some( skip ) = &input.skip {
+				task.skip.clone_from( skip );
 			}
 		})
 	})?;

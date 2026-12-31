@@ -142,11 +142,28 @@ pub fn patterns( lines: &[ String ] ) -> Result<GlobSet> {
 	Ok( set.build()? )
 }
 
+/// What is not imported.
+pub struct Leave {
+	/// The owner's own patterns, which count from the folder that is imported.
+	pub excludes: GlobSet,
+	/// The usual junk. It goes by the whole path: what is in Android/data is
+	/// known as that when only this folder is imported.
+	pub junk: GlobSet,
+	/// The folder that is imported.
+	pub top: String,
+}
+
+impl Leave {
+	fn has( &self , path: &str ) -> bool {
+		self.excludes.is_match( path ) || self.junk.is_match( join( &self.top , path ).trim_start_matches( '/' ) )
+	}
+}
+
 /// What the parts of one step share.
 pub struct Step {
 	pub from: From,
 	pub live: Arc<Live>,
-	pub excludes: GlobSet,
+	pub leave: Leave,
 	/// Folders that were listed, for the steps after the first.
 	listed: Mutex<HashMap<String , Arc<Vec<Item>>>>,
 	listed_count: AtomicU64,
@@ -163,11 +180,11 @@ pub struct Step {
 }
 
 impl Step {
-	pub fn new( from: From , live: Arc<Live> , excludes: GlobSet , limit: u64 , sizes: Sizes ) -> Step {
+	pub fn new( from: From , live: Arc<Live> , leave: Leave , limit: u64 , sizes: Sizes ) -> Step {
 		Step {
 			from,
 			live,
-			excludes,
+			leave,
 			listed: Mutex::default(),
 			listed_count: AtomicU64::new( 0 ),
 			sizes: Mutex::new( sizes ),
@@ -247,7 +264,7 @@ impl Step {
 		let mut all = self.patiently( || self.from.list( folder ) )?;
 		all.retain( |one| {
 			let is_name = !one.name.is_empty() && !matches!( one.name.as_str() , "." | ".." ) && !one.name.contains( [ '/' , '\0' ] );
-			is_name && !JUNK.contains( &one.name.as_str() ) && !self.excludes.is_match( below( folder , &one.name ) )
+			is_name && !JUNK.contains( &one.name.as_str() ) && !self.leave.has( &below( folder , &one.name ) )
 		});
 		all.sort_by( |a , b| names::to_os( &a.name ).as_encoded_bytes().cmp( names::to_os( &b.name ).as_encoded_bytes() ) );
 		// Google Drive can have two of one name. A folder in a repo cannot.

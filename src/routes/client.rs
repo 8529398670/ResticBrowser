@@ -16,6 +16,7 @@ use crate::errors::{ Result , invalid , not_found , refuse , unavailable };
 use crate::http::{ Ctx , Response };
 use crate::models::clients::{ self , Run };
 use crate::restic::files::Files;
+use crate::restic::junk;
 use crate::restic::library::Repo;
 use crate::restic::reader::Password;
 use crate::restic::store::{ Added , Kind , Name };
@@ -203,7 +204,7 @@ fn poll( c: &Ctx ) -> Result<Response> {
 		now: crate::time::Time::now().unix(),
 		ssh_host: client.ssh_host.clone(),
 		port: u16::try_from( if IN_CONTAINER { config.docker.host_port } else { config.server.port } ).unwrap_or( 0 ),
-		tasks: tasks.iter().filter( |task| !task.paused || task.wanted ).map( order ).collect(),
+		tasks: tasks.iter().filter( |task| !task.paused || task.wanted ).map( |task| order( task , about.system == "windows" ) ).collect(),
 		looks: news.looks,
 		cancel: news.cancel,
 		program: hash( false ),
@@ -211,15 +212,18 @@ fn poll( c: &Ctx ) -> Result<Response> {
 	})
 }
 
-fn order( task: &clients::Task ) -> wire::Task {
+fn order( task: &clients::Task , is_windows: bool ) -> wire::Task {
 	let unix = |at: Option<crate::time::Time>| at.map( |at| at.unix() );
+	// The groups go out as patterns, so that a list can grow without a new client.
+	let mut excludes = junk::for_computer( &task.skip , &task.path , is_windows );
+	excludes.extend( task.excludes.iter().cloned() );
 	wire::Task {
 		id: task.id.clone(),
 		name: task.name.clone(),
 		drive: task.drive.clone(),
 		below: task.below.clone(),
 		path: task.path.clone(),
-		excludes: task.excludes.clone(),
+		excludes,
 		at: task.at.clone().filter( |_| !task.paused ),
 		wanted: task.wanted,
 		made_at: unix( task.created_at ).unwrap_or( 0 ),

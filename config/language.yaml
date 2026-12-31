@@ -829,11 +829,32 @@ clients:
   help_shared: "What computers have in common is stored once. Every computer that backs up to it can read all of it."
   daily: "Back up every day"
   time: "At, by that computer's clock"
-  excludes: "Leave out"
+  excludes: "Leave out as well"
   excludes_help: "One pattern a line, such as node_modules or *.tmp"
   need_folder: "Pick a folder."
   need_time: "Pick a time."
   made_not_added: "The repo {name} may have been made, but the backup was not added: {problem}"
+
+# The usual junk that a backup or an import leaves out (static/js/restic_junk.js).
+# One name and one _help for each group in src/restic/junk.rs.
+junk:
+  heading: "Skip the usual junk"
+  help: "Untick what you want to keep. A change counts from the next run on."
+  show: "See everything these skip"
+  system: "System files"
+  system_help: "What macOS, Windows, Linux and network drives keep for themselves, such as .DS_Store and Thumbs.db"
+  trash: "Trash"
+  trash_help: "Recycle bins and trash folders"
+  caches: "App and browser caches"
+  caches_help: "Files that apps make again when they need them"
+  android: "Android caches and game data"
+  android_help: "App caches, thumbnails and Android/obb. Photos, chats and app files are kept"
+  programming: "Programming leftovers"
+  programming_help: "node_modules, virtual environments, build output and package caches. Code and .git are kept"
+  unfinished: "Temporary and unfinished files"
+  unfinished_help: "Such as *.tmp and downloads that were not finished"
+  downloads: "Games and AI models"
+  downloads_help: "Installed Steam games and mods, Ollama models and app packages. They are large and can be downloaded again"
 
 # The About screen (static/js/about.js), in the menu while app.show_about is on.
 about:

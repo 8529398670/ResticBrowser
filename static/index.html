@@ -2046,6 +2046,11 @@
 							<input id="backup-time" class="form-control w-auto" type="time" />
 						</div>
 					</div>
+					<fieldset>
+						<legend class="form-label fs-6" data-i18n="junk.heading"></legend>
+						<div id="backup-junk"></div>
+						<div class="form-text" data-i18n="junk.help"></div>
+					</fieldset>
 					<div>
 						<label for="backup-excludes" class="form-label" data-i18n="clients.excludes"></label>
 						<textarea id="backup-excludes" class="form-control" rows="2" spellcheck="false" aria-describedby="backup-excludes-help"></textarea>
@@ -2120,6 +2125,11 @@
 							<input id="import-time" class="form-control w-auto" type="time" />
 						</div>
 					</div>
+					<fieldset>
+						<legend class="form-label fs-6" data-i18n="junk.heading"></legend>
+						<div id="import-junk"></div>
+						<div class="form-text" data-i18n="junk.help"></div>
+					</fieldset>
 					<div>
 						<label for="import-excludes" class="form-label" data-i18n="clients.excludes"></label>
 						<textarea id="import-excludes" class="form-control" rows="2" spellcheck="false" aria-describedby="import-excludes-help"></textarea>
@@ -2194,6 +2204,7 @@
 	<script src="/js/live.js"></script>
 	<script src="/vendor/wunderbaum/wunderbaum.umd.min.js"></script>
 	<script src="/js/restic_common.js"></script>
+	<script src="/js/restic_junk.js"></script>
 	<script src="/js/restic_panel.js"></script>
 	<script src="/js/restic_icons.js"></script>
 	<script src="/js/restic_browse.js"></script>

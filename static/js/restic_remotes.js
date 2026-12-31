@@ -305,6 +305,7 @@ const Remotes = {
 
 	async onImport( one , remote ) {
 		this.one = one || null;
+		try { await Junk.load(); } catch ( error ) { return App.showError( error.message ); }
 		const option = ( value , label ) => Dom.el( "option" , { text: label , attrs: { value: value } } );
 		if ( !one ) {
 			let drives;
@@ -327,6 +328,7 @@ const Remotes = {
 		Dom.get( "import-daily" ).checked = Boolean( one && one.at );
 		Dom.get( "import-time" ).value = ( one && one.at ) || "03:00";
 		Dom.get( "import-excludes" ).value = one ? one.excludes.join( "\n" ) : "";
+		Junk.show( "import" , one ? one.skip : null );
 		Dom.show( Dom.get( "import-where" ) , !one );
 		Dom.show( Dom.get( "import-into" ) , !one );
 		Dom.show( Dom.get( "import-problem" ) , false );
@@ -426,7 +428,7 @@ const Remotes = {
 		try {
 			if ( this.one ) {
 				const name = Dom.get( "import-name" ).value.trim() || this.one.name;
-				await Api.post( "/api/owner/imports/" + encodeURIComponent( this.one.id ) , { name: name , at: at , zone: zone , excludes: excludes } );
+				await Api.post( "/api/owner/imports/" + encodeURIComponent( this.one.id ) , { name: name , at: at , zone: zone , excludes: excludes , skip: Junk.picked( "import" ) } );
 				await close();
 				return this.load();
 			}
@@ -437,7 +439,7 @@ const Remotes = {
 				if ( made.problem ) throw new Error( made.problem );
 				repo = made.name;
 			}
-			const body = { name: filled( "import-name" ) , remote: this.remote() , folder: this.path() , repo: repo , put: filled( "import-put" ) , excludes: excludes , zone: zone };
+			const body = { name: filled( "import-name" ) , remote: this.remote() , folder: this.path() , repo: repo , put: filled( "import-put" ) , excludes: excludes , skip: Junk.picked( "import" ) , zone: zone };
 			if ( at ) body.at = at;
 			await Api.post( "/api/owner/imports" , body );
 			await close();

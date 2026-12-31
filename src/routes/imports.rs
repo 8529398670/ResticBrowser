@@ -16,6 +16,7 @@ use crate::logs::Kind;
 use crate::models::imports::{ self , Import };
 use crate::models::merges::State;
 use crate::restic::importing::{ TOPIC , Wanted , patterns };
+use crate::restic::junk;
 use crate::restic::library::Library;
 use crate::time::Time;
 
@@ -51,6 +52,9 @@ pub struct AddImportIn {
 	/// Patterns of files to leave out, as restic's --exclude takes them.
 	#[field( default = [] )]
 	pub excludes: Vec<String>,
+	/// Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.
+	#[field( omit )]
+	pub skip: Option<Vec<String>>,
 	/// HH:MM to import every day. Left out, it runs once.
 	#[field( omit )]
 	pub at: Option<String>,
@@ -86,6 +90,7 @@ fn add_import( c: &Ctx , input: AddImportIn ) -> Result<ImportStartedOut> {
 		repo: &input.repo,
 		put: &input.put,
 		excludes: input.excludes,
+		skip: input.skip.unwrap_or_else( junk::usual ),
 		at: input.at,
 		zone: &input.zone,
 	})?;
@@ -121,6 +126,9 @@ pub struct ChangeImportIn {
 	/// For its next run.
 	#[field( omit )]
 	pub excludes: Option<Vec<String>>,
+	/// Groups of the usual junk to leave out from its next run on.
+	#[field( omit )]
+	pub skip: Option<Vec<String>>,
 }
 
 /// Change an import. What is left out stays as it is.
@@ -139,6 +147,7 @@ fn change_import( c: &Ctx , input: ChangeImportIn ) -> Result<ImportChangedOut> 
 		check_excludes( excludes )?;
 		patterns( excludes )?;
 	}
+	input.skip.as_deref().map_or( Ok( () ) , junk::check )?;
 	let one = c.app.instances.control().store.write( |tx| imports::change( tx , &input.id , |one| {
 		if let Some( name ) = &input.name {
 			one.name = name.trim().to_string();
@@ -154,6 +163,9 @@ fn change_import( c: &Ctx , input: ChangeImportIn ) -> Result<ImportChangedOut> 
 		}
 		if let Some( excludes ) = &input.excludes {
 			one.excludes.clone_from( excludes );
+		}
+		if let Some( skip ) = &input.skip {
+			one.skip.clone_from( skip );
 		}
 		Ok( () )
 	}))?;
@@ -229,6 +241,8 @@ pub struct ImportRow {
 	pub repo: String,
 	pub put: String,
 	pub excludes: Vec<String>,
+	/// The groups of junk it leaves out.
+	pub skip: Vec<String>,
 	pub at: Option<String>,
 	pub zone: String,
 	pub paused: bool,
@@ -298,6 +312,7 @@ fn import_row( library: &Library , one: Import ) -> ImportRow {
 		repo: one.repo,
 		put: one.put,
 		excludes: one.excludes,
+		skip: one.skip,
 		at: one.at,
 		zone: one.zone,
 		paused: one.paused,
@@ -323,4 +338,36 @@ fn list_imports( c: &Ctx ) -> Result<ListImportsOut> {
 	let library = library( c )?;
 	let all = c.app.instances.control().store.read( imports::list )?;
 	Ok( ListImportsOut { imports: all.into_iter().map( |one| import_row( library , one ) ).collect() } )
+}
+
+#[schema]
+pub struct JunkGroup {
+	pub id: String,
+	/// Picked for a new backup or import.
+	pub usual: bool,
+	/// What it leaves out, as restic's --exclude takes it.
+	pub patterns: Vec<String>,
+}
+
+#[schema]
+pub struct ListJunkOut {
+	pub groups: Vec<JunkGroup>,
+}
+
+/// The groups of files that systems, apps and tools leave behind, which a backup or an import can
+/// leave out.
+#[route(
+	"GET /api/owner/junk",
+	summary = "The usual junk to leave out",
+	tag = "Backups",
+	access = SESSION_ONLY,
+	role = OWNER,
+)]
+fn list_junk( _c: &Ctx ) -> Result<ListJunkOut> {
+	let groups = junk::GROUPS.iter().map( |group| JunkGroup {
+		id: group.id.to_string(),
+		usual: group.usual,
+		patterns: junk::of( &[ group.id.to_string() ] ),
+	});
+	Ok( ListJunkOut { groups: groups.collect() } )
 }

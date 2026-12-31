@@ -15487,6 +15487,13 @@
                                 "repo": {
                                   "type": "string"
                                 },
+                                "skip": {
+                                  "description": "The groups of junk it leaves out.",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
                                 "wanted": {
                                   "description": "A run was asked for and has not started yet.",
                                   "type": "boolean"
@@ -15505,6 +15512,7 @@
                                 "path",
                                 "paused",
                                 "repo",
+                                "skip",
                                 "wanted"
                               ],
                               "type": "object"
@@ -15954,6 +15962,13 @@
                   "repo": {
                     "description": "A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it.",
                     "type": "string"
+                  },
+                  "skip": {
+                    "description": "Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "required": [
@@ -16069,6 +16084,13 @@
                   },
                   "repo": {
                     "type": "string"
+                  },
+                  "skip": {
+                    "description": "Groups of the usual junk to leave out from its next run on.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "type": "object"
@@ -18770,6 +18792,13 @@
                               "null"
                             ]
                           },
+                          "skip": {
+                            "description": "The groups of junk it leaves out.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "skipped": {
                             "description": "Files that did not read: the first 200, and how many there were.",
                             "items": {
@@ -18845,6 +18874,7 @@
                           "remote",
                           "repo",
                           "retry_at",
+                          "skip",
                           "skipped",
                           "skipped_count",
                           "snapshot",
@@ -18939,6 +18969,13 @@
                   "repo": {
                     "description": "An added repo on a drive that is mounted writable.",
                     "type": "string"
+                  },
+                  "skip": {
+                    "description": "Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "zone": {
                     "default": "UTC",
@@ -19049,6 +19086,13 @@
                   },
                   "paused": {
                     "type": "boolean"
+                  },
+                  "skip": {
+                    "description": "Groups of the usual junk to leave out from its next run on.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "zone": {
                     "type": "string"
@@ -20714,6 +20758,75 @@
         "x-required-role": "owner"
       },
       "x-feature": "jobs"
+    },
+    "/api/owner/junk": {
+      "get": {
+        "description": "The groups of files that systems, apps and tools leave behind, which a backup or an import can leave out.",
+        "operationId": "get_api_owner_junk",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "groups": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "patterns": {
+                            "description": "What it leaves out, as restic's --exclude takes it.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "usual": {
+                            "description": "Picked for a new backup or import.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "patterns",
+                          "usual"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "groups"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The usual junk to leave out",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
     },
     "/api/owner/logs/days": {
       "get": {

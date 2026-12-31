@@ -118,6 +118,8 @@ What you add in the app is encrypted in the database. rclone gets it through a f
 
 An import copies a folder of a remote, or of a drive in a slot, into a repo as a snapshot, once or every day. Files go straight into the repo, so it needs no room for a copy. Files with the same size and date as last time are not read again. An import that was cut off goes on, waits for a remote or drive that is away, and lists every file it could not read.
 
+A new import or backup of a linked computer leaves out the usual junk: system files, trash, caches, Android app caches, build output and unfinished downloads. Each group is a checkbox in its dialog. What they skip is in `src/restic/junk.rs`.
+
 A repo that is imported into has to be on a remote, or on a drive that is mounted writable.
 
 ### Repos on a remote

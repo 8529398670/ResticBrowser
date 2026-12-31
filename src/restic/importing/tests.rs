@@ -83,7 +83,7 @@ impl Place {
 
 	fn add( &self , remote: &str , folder: &str ) -> String {
 		let excludes = vec![ "*.tmp".to_string() ];
-		let wanted = Wanted { name: "Test" , remote , folder , repo: "Into" , put: "/nas//all/" , excludes , at: None , zone: "UTC" };
+		let wanted = Wanted { name: "Test" , remote , folder , repo: "Into" , put: "/nas//all/" , excludes , skip: Vec::new() , at: None , zone: "UTC" };
 		self.library.add_import( wanted ).unwrap().id
 	}
 
@@ -191,6 +191,33 @@ fn a_remote_is_imported_and_only_what_changed_is_read_again() {
 
 #[test]
 #[ignore = "needs restic and rclone"]
+fn the_usual_junk_stays_out_until_it_is_wanted() {
+	let place = Place::new();
+	let app = "Root/Android/data/com.groupme.android";
+	let ( kept , junk ) = ( [ format!( "{app}/files/a.txt" ) , "Root/DCIM/b.jpg".into() ] , [ format!( "{app}/cache/groupme_image_cache/-1844" ) , "Root/web/node_modules/x.js".into() ] );
+	for name in kept.iter().chain( &junk ) {
+		fs::create_dir_all( place.remote( name ).parent().unwrap() ).unwrap();
+		fs::write( place.remote( name ) , name ).unwrap();
+	}
+	let add = |folder: &str| {
+		let wanted = Wanted { name: "Test" , remote: "nas" , folder , repo: "Into" , put: "/p" , excludes: Vec::new() , skip: junk::usual() , at: None , zone: "UTC" };
+		place.library.add_import( wanted ).unwrap().id
+	};
+	let id = add( "" );
+	// What Android/data means is still known below it.
+	let below = add( "Root/Android/data" );
+	place.go();
+	let names = |id: &str| place.restored( &place.one( id ).snapshot , "p" ).into_keys().collect::<Vec<_>>();
+	assert_eq!( names( &id ) , kept.each_ref().map( PathBuf::from ) );
+	assert_eq!( names( &below ) , [ PathBuf::from( "com.groupme.android/files/a.txt" ) ] );
+
+	place.library.store.write( |tx| imports::change( tx , &id , |one| { one.skip.clear(); Ok( () ) } ) ).unwrap();
+	place.again( &id );
+	assert_eq!( names( &id ).len() , 4 );
+}
+
+#[test]
+#[ignore = "needs restic and rclone"]
 fn files_without_a_size_are_read_again_only_when_their_date_changed() {
 	let place = Place::new();
 	place.library.remotes.hides_sizes.store( true , Ordering::Relaxed );
@@ -267,7 +294,7 @@ fn a_drive_is_imported_and_what_does_not_read_is_named() {
 	assert_eq!( fs::read_link( out.path().join( "nas/all/link" ) ).unwrap() , Path::new( "/etc" ) );
 
 	let refused = |folder: &str , put: &str| {
-		let wanted = Wanted { name: "No" , remote: "" , folder , repo: "Into" , put , excludes: Vec::new() , at: None , zone: "UTC" };
+		let wanted = Wanted { name: "No" , remote: "" , folder , repo: "Into" , put , excludes: Vec::new() , skip: Vec::new() , at: None , zone: "UTC" };
 		status( place.library.add_import( wanted ) )
 	};
 	// The repo is in it, it is not on a drive, and it leads off the drive.

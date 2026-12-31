@@ -95,6 +95,7 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/imports/{id}/delete`](#post-apiownerimportsiddelete) | Remove an import | browser session only, the owner |
 | POST | [`/api/owner/imports/{id}/run`](#post-apiownerimportsidrun) | Run an import now | browser session only, the owner |
 | POST | [`/api/owner/imports/{id}/stop`](#post-apiownerimportsidstop) | Stop an import | browser session only, the owner |
+| GET | [`/api/owner/junk`](#get-apiownerjunk) | The usual junk to leave out | browser session only, the owner |
 | GET | [`/api/owner/merges`](#get-apiownermerges) | The merges of repos | browser session only, the owner |
 | POST | [`/api/owner/merges`](#post-apiownermerges) | Merge repos into a new one | browser session only, the owner |
 | POST | [`/api/owner/merges/preview`](#post-apiownermergespreview) | Preview a merge of repos | browser session only, the owner |
@@ -532,6 +533,7 @@ The linked computers, and what each backs up.
 | `clients[].tasks[].path` | string | yes |  |  |
 | `clients[].tasks[].paused` | boolean | yes |  |  |
 | `clients[].tasks[].repo` | string | yes |  |  |
+| `clients[].tasks[].skip` | array of string | yes |  | The groups of junk it leaves out. |
 | `clients[].tasks[].wanted` | boolean | yes |  | A run was asked for and has not started yet. |
 | `clients[].via` | string | yes |  | ssh or https. |
 | `systems` | array of string | yes |  | The systems this server has a client for. |
@@ -674,6 +676,7 @@ Back up a folder of a linked computer. The files on the computer are only read.
 | `name` | string | yes | 1 to 60 characters |  |
 | `path` | string | yes | 1 to 4000 characters | The whole path of the folder on that computer. |
 | `repo` | string | yes |  | A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it. |
+| `skip` | array of string | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
 
 **Reply 201**: Success
 
@@ -709,6 +712,7 @@ Change a backup. What is left out stays as it is.
 | `name` | string | no | 1 to 60 characters |  |
 | `paused` | boolean | no |  |  |
 | `repo` | string | no |  |  |
+| `skip` | array of string | no |  | Groups of the usual junk to leave out from its next run on. |
 
 **Reply 200**: Success
 
@@ -1436,6 +1440,7 @@ The imports, and how far each is.
 | `imports[].remote` | string | yes |  | Empty for a drive. |
 | `imports[].repo` | string | yes |  |  |
 | `imports[].retry_at` | string (date-time) or null | yes |  |  |
+| `imports[].skip` | array of string | yes |  | The groups of junk it leaves out. |
 | `imports[].skipped` | array of object | yes |  | Files that did not read: the first 200, and how many there were. |
 | `imports[].skipped[].path` | string | yes |  |  |
 | `imports[].skipped[].problem` | string | yes |  |  |
@@ -1471,6 +1476,7 @@ Import a folder into a repo as a snapshot, now and, if wanted, every day. Files 
 | `put` | string | yes | at most 1000 characters | The folder the files get in the repo, such as /gdrive/Photos. |
 | `remote` | string | no | default `` | The remote to import from. Empty for a drive in a slot. |
 | `repo` | string | yes |  | An added repo on a drive that is mounted writable. |
+| `skip` | array of string | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
 | `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
 
 **Reply 202**: Success
@@ -1505,6 +1511,7 @@ Change an import. What is left out stays as it is.
 | `excludes` | array of string | no |  | For its next run. |
 | `name` | string | no | 1 to 60 characters |  |
 | `paused` | boolean | no |  |  |
+| `skip` | array of string | no |  | Groups of the usual junk to leave out from its next run on. |
 | `zone` | string | no |  |  |
 
 **Reply 200**: Success
@@ -1599,6 +1606,26 @@ Stop an import. What it wrote to the repo stays, and it can go on from there.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### GET /api/owner/junk
+
+The usual junk to leave out
+
+The groups of files that systems, apps and tools leave behind, which a backup or an import can leave out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `groups` | array of object | yes |  |  |
+| `groups[].id` | string | yes |  |  |
+| `groups[].patterns` | array of string | yes |  | What it leaves out, as restic's --exclude takes it. |
+| `groups[].usual` | boolean | yes |  | Picked for a new backup or import. |
 
 ### GET /api/owner/merges
 

@@ -16,8 +16,9 @@ use rustic_core::BackupOptions;
 use rustic_core::repofile::SnapshotFile;
 
 pub use self::source::{ Kind , patterns };
-use self::source::{ From , Source , Step };
+use self::source::{ From , Leave , Source , Step };
 use super::files::Files;
+use super::junk;
 use super::library::{ Library , Repo };
 use super::merge::target::Target;
 use super::names;
@@ -135,6 +136,8 @@ pub struct Wanted<'a> {
 	pub repo: &'a str,
 	pub put: &'a str,
 	pub excludes: Vec<String>,
+	/// Groups of junk.
+	pub skip: Vec<String>,
 	pub at: Option<String>,
 	pub zone: &'a str,
 }
@@ -173,6 +176,7 @@ impl Library {
 		let target = repo.folder().ok_or_else( || crate::errors::unavailable( "the drive with this repo is not connected" ) )?;
 		target.check_writable()?;
 		patterns( &wanted.excludes )?;
+		junk::check( &wanted.skip )?;
 		let put = put_at( wanted.put )?;
 		let mut one = Import {
 			name: wanted.name.to_string(),
@@ -180,6 +184,7 @@ impl Library {
 			repo: repo.entry.name.clone(),
 			put,
 			excludes: wanted.excludes,
+			skip: wanted.skip,
 			at: wanted.at,
 			zone: wanted.zone.to_string(),
 			..Import::default()
@@ -356,7 +361,7 @@ impl Library {
 		one.written += live.written.swap( 0 , Ordering::Relaxed );
 		self.store.write( |tx| imports::change( tx , &one.id , |saved| {
 			let owned = saved.clone();
-			*saved = Import { name: owned.name , at: owned.at , zone: owned.zone , paused: owned.paused , excludes: owned.excludes , ..one.clone() };
+			*saved = Import { name: owned.name , at: owned.at , zone: owned.zone , paused: owned.paused , excludes: owned.excludes , skip: owned.skip , ..one.clone() };
 			Ok( () )
 		}))?;
 		Ok( () )
@@ -429,7 +434,9 @@ impl Work<'_> {
 		}
 		let from = self.from()?;
 		self.look( &from )?;
-		let step = Arc::new( Step::new( from , self.live.clone() , patterns( &self.one.excludes )? , limit , self.library.store.read( |tx| imports::sizes( tx , &self.one.id ) )? ) );
+		let top = if self.one.remote.is_empty() { &self.one.place.path } else { &self.one.folder };
+		let leave = Leave { excludes: patterns( &self.one.excludes )? , junk: patterns( &junk::of( &self.one.skip ) )? , top: top.trim_matches( '/' ).to_string() };
+		let step = Arc::new( Step::new( from , self.live.clone() , leave , limit , self.library.store.read( |tx| imports::sizes( tx , &self.one.id ) )? ) );
 		loop {
 			self.go_on()?;
 			step.restart();
