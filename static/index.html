@@ -79,6 +79,7 @@
 						<h3 class="sidebar-heading" data-i18n="nav.storage_heading"></h3>
 						<a class="nav-link" href="/repos" data-nav="repos"><i class="bi bi-hdd" aria-hidden="true"></i><span data-i18n="nav.repos"></span></a>
 						<a class="nav-link" href="/drives" data-nav="drives"><i class="bi bi-device-hdd" aria-hidden="true"></i><span data-i18n="nav.drives"></span></a>
+						<a class="nav-link" href="/restic-jobs" data-nav="restic-jobs"><i class="bi bi-list-check" aria-hidden="true"></i><span data-i18n="nav.restic_jobs"></span></a>
 						<a class="nav-link" href="/remotes" data-nav="remotes"><i class="bi bi-cloud" aria-hidden="true"></i><span data-i18n="nav.remotes"></span></a>
 						<a class="nav-link" href="/clean-up" data-nav="cleanup"><i class="bi bi-eraser" aria-hidden="true"></i><span data-i18n="nav.cleanup"></span></a>
 					</div>
@@ -772,6 +773,14 @@
 								<option value="hidden" data-i18n="backups.missing_hidden"></option>
 							</select>
 						</div>
+						<div class="app-control" id="browse-columns-field">
+							<span class="form-label" id="browse-columns-label" data-i18n="backups.columns_label"></span>
+							<div class="dropdown">
+								<button id="browse-columns" type="button" class="form-select text-start text-truncate" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+										aria-expanded="false" aria-labelledby="browse-columns-label browse-columns-text"><span id="browse-columns-text"></span></button>
+								<div id="browse-columns-menu" class="dropdown-menu px-3 py-2"></div>
+							</div>
+						</div>
 						<form id="browse-search-form" class="app-control app-control-wide" role="search">
 							<label for="browse-search" class="form-label" data-i18n="backups.search_label"></label>
 							<input id="browse-search" class="form-control" type="search" autocomplete="off" />
@@ -895,9 +904,62 @@
 					</section>
 				</section>
 
+				<!-- Restic jobs that run on the server beside this app, for the owner (restic_jobs.js). -->
+				<section class="view" data-view="restic-jobs" data-path="/restic-jobs" id="restic-jobs-panel" hidden>
+					<p class="view-description" data-i18n="restic_jobs.description"></p>
+					<p id="restic-jobs-problem" class="alert alert-warning" role="status" hidden></p>
+					<section class="card">
+						<div class="card-body" id="restic-jobs-now"></div>
+					</section>
+					<section id="restic-jobs-done-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="restic_jobs.done_heading"></h3>
+							<div id="restic-jobs-done"></div>
+						</div>
+					</section>
+					<section id="restic-jobs-repos-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="restic_jobs.repos_heading"></h3>
+							<div class="table-responsive">
+								<table id="restic-jobs-repos-table" class="table table-hover align-middle">
+									<thead>
+										<tr>
+											<th scope="col" data-i18n="restic_jobs.table_repo"></th>
+											<th scope="col" data-i18n="restic_jobs.table_backups"></th>
+											<th scope="col" data-i18n="restic_jobs.table_held"></th>
+											<th scope="col" data-i18n="restic_jobs.table_stored"></th>
+											<th scope="col" data-i18n="restic_jobs.table_saved"></th>
+										</tr>
+									</thead>
+									<tbody id="restic-jobs-repos"></tbody>
+								</table>
+							</div>
+						</div>
+					</section>
+				</section>
+
 				<!-- Drives: what is in each slot, for the owner (restic_drives.js). -->
 				<section class="view view-wide" data-view="drives" data-path="/drives" id="drives-panel" hidden>
 					<p id="drives-off" data-i18n="backups.slots_off" hidden></p>
+					<section id="bays-card" class="card" hidden>
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="bays.heading"></h3>
+							<div class="table-responsive">
+								<table id="bays-table" class="table table-hover align-middle">
+									<thead>
+										<tr>
+											<th scope="col" data-i18n="bays.table_bay"></th>
+											<th scope="col" data-i18n="bays.table_status"></th>
+											<th scope="col" data-i18n="bays.table_drive"></th>
+											<th scope="col" data-i18n="bays.table_kind"></th>
+											<th scope="col" data-i18n="bays.table_usb"></th>
+										</tr>
+									</thead>
+									<tbody></tbody>
+								</table>
+							</div>
+						</div>
+					</section>
 					<section id="drives-card" class="card" hidden>
 						<div class="card-body">
 							<h3 class="card-title" data-i18n="backups.drives_heading"></h3>
@@ -2263,6 +2325,7 @@
 	<script src="/js/restic_duplicates.js"></script>
 	<script src="/js/restic_repos.js"></script>
 	<script src="/js/restic_drives.js"></script>
+	<script src="/js/restic_jobs.js"></script>
 	<script src="/js/restic_snapshots.js"></script>
 	<script src="/js/restic_cleanup.js"></script>
 	<script src="/js/restic_moves.js"></script>

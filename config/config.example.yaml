@@ -413,6 +413,17 @@ restic:
   # [restart]
   repos: []
 
+  # The bays of a USB drive enclosure, for the Drives screen. One entry for each
+  # bay: its number, and the serial number of the USB bridge built into it, in
+  # quotes. On Linux, `cat /sys/bus/usb/devices/*/serial` lists them.
+  #
+  #   bays:
+  #     - number: 1
+  #       bridge: "0123456789"
+  #
+  # [restart]
+  bays: []
+
 # [scripts] Read by docker/run.sh, which applies a change the next time it
 # runs. Edit these on the host: inside the container they are read-only.
 docker:
@@ -444,6 +455,13 @@ docker:
   # the remotes added in the app. It starts with / or ~/. Without Docker the
   # server looks in the same folder.
   rclone_dir: "~/.config/rclone"
+
+  # Folder on the host with restic jobs that run beside this app
+  # (companion/jobs), to show how they are doing on the Restic jobs screen. Its
+  # folders state and defs are mounted at /run/restic-jobs, read-only. Empty
+  # means there are none. It starts with / or ~/. Without Docker the server
+  # looks in the same folder.
+  restic_jobs_dir: ""
 
   # The link port: where other servers of this app reach this one directly, on
   # the LAN or through Tailscale (the Servers screen). It has TLS, and serves

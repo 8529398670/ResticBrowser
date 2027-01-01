@@ -1,0 +1,11 @@
+[Unit]
+Description=View-only status page for the 4-bay drive enclosure (port 8044)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/ResticBrowser/companion/drive-bays/server.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

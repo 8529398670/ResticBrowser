@@ -210,6 +210,7 @@ build_image() {
 SHIPPED_SETTINGS=(
 	"docker_rclone_dir='~/.config/rclone'"
 	"docker_link_publish=''"
+	"docker_restic_jobs_dir=''"
 )
 
 agreed_settings() { # agreed_settings <copy of the last start>
@@ -372,6 +373,26 @@ resolve_rclone() {
 	if [ -z "$folder" ] || [ ! -d "$folder" ]; then return 0; fi
 	RCLONE_MOUNT=( -v "${folder}:/run/rclone:ro" )
 	echo "  rclone  ${folder} (read-only)"
+}
+
+# resolve_restic_jobs sets JOBS_MOUNT, for the restic jobs that run on this host
+# beside the app. Only what the screen shows is mounted, read-only.
+resolve_restic_jobs() {
+	JOBS_MOUNT=()
+	local folder="${docker_restic_jobs_dir:-}" name
+	[ -n "$folder" ] || return 0
+	case "$folder" in
+		"~/"*) folder="${HOME}/${folder#"~/"}" ;;
+	esac
+	for name in state defs; do
+		if [ ! -d "${folder}/${name}" ]; then
+			echo "  jobs    off: ${folder}/${name} is not there"
+			JOBS_MOUNT=()
+			return 0
+		fi
+		JOBS_MOUNT+=( -v "${folder}/${name}:/run/restic-jobs/${name}:ro" )
+	done
+	echo "  jobs    ${folder} (read-only)"
 }
 
 # resolve_link sets LINK_PORT, the argument that publishes the link port when

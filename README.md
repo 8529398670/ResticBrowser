@@ -49,6 +49,17 @@ The slots are the folders `1` to `10` in `docker.slots_dir` (`~/restic-slots` by
 
 Removing a repo on the Repos screen deletes its saved password and index. Its maps stay, and the repo itself is not touched.
 
+### Drive bays
+
+For a USB enclosure with several bays, list them in `config/config.yaml`: each bay's number and the serial number of the USB bridge built into it (`cat /sys/bus/usb/devices/*/serial` lists them). The Drives screen then has a **Bays** card: whether each bay is connected, its drive, the drive's type and speed, and the last drive seen in an empty bay.
+
+```yaml
+restic:
+  bays:
+    - number: 1
+      bridge: "0123456789"
+```
+
 ## Clean up snapshots
 
 The **Clean up** screen takes snapshots off the list of a repo. The repo has to be one added on the Repos screen, on a drive that is mounted writable (`docker/slots.sh mount ... --writable`).
@@ -142,6 +153,12 @@ A repo that is imported into has to be on a remote, or on a drive that is mounte
 - The first read, downloads and backups are as slow as the connection. What is needed over and over is kept on the server, in the data folder.
 - What a computer backs up is held in the data folder until it is whole and has the right hash, and is sent on then. That needs 1 GB free there.
 - The remotes are asked every minute whether their repos are there, and less often while they do not answer. Until then a repo shows as not connected, and can still be browsed.
+
+## Restic jobs
+
+Long restic jobs can run on the server beside this app, with the job runner in [companion/](companion/README.md). Set `docker.restic_jobs_dir` to its `jobs` folder and run `docker/run.sh`. The owner then gets a **Restic jobs** screen: what is running, how far it is and when it will be done, the finished jobs, and how much room each repo takes. It is view only, and the app gets the folder read-only.
+
+`companion/` also has the command that mounts drives by bay number.
 
 ## Link servers
 

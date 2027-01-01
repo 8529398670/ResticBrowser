@@ -2934,6 +2934,7 @@
             "enum": [
               "name",
               "size",
+              "created",
               "modified",
               "snapshots",
               "versions",
@@ -3773,6 +3774,15 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "default": [],
+            "description": "The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
           "layout": {
             "description": "separate shows one top folder for each repo, merged one tree of them all.",
             "enum": [

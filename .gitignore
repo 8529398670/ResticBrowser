@@ -63,3 +63,12 @@ $RECYCLE.BIN/
 node_modules/
 test-results/
 playwright-report/
+
+# The companion tools: this machine's settings, and its own jobs.
+companion/local.json
+companion/drive-bays/last-seen.json
+companion/jobs/archives.json
+companion/jobs/state/
+companion/jobs/defs/*
+!companion/jobs/defs/example.json
+__pycache__/

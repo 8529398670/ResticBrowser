@@ -1,0 +1,14 @@
+# Fixed names for the 4-bay ACASIS EC1003 enclosure, by each bay's USB bridge serial.
+# Names the BAY, not the drive: moving a drive to another bay changes its name here.
+# Put the real serials in place of BRIDGE-SERIAL-1 to -4 in the installed copy.
+# /dev/bay/1 = top ... /dev/bay/4 = bottom; partitions are /dev/bay/N-partX
+SUBSYSTEM!="block", GOTO="acasis_end"
+KERNEL!="sd*", GOTO="acasis_end"
+ACTION=="remove", GOTO="acasis_end"
+ATTRS{idVendor}=="6711", ATTRS{serial}=="BRIDGE-SERIAL-1", ENV{ACASIS_BAY}="1"
+ATTRS{idVendor}=="6711", ATTRS{serial}=="BRIDGE-SERIAL-2", ENV{ACASIS_BAY}="2"
+ATTRS{idVendor}=="6711", ATTRS{serial}=="BRIDGE-SERIAL-3", ENV{ACASIS_BAY}="3"
+ATTRS{idVendor}=="6711", ATTRS{serial}=="BRIDGE-SERIAL-4", ENV{ACASIS_BAY}="4"
+ENV{ACASIS_BAY}=="?*", ENV{DEVTYPE}=="disk", SYMLINK+="bay/$env{ACASIS_BAY}"
+ENV{ACASIS_BAY}=="?*", ENV{DEVTYPE}=="partition", SYMLINK+="bay/$env{ACASIS_BAY}-part%n"
+LABEL="acasis_end"

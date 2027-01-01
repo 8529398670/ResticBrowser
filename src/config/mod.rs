@@ -317,6 +317,7 @@ settings! {
 		maps_keep: i64,
 		instances: Vec<String>,
 		repos: Vec<String>,
+		bays: Vec<String>,
 	}
 	docker: Docker {
 		image: String,
@@ -326,6 +327,7 @@ settings! {
 		data_dir: String,
 		slots_dir: String,
 		rclone_dir: String,
+		restic_jobs_dir: String,
 		link_address: String,
 		link_port: i64,
 		user: String,

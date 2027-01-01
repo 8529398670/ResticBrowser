@@ -25,7 +25,7 @@ use runs::Runs;
 
 /// Goes up when the records change shape: an index of another version is made
 /// again.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A folder with more children than this is kept in several records.
 const PART: usize = 2000;
 /// restic never cuts a file smaller than this, so two different hashes of such
@@ -57,6 +57,9 @@ pub struct Version {
 	/// Milliseconds since 1970.
 	#[serde( rename = "m" , default , skip_serializing_if = "Option::is_none" )]
 	pub modified: Option<i64>,
+	/// Milliseconds since 1970. Only backups made on Windows have it.
+	#[serde( rename = "b" , default , skip_serializing_if = "Option::is_none" )]
+	pub created: Option<i64>,
 	/// Equal ones are equal content. A folder's covers everything below it. An
 	/// empty file has none.
 	#[serde( rename = "c" , default , skip_serializing_if = "Option::is_none" )]
@@ -104,6 +107,7 @@ impl Child {
 			Some( own ) => {
 				own.runs.add( &version.runs );
 				own.modified = own.modified.max( version.modified );
+				own.created = own.created.into_iter().chain( version.created ).min();
 			}
 			None => self.versions.push( version ),
 		}
@@ -129,6 +133,9 @@ pub struct Snapshot {
 	/// Where they are in the tree. `None` until that is worked out.
 	#[serde( default )]
 	pub tops: Option<Vec<String>>,
+	/// The size of all files restic went through for it, if it was noted.
+	#[serde( default )]
+	pub size: Option<u64>,
 	/// Its scan is finished. Until then nothing shows it.
 	pub ready: bool,
 }

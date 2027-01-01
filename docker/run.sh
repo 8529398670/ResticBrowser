@@ -130,6 +130,7 @@ resolve_repos
 resolve_slots
 resolve_drive_names
 resolve_rclone
+resolve_restic_jobs
 resolve_link
 
 # Make sure Docker can see this project at all.
@@ -302,6 +303,7 @@ docker run -d \
 	${SLOTS_MOUNT[@]+"${SLOTS_MOUNT[@]}"} \
 	${NAMES_MOUNT[@]+"${NAMES_MOUNT[@]}"} \
 	${RCLONE_MOUNT[@]+"${RCLONE_MOUNT[@]}"} \
+	${JOBS_MOUNT[@]+"${JOBS_MOUNT[@]}"} \
 	--user "${APP_UID}:${APP_GID}" \
 	--read-only \
 	--tmpfs "/tmp:rw,noexec,nosuid,size=${docker_tmpfs_size}" \

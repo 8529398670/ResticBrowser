@@ -305,7 +305,7 @@ pub struct ListFolderIn {
 	/// The folder to open. Default the top.
 	#[field( query )]
 	pub path: Option<String>,
-	#[field( query , one_of = [ "name" , "size" , "modified" , "snapshots" , "versions" , "last_seen" ] , default = "name" )]
+	#[field( query , one_of = [ "name" , "size" , "created" , "modified" , "snapshots" , "versions" , "last_seen" ] , default = "name" )]
 	pub sort: String,
 	#[field( query , one_of = [ "asc" , "desc" ] , default = "asc" )]
 	pub dir: String,
@@ -330,6 +330,7 @@ fn list_folder( c: &Ctx , input: ListFolderIn ) -> Result<ListFolderOut> {
 	if input.sort != "name" || input.dir == "desc" {
 		sort_rows( &mut rows , Some( &input.dir ) , |row| match input.sort.as_str() {
 			"size" => SortKey::Number( row.size as f64 ),
+			"created" => SortKey::time( row.created ),
 			"modified" => SortKey::time( row.modified ),
 			"snapshots" => SortKey::Number( row.snapshots as f64 ),
 			"versions" => SortKey::Number( row.versions as f64 ),

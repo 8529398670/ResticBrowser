@@ -8,7 +8,7 @@ const Repos = {
 	list: [],
 	// Every snapshot, oldest first.
 	snapshots: [],
-	settings: { repos: [] , layout: "" , view: "" , paths: "" , missing: "" , style: "" },
+	settings: { repos: [] , layout: "" , view: "" , paths: "" , missing: "" , style: "" , columns: [] },
 	viewOnly: false,
 	colors: 8,
 
@@ -34,6 +34,7 @@ const Repos = {
 		SnapshotsScreen.init();
 		if ( this.isOwner ) {
 			DrivesScreen.init();
+			await ResticJobs.init();
 			CleanupScreen.init();
 			await Clients.init();
 			await MergeScreen.init();

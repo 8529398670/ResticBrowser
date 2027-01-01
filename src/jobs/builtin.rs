@@ -31,6 +31,8 @@ pub const IMPORTS: &str = "imports";
 const REMOTES_EVERY: Duration = Duration::from_secs( 60 );
 /// How soon a backup is given up whose computer went away.
 const CLIENTS_EVERY: Duration = Duration::from_secs( 5 * 60 );
+/// How soon the room a repo takes follows a change.
+const SIZES_EVERY: Duration = Duration::from_secs( 5 * 60 );
 const HOURLY: Duration = Duration::from_secs( 60 * 60 );
 /// A change in one account reaches its mirror within about a minute (AUTH-75).
 const MIRRORS_EVERY: Duration = Duration::from_secs( 30 );
@@ -45,6 +47,7 @@ pub fn start( app: &Arc<App> ) {
 	let _ = app.jobs.run_now( MOVES );
 	let _ = app.jobs.run_now( FOLDER_MOVES );
 	let _ = app.jobs.run_now( IMPORTS );
+	let _ = app.jobs.run_now( "sizes" );
 }
 
 /// Stops the registry, waiting a little for what is running (JOB-8, JOB-9).
@@ -70,6 +73,7 @@ fn definitions( app: &Arc<App> ) -> Vec<Def> {
 		defs.push( def( "prune-logs" , HOURLY , blocking( app , prune_logs ) ) );
 	}
 	defs.push( def( "maps" , HOURLY , blocking( app , make_maps ) ) );
+	defs.push( def( "sizes" , SIZES_EVERY , blocking( app , count_sizes ) ) );
 	if app.restic.has_slots() {
 		defs.push( def( "slots" , SLOTS_EVERY , blocking( app , follow_slots ) ) );
 		defs.push( def( MOVES , SLOTS_EVERY , blocking( app , run_moves ) ) );
@@ -101,6 +105,10 @@ fn refresh_repos( app: &App ) -> Result<String> {
 
 fn follow_slots( app: &App ) -> Result<String> {
 	app.restic.follow_mounts( &|| app.repos_changed() )
+}
+
+fn count_sizes( app: &App ) -> Result<String> {
+	Ok( app.restic.count_sizes() )
 }
 
 fn run_merge( app: &App ) -> Result<String> {

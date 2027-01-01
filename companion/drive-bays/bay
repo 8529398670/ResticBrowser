@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Mount, share and unmount drives in the 4-bay enclosure by bay number (1 = top)."""
+import argparse, fcntl, json, os, pwd, subprocess, sys
+
+sys.dont_write_bytecode = True
+import server
+
+BAY_DIR = os.environ.get("BAY_DIR", "/dev/bay")       # overridden only by tests
+MNT = os.environ.get("BAY_MNT", "/mnt/bay")           # + bay number
+USER = pwd.getpwuid(os.getuid())
+OWNED = f"uid={USER.pw_uid},gid={USER.pw_gid},umask=0077"
+# filesystem -> (mount type, options, extra options for a read-only mount that must not write)
+FS = {"ntfs": ("ntfs3", OWNED, ""), "exfat": ("exfat", OWNED, ""), "vfat": ("vfat", OWNED, ""),
+      "ext4": ("ext4", "", "noload"), "ext3": ("ext3", "", "noload"), "ext2": ("ext2", "", ""),
+      "xfs": ("xfs", "", "norecovery"), "btrfs": ("btrfs", "", "")}
+
+
+class Fail(Exception):
+    pass
+
+
+def run(*cmd, root=False, check=True):
+    p = subprocess.run((["sudo", "-n"] if root else []) + list(cmd), capture_output=True, text=True, timeout=60)
+    if check and p.returncode:
+        raise Fail((p.stderr or p.stdout).strip() or f"{cmd[0]} failed")
+    return p
+
+
+def partition(n, wanted=None):
+    """The data partition in a bay: the only one that isn't EFI, or the one asked for."""
+    link = f"{BAY_DIR}/{n}"
+    if not os.path.exists(link):
+        raise Fail(f"bay {n} has no drive, or isn't responding")
+    disk = server.lsblk(link)
+    if not disk:
+        raise Fail(f"the drive in bay {n} isn't answering")
+    parts = disk.get("children") or ([disk] if disk["fstype"] else [])
+    if wanted:
+        parts = [p for p in parts if p["name"].removeprefix(disk["name"]).lstrip("p") == str(wanted)]
+    else:
+        parts = [p for p in parts if p["parttypename"] != "EFI System"]
+    if not parts:
+        raise Fail(f"bay {n} has no partition {wanted}" if wanted else f"the drive in bay {n} isn't formatted")
+    if len(parts) > 1:
+        raise Fail(f"bay {n} has several partitions; pick one with --part (" + ", ".join(p["name"] for p in parts) + ")")
+    p = parts[0]
+    if p["fstype"] not in FS:
+        raise Fail(f"{p['name']} is {p['fstype'] or 'not formatted'}, which this tool can't mount")
+    return p
+
+
+def fstab_path(part):
+    """Where /etc/fstab says this partition belongs, if it's listed there."""
+    if not part["uuid"]:
+        return None
+    out = run("findmnt", "--fstab", "-n", "-o", "TARGET", "-S", f"UUID={part['uuid']}", check=False).stdout.split()
+    return out[0] if out else None
+
+
+def mounted_at(part, main):
+    """(path, mode) for each place the partition is mounted, the main path first."""
+    modes = server.mount_modes()
+    found = [(m, modes.get(m, "?")) for m in part["mountpoints"] if m]
+    return sorted(found, key=lambda x: x[0] != main)
+
+
+def do_mount(part, path, mode, managed):
+    if managed:
+        # Start every fstab mount fed by this drive, including bind mounts on top of it.
+        run("mount", path, root=True)
+        out = run("findmnt", "--fstab", "-n", "-l", "-o", "TARGET,SOURCE", check=False).stdout
+        fed = {path}
+        for line in out.splitlines():
+            t = line.split()
+            if len(t) == 2 and t[1] in fed:
+                fed.add(t[0])
+                if not os.path.ismount(t[0]):
+                    run("mount", t[0], root=True)
+        if mode == "ro":
+            run("mount", "-o", "remount,ro", path, root=True)
+        return
+    kind, opts, ro_extra = FS[part["fstype"]]
+    options = [mode, "nosuid", "nodev"] + [o for o in (opts, ro_extra if mode == "ro" else "") if o]
+    run("mkdir", "-p", "-m", "755", path, root=True)
+    try:
+        run("mount", "-t", kind, "-o", ",".join(options), "/dev/" + part["name"], path, root=True)
+    except Fail:
+        run("rmdir", path, root=True, check=False)
+        raise
+
+
+def do_unmount(n, places):
+    done = []
+    unshare(n)
+    try:
+        for path, _ in reversed(places):
+            run("umount", path, root=True)
+            done.append(path)
+    except Fail as e:
+        for path in reversed(done):
+            run("mount", path, root=True, check=False)
+        raise Fail(f"bay {n} is still in use, so I left it mounted ({e})")
+
+
+def share_name(n):
+    return ("" if BAY_DIR == "/dev/bay" else "test") + f"bay{n}"
+
+
+def permanent_share(path):
+    """A share in smb.conf that already covers this path."""
+    name = None
+    for line in run("testparm", "-s", check=False).stdout.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            name = line[1:-1]
+        elif line == f"path = {path}":
+            return name
+
+
+def share(n, path, mode):
+    fixed = permanent_share(path)
+    if fixed:
+        return fixed
+    acl = f"{os.uname().nodename}\\{USER.pw_name}:{'F' if mode == 'rw' else 'R'}"
+    run("net", "usershare", "add", share_name(n), path, f"Drive bay {n}", acl, "guest_ok=n", root=True)
+    return share_name(n)
+
+
+def shared(n):
+    return share_name(n) in run("net", "usershare", "list", root=True, check=False).stdout.split()
+
+
+def unshare(n):
+    if shared(n):
+        run("net", "usershare", "delete", share_name(n), root=True)
+        run("smbcontrol", "smbd", "close-share", share_name(n), root=True, check=False)
+
+
+def cmd_mount(a):
+    part = partition(a.bay, a.part)
+    fixed = fstab_path(part)
+    path = fixed or f"{MNT}{a.bay}"
+    places = mounted_at(part, path)
+    if places:
+        path, now = places[0]
+        mode = a.mode or now
+        if mode != now:
+            if fixed:
+                run("mount", "-o", f"remount,{mode}", path, root=True)
+            else:
+                was_shared = shared(a.bay)
+                do_unmount(a.bay, places)
+                try:
+                    do_mount(part, path, mode, False)
+                except Fail as e:
+                    do_mount(part, path, now, False)
+                    if was_shared:
+                        share(a.bay, path, now)
+                    raise Fail(f"couldn't switch to {mode}, so it's still {now} ({e})")
+                a.share = a.share or was_shared
+    else:
+        mode = a.mode or "ro"
+        do_mount(part, path, mode, bool(fixed))
+    real = server.mount_modes().get(path)
+    if real != mode:
+        raise Fail(f"asked for {mode}, but {path} is {real or 'not mounted'}")
+    r = {"bay": a.bay, "partition": part["name"], "label": part["label"], "path": path, "mode": mode, "share": None}
+    text = f"Bay {a.bay} mounted {'read+write' if mode == 'rw' else 'read-only'} at {path}"
+    if a.share:
+        try:
+            r["share"] = share(a.bay, path, mode)
+        except Fail as e:
+            raise Fail(f"bay {a.bay} is mounted {mode} at {path}, but couldn't be shared ({e})")
+        text += f"\nShared on your network as {r['share']}"
+    return r, text
+
+
+def cmd_unmount(a):
+    part = partition(a.bay, a.part)
+    fixed = fstab_path(part)
+    places = mounted_at(part, fixed or f"{MNT}{a.bay}")
+    if not places:
+        return {"bay": a.bay, "mounted": False}, f"Bay {a.bay} wasn't mounted"
+    do_unmount(a.bay, places)
+    for path, _ in places:
+        if path == f"{MNT}{a.bay}":
+            run("rmdir", path, root=True, check=False)
+    return {"bay": a.bay, "mounted": False}, f"Bay {a.bay} unmounted"
+
+
+def cmd_status(a):
+    s = server.collect()
+    words = {"offline": "not responding", "empty": "empty", "stuck": "drive not answering"}
+    lines = []
+    for b in s["bays"]:
+        d = b["drive"]
+        if not d:
+            lines.append(f"{b['bay']}  {words[b['status']]}")
+            continue
+        lines.append(f"{b['bay']}  {d['model']}  {d['size'] / 1e12:.1f} TB  serial {d['serial']}")
+        parts = d.get("children") or ([d] if d["fstype"] else [])
+        for p in parts:
+            if p["parttypename"] == "EFI System":
+                continue
+            where = ", ".join(f"{m} ({p['modes'].get(m, '?')})" for m in p["mountpoints"] if m) or "not mounted"
+            lines.append(f"     {p['name']}  {p['fstype'] or 'no filesystem'}  {p['label'] or '-'}  {where}")
+        if not parts:
+            lines.append("     blank")
+    return s, "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="bay", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    js = argparse.ArgumentParser(add_help=False)
+    js.add_argument("--json", action="store_true", help="print JSON for scripts")
+    sub.add_parser("status", parents=[js], help="show all bays").set_defaults(fn=cmd_status)
+    for name, fn, text in (("mount", cmd_mount, "mount a bay (read-only unless you say rw)"),
+                           ("unmount", cmd_unmount, "unmount a bay and stop sharing it")):
+        p = sub.add_parser(name, parents=[js], help=text)
+        p.add_argument("bay", type=int, choices=sorted(server.BRIDGES))
+        if name == "mount":
+            p.add_argument("mode", nargs="?", choices=["ro", "rw"])
+            p.add_argument("--share", action="store_true", help="also share it on the network")
+        p.add_argument("--part", type=int, help="partition number, if there are several")
+        p.set_defaults(fn=fn)
+    a = ap.parse_args()
+    try:
+        if os.getuid() == 0:
+            raise Fail("run this as your normal user, not root")
+        with open(f"/run/user/{os.getuid()}/bay.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            data, text = a.fn(a)
+    except (Fail, OSError, subprocess.TimeoutExpired) as e:
+        print(json.dumps({"error": str(e)}) if a.json else f"bay: {e}", file=sys.stdout if a.json else sys.stderr)
+        return 1
+    print(json.dumps(data) if a.json else text)
+    return 0
+
+
+sys.exit(main())

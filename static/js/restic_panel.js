@@ -140,6 +140,7 @@ const Panel = {
 				Dom.el( "span" , { class: "app-version-number" + ( numbers.get( version.content ) % 2 === 1 ? " app-version-odd" : "" ) , text: String( numbers.get( version.content ) ) , attrs: { title: Repos.fill( "version_number" , { number: numbers.get( version.content ) } ) } } ),
 				Dom.el( "span" , { class: "app-version-text" , children: [
 					Dom.el( "span" , { class: "fw-semibold" , text: version.modified ? Repos.time( version.modified ) : "" } ),
+					...( version.created ? [ Dom.el( "span" , { class: "small text-body-secondary" , text: Repos.fill( "created_at" , { time: Repos.time( version.created ) } ) } ) ] : [] ),
 					Dom.el( "span" , { class: "small text-body-secondary" , text: facts.join( " · " ) } ),
 					Dom.el( "span" , { class: "small text-body-secondary" , text: seen } ),
 				].concat(

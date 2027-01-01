@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drive bays</title><link rel="icon" href="data:,">
+<script>
+// Light/dark: follows the system unless the button picked the other one. A cookie, so both pages (ports) share it.
+const root=document.documentElement,sysDark=matchMedia("(prefers-color-scheme:dark)");
+const picked=()=>(document.cookie.match(/(?:^|; )theme=(light|dark)/)||[])[1];
+const isDark=()=>(picked()||(sysDark.matches?"dark":"light"))=="dark";
+const icon=d=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SUN=icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),MOON=icon('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+function paint(){const p=picked();if(p)root.dataset.theme=p;else delete root.dataset.theme;
+  const b=document.getElementById("theme");if(b){const d=isDark();b.innerHTML=d?SUN:MOON;b.title=d?"Switch to light mode":"Switch to dark mode";b.setAttribute("aria-label",b.title)}}
+function flip(){const want=isDark()?"light":"dark",same=want==(sysDark.matches?"dark":"light");
+  document.cookie=`theme=${want};path=/;SameSite=Lax;max-age=${same?0:31536000}`;paint()}
+sysDark.addEventListener("change",paint);addEventListener("focus",paint);paint();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f1,#14181a);--box:light-dark(#fff,#1d2326);--ink:light-dark(#1b2226,#e6eaec);--dim:light-dark(#5b676e,#9aa7ae);--line:light-dark(#d5dadd,#333c41);--fill:light-dark(#2b6f8f,#5aa7c9);--track:light-dark(#dde3e6,#323b40);--ok:light-dark(#1f7a45,#6cc792);--bad:light-dark(#b3341f,#f08a74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+#theme{display:grid;place-items:center;width:36px;height:36px;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:8px;padding:0;cursor:pointer}
+#theme:hover{border-color:var(--dim)}#theme:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:940px;margin:0 auto;padding:28px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0;overflow-wrap:anywhere}
+.dim{color:var(--dim)}.bad{color:var(--bad)}.ok{color:var(--ok)}
+#bays{background:var(--box);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bay{display:grid;grid-template-columns:56px minmax(0,1fr);border-top:1px solid var(--line)}
+.bay:first-child{border-top:0}
+.num{font-size:26px;font-weight:650;padding:14px 0;text-align:center;border-right:1px solid var(--line);color:var(--dim)}
+.body{padding:16px 18px;min-width:0}
+.top{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:space-between;align-items:baseline}
+.status{font-weight:600}
+p{margin:4px 0 0}
+code{font:13px ui-monospace,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:500;color:var(--dim);font-size:13px}
+th,td{padding:6px 14px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.bar{height:8px;width:150px;background:var(--track);border-radius:4px;overflow:hidden;margin:6px 0 3px}
+.bar i{display:block;height:100%;background:var(--fill)}
+</style></head><body><main>
+<header><h1>Drive bays</h1><div class="tools"><span class="dim" id="when" role="status">Loading…</span><button id="theme" type="button" onclick="flip()" aria-label="Switch light or dark mode"></button></div>
+<script>paint()</script></header>
+<div id="bays"></div>
+<p class="dim" style="margin-top:14px">View only. Bay 1 is the top. Refreshes every 10 seconds.</p>
+<p class="dim">CMR drives write each track separately, so their speed stays steady. SMR drives overlap their tracks like roof shingles, so changing data means rewriting whole sections. Reading isn't affected much.</p>
+<p class="dim">4Kn (4K native) drives show their 4,096-byte sectors directly; 512e drives have them too but present them as 512, which works everywhere. Some older computers, USB docks and Windows versions can't use 4Kn drives, and a block-for-block clone to a 512-byte drive usually won't work. Copying files is fine.</p>
+</main><script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const size=b=>{if(b==null)return"–";const u=["B","KB","MB","GB","TB"];let i=0;while(b>=1000&&i<4){b/=1000;i++}return(b>=100||i<2?Math.round(b):b.toFixed(1))+" "+u[i]};
+const scheme={gpt:"GPT",dos:"MBR"};
+const sectors=n=>n?`${Number(n).toLocaleString("en-US")}-byte sectors`:"Sector size unknown";
+const REC={CMR:"normal recording (CMR)",SMR:"overlapping tracks (SMR)"};
+function sectorText(log,phys){
+  if(log==4096)return"4,096-byte sectors (4Kn)";
+  if(log==512&&phys==4096)return"4,096-byte sectors, shown to computers as 512 (512e)";
+  return sectors(log)}
+function specs(d){const x=d.details||{};
+  const f=[x.kind,x.rpm===0?"No spinning parts (SSD)":x.rpm?`${x.rpm} rpm`:"Spin speed unknown",x.rpm===0?"":REC[x.recording]||"recording type unknown",sectorText(d["log-sec"],x.physical)].filter(Boolean);
+  return`<p>${f.map(esc).join(" · ")}</p>`}
+const mounts=p=>(p.mountpoints||[]).filter(Boolean);
+function use(p){
+  if(p.fssize==null)return'<span class="dim">Unknown until mounted</span>';
+  const pc=Math.round(p.fsused/p.fssize*100);
+  return`<div class="bar" role="img" aria-label="${pc}% used"><i style="width:${pc}%"></i></div>${size(p.fsused)} of ${size(p.fssize)} (${pc}%)<br><span class="dim">${size(p.fsavail)} free</span>`}
+function row(p){const m=mounts(p);
+  return`<tr><td><code>${esc(p.name)}</code></td><td>${esc(p.label||p.partlabel||"–")}</td><td>${size(p.size)}</td><td>${esc(p.fstype||"None")}${p.fsver?" "+esc(p.fsver):""}</td><td>${m.length?m.map(x=>`<code>${esc(x)}</code> <span class="dim">${p.modes?.[x]=="ro"?"read-only":"read+write"}</span>`).join("<br>"):'<span class="dim">Not mounted</span>'}</td><td>${use(p)}</td></tr>`}
+function archives(p){const a=[...(p.archives||[])].sort((x,y)=>y.size-x.size);
+  return a.length?`<div class="scroll"><table style="width:auto"><thead><tr><th>Restic archive</th><th>Size</th></tr></thead><tbody>${a.map(x=>`<tr><td>${esc(x.name)}</td><td>${size(x.size)}</td></tr>`).join("")}</tbody></table></div>`:""}
+function bay(b){
+  const d=b.drive,l=b.last_seen;let title,status,cls="dim",body="";
+  if(d){title=esc(d.model||"Unknown drive");
+    const kids=d.children||[],rows=kids.length?kids:(d.fstype?[d]:[]);
+    status=rows.length?"Connected":"Connected, blank";cls="ok";
+    body=`<p>${size(d.size)}, ${d.pttype?esc(scheme[d.pttype]||d.pttype)+" partition table":"no partition table"}${d.ro?", read-only":""}</p>
+${specs(d)}
+<p class="dim">Serial <code>${esc(d.serial||"unknown")}</code>, currently <code>/dev/${esc(d.name)}</code>, always <code>${esc(b.path)}</code></p>`+
+    (rows.length?`<div class="scroll"><table><thead><tr><th>Partition</th><th>Name</th><th>Size</th><th>Filesystem</th><th>Mounted at</th><th>Space used</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`:"")+rows.map(archives).join("");
+  }else{
+    const was=l?`<p class="dim">Last drive seen here: ${esc(l.model)}, ${size(l.size)}, serial <code>${esc(l.serial)}</code>, around ${new Date(l.at*1000).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}.</p>`:"";
+    if(b.status=="empty"){title="No drive";status="Empty";body=was}
+    else if(b.status=="stuck"){title="Drive not answering";status="Problem";cls="bad";body="<p>The drive is connected but didn't answer in time.</p>"+was}
+    else{title="Bay not responding";status="Offline";cls="bad";body="<p>This bay isn't showing up over USB. Check its power, or reseat the drive.</p>"+was}
+  }
+  return`<section class="bay" aria-label="Bay ${b.bay}"><div class="num">${b.bay}</div><div class="body"><div class="top"><h2>${title}</h2><span class="status ${cls}">${status}</span></div>${body}</div></section>`}
+let last="";
+async function load(){const w=document.getElementById("when");
+  try{const r=await fetch("/api/state",{signal:AbortSignal.timeout(30000)});if(!r.ok)throw 0;const s=await r.json();
+    const h=s.bays.map(bay).join("");if(h!==last){document.getElementById("bays").innerHTML=h;last=h}
+    w.className="dim";w.textContent="Updated "+new Date(s.at*1000).toLocaleTimeString()}
+  catch{w.className="bad";w.textContent="Can't reach the server. Anything shown may be out of date."}
+  setTimeout(load,10000)}
+load();
+</script></body></html>

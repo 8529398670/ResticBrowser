@@ -72,6 +72,15 @@ impl Place {
 	}
 }
 
+/// The number of the device in each slot, such as `8:17`, and the slot.
+pub( super ) fn slot_mounts( slots: &Path ) -> Vec<( String , u32 )> {
+	let all = fs::read_to_string( MOUNTS ).unwrap_or_default();
+	all.lines()
+		.filter_map( parse )
+		.filter_map( |mount| Some( ( mount.number , mount.at.strip_prefix( slots ).ok()?.to_str()?.parse().ok()? ) ) )
+		.collect()
+}
+
 fn inside( mount: &Mount , folder: &Path ) -> Option<String> {
 	Some( mount.top.join( folder.strip_prefix( &mount.at ).ok()? ).to_string_lossy().trim_end_matches( '/' ).to_string() + "/" )
 }
@@ -132,7 +141,7 @@ fn mount_of( mountinfo: &str , folder: &Path ) -> Option<Mount> {
 }
 
 /// udev keeps what is not plain in a name as `\x20`.
-fn named( udev: &str , key: &str ) -> String {
+pub( super ) fn named( udev: &str , key: &str ) -> String {
 	let start = format!( "E:{key}=" );
 	let value = udev.lines().find_map( |line| line.strip_prefix( &start ) ).unwrap_or_default();
 	value.replace( "\\x20" , " " ).trim().to_string()

@@ -1,0 +1,20 @@
+{
+ "title": "Example: back up a folder, then check the repo",
+ "steps": [
+  {
+   "id": "backup",
+   "title": "Documents",
+   "needs": [{"path": "/mnt/bay1", "rw": true, "say": "Waiting for bay 1, mounted read+write: bay mount 1 rw"}],
+   "unlock": ["restic", "-r", "/mnt/bay1/Example", "--password-file", "~/.config/restic-passwords/Example.pass", "unlock"],
+   "cmd": ["restic", "-r", "/mnt/bay1/Example", "--password-file", "~/.config/restic-passwords/Example.pass", "backup", "--json", "documents"],
+   "cwd": "~",
+   "ok": [0, 3],
+   "warn": {"3": "Some files could not be read. The log in state/ names them."}
+  },
+  {
+   "id": "check",
+   "title": "Check the repo",
+   "cmd": ["restic", "-r", "/mnt/bay1/Example", "--password-file", "~/.config/restic-passwords/Example.pass", "check"]
+  }
+ ]
+}

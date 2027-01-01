@@ -68,6 +68,8 @@ pub struct Row {
 	pub last_seen: Time,
 	/// The newest version's own date.
 	pub modified: Option<Time>,
+	/// When the file was created. Only backups made on Windows have it.
+	pub created: Option<Time>,
 	/// The newest version's size in bytes. A folder's is the total of its files.
 	pub size: u64,
 	/// How many files a folder holds, in its newest version.
@@ -101,6 +103,8 @@ pub struct VersionRow {
 	pub size: u64,
 	pub files: Option<u64>,
 	pub modified: Option<Time>,
+	/// When the file was created. Only backups made on Windows have it.
+	pub created: Option<Time>,
 	/// The ids of the snapshots that hold this version, oldest first.
 	pub snapshots: Vec<String>,
 	pub last_seen: Time,
@@ -440,6 +444,14 @@ fn newest( states: &[ State ] ) -> Option<&State> {
 	states.iter().max_by_key( |state| ( state.last , state.version.modified ) )
 }
 
+/// The newest version's creation date, or that of the last one that has any.
+fn created( states: &[ State ] , newest: &State ) -> Option<i64> {
+	newest.version.created.or_else( || {
+		let dated = states.iter().filter( |state| state.version.created.is_some() );
+		dated.max_by_key( |state| ( state.last , state.version.modified ) )?.version.created
+	})
+}
+
 fn pick( eyes: &[ Eye ] , state: &State ) -> Pick {
 	let eye = &eyes[ state.eye ];
 	Pick {
@@ -498,6 +510,7 @@ fn row( eyes: &[ Eye ] , path: String , name: String , gathered: Gathered ) -> O
 		first_seen: time_of( states.iter().map( |state| state.first ).min()? ),
 		last_seen: time_of( newest.last ),
 		modified: newest.version.modified.map( time_of ),
+		created: created( &states , newest ).map( time_of ),
 		size: newest.version.size,
 		files: newest.version.files,
 		missing: !states.iter().any( |state| eyes[ state.eye ].holds_current( &state.version ) ),
@@ -621,6 +634,7 @@ pub fn versions( sources: &[ Source ] , ask: &Ask , path: &str , is_folder: bool
 					size: state.version.size,
 					files: state.version.files,
 					modified: state.version.modified.map( time_of ),
+					created: state.version.created.map( time_of ),
 					snapshots: held.into_iter().map( |snapshot| snapshot.id.clone() ).collect(),
 					last_seen: time_of( state.last ),
 					content,

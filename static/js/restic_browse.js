@@ -43,7 +43,9 @@ const Browse = {
 			event.preventDefault();
 			this.onSearch();
 		});
+		Dom.get( "browse-columns-field" ).addEventListener( "show.bs.dropdown" , () => this.fillColumns() );
 		Repos.onWidth( Dom.get( "browse-tree" ) , () => {
+			this.fillColumns();
 			if ( this.tree && this.shapeOf( this.columns() ) !== this.shape ) this.reload();
 		});
 		window.addEventListener( "repos" , ( event ) => {
@@ -70,6 +72,7 @@ const Browse = {
 		select( "browse-layout" , Repos.layout() );
 		Dom.get( "browse-style-" + Repos.style() ).checked = true;
 		this.fillRepos();
+		this.fillColumns();
 		this.fillTimes();
 		this.showStatus();
 	},
@@ -104,6 +107,43 @@ const Browse = {
 		this.set( { repos: names.length === boxes.length ? [] : names } );
 	},
 
+	fillColumns() {
+		Dom.show( Dom.get( "browse-columns-field" ) , Repos.style() !== "icons" );
+		const names = this.columnNames();
+		const on = names.filter( ( id ) => this.columnsOn().includes( id ) );
+		const fitting = this.columns().map( ( column ) => column.id );
+		const isUsual = ( Repos.settings.columns || [] ).length === 0;
+		Dom.text( Dom.get( "browse-columns-text" ) , isUsual ? I18n.get( "backups.columns_usual" ) : Repos.fill( "columns_chosen" , { count: on.length } ) );
+		const menu = Dom.get( "browse-columns-menu" );
+		// The box that was just changed is made again, and keeps the keyboard.
+		const focused = menu.contains( document.activeElement ) ? document.activeElement.id : "";
+		const boxes = names.map( ( id ) => {
+			const own = "browse-column-" + id;
+			const box = Dom.el( "input" , { class: "form-check-input" , attrs: { type: "checkbox" , id: own } , on: { change: () => this.onColumns() } } );
+			box.checked = on.includes( id );
+			box.value = id;
+			return Dom.el( "div" , { class: "form-check text-nowrap" , children: [
+				box,
+				Dom.el( "label" , { class: "form-check-label" , attrs: { for: own } , children: [
+					Dom.el( "span" , { text: I18n.get( "backups.column_" + id ) } ),
+					...( box.checked && !fitting.includes( id ) ? [ Dom.el( "span" , { class: "small text-body-secondary" , text: " (" + I18n.get( "backups.columns_no_room" ) + ")" } ) ] : [] ),
+				]}),
+			]});
+		});
+		const reset = Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary mt-2" , text: I18n.get( "backups.columns_reset" ) , attrs: { type: "button" , id: "browse-columns-reset" } , on: { click: () => this.set( { columns: [] } ) } } );
+		Dom.swap( menu , ...boxes , Dom.el( "div" , { class: "small text-body-secondary mt-2" , text: I18n.get( "backups.columns_created_help" ) } ) , reset );
+		if ( focused && Dom.get( focused ) ) Dom.get( focused ).focus();
+	},
+
+	onColumns() {
+		const boxes = Dom.all( "input" , Dom.get( "browse-columns-menu" ) );
+		const names = boxes.filter( ( box ) => box.checked ).map( ( box ) => box.value );
+		// A column that this layout does not have keeps its choice.
+		const there = boxes.map( ( box ) => box.value );
+		names.push( ...this.columnsOn().filter( ( id ) => id !== "none" && !there.includes( id ) ) );
+		this.set( { columns: names.length > 0 ? names : [ "none" ] } );
+	},
+
 	// The moments the slider stops at: when something was backed up.
 	times() {
 		const names = Repos.chosen().map( ( repo ) => repo.name );
@@ -134,6 +174,7 @@ const Browse = {
 		// The same folder has another path now, or is not there.
 		if ( changes.repos || changes.layout || changes.paths ) this.place = { repo: null , path: "/" };
 		this.fillRepos();
+		this.fillColumns();
 		this.fillTimes();
 		await this.reload();
 	},
@@ -438,24 +479,28 @@ const Browse = {
 	columns() {
 		const column = ( id , width , end ) => ( { id: id , title: I18n.get( "backups.column_" + id ) , width: width , classes: end ? "app-column-end" : "" } );
 		const name = { id: "*" , title: I18n.get( "backups.column_name" ) , width: "*" , minWidth: "150px" };
-		const fit = ( columns ) => Repos.fitting( Dom.get( "browse-tree" ) , columns , [ "where" , "size" , "last_seen" , "versions" , "snapshots" , "modified" , "repos" , "first_seen" ] );
-		const several = Repos.layout() === "merged" && Repos.chosen().length > 1 ? [ column( "repos" , "120px" ) ] : [];
+		const widths = { snapshots: "92px" , versions: "84px" , size: "90px" };
+		const on = this.columnsOn();
+		const shown = this.columnNames().filter( ( id ) => on.includes( id ) ).map( ( id ) => column( id , widths[ id ] || "120px" , Boolean( widths[ id ] ) ) );
 		const where = this.byFolder() && this.query !== "" ? [ column( "where" , "200px" ) ] : [];
-		// These two views show one copy of each file, so its own date matters more
+		return Repos.fitting( Dom.get( "browse-tree" ) , [ name , ...where , ...shown ],
+			[ "where" , "size" , "modified" , "created" , "last_seen" , "versions" , "snapshots" , "repos" , "first_seen" ] );
+	},
+
+	// The columns there are to choose from, in the order they are shown.
+	columnNames() {
+		const several = Repos.layout() === "merged" && Repos.chosen().length > 1;
+		return [ "snapshots" , "versions" , "size" , "created" , "modified" , "first_seen" , "last_seen" , ...( several ? [ "repos" ] : [] ) ];
+	},
+
+	// The ones that are switched on.
+	columnsOn() {
+		const chosen = Repos.settings.columns || [];
+		if ( chosen.length > 0 ) return chosen;
+		// These two views show one copy of each file, so its own dates matter more
 		// than how often it was backed up.
-		if ( [ "newest" , "point" ].includes( Repos.view() ) ) {
-			return fit( [ name , ...where , column( "size" , "90px" , true ) , column( "modified" , "120px" ) , column( "last_seen" , "120px" ) , ...several ] );
-		}
-		return fit( [
-			name,
-			...where,
-			column( "snapshots" , "92px" , true ),
-			column( "versions" , "84px" , true ),
-			column( "size" , "90px" , true ),
-			column( "first_seen" , "120px" ),
-			column( "last_seen" , "120px" ),
-			...several,
-		]);
+		if ( [ "newest" , "point" ].includes( Repos.view() ) ) return [ "size" , "created" , "modified" , "last_seen" , "repos" ];
+		return [ "snapshots" , "versions" , "size" , "created" , "modified" , "first_seen" , "last_seen" , "repos" ];
 	},
 
 	shapeOf( columns ) {
@@ -605,6 +650,7 @@ const Browse = {
 			snapshots: row.snapshots.toLocaleString(),
 			versions: row.versions.toLocaleString(),
 			size: row.kind === "link" ? "" : Dom.size( row.size ),
+			created: Repos.date( row.created ),
 			modified: Repos.date( row.modified ),
 			first_seen: Repos.date( row.first_seen ),
 			last_seen: Repos.date( row.last_seen ),

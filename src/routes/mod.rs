@@ -34,6 +34,7 @@ mod references;
 mod remotes;
 mod repos;
 mod restic;
+mod restic_jobs;
 mod servers;
 mod sessions;
 mod settings;

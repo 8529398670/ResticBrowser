@@ -1,0 +1,3 @@
+#!/bin/sh
+# EliteDeskMountBay N [ro|rw] [--share] [--json]  -  short for "bay mount N ..."
+exec /usr/local/bin/bay mount "$@"

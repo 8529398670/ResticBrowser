@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jobs</title><link rel="icon" href="data:,">
+<script>
+// Light/dark: follows the system unless the button picked the other one. A cookie, so both pages (ports) share it.
+const root=document.documentElement,sysDark=matchMedia("(prefers-color-scheme:dark)");
+const picked=()=>(document.cookie.match(/(?:^|; )theme=(light|dark)/)||[])[1];
+const isDark=()=>(picked()||(sysDark.matches?"dark":"light"))=="dark";
+const icon=d=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SUN=icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),MOON=icon('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+function paint(){const p=picked();if(p)root.dataset.theme=p;else delete root.dataset.theme;
+  const b=document.getElementById("theme");if(b){const d=isDark();b.innerHTML=d?SUN:MOON;b.title=d?"Switch to light mode":"Switch to dark mode";b.setAttribute("aria-label",b.title)}}
+function flip(){const want=isDark()?"light":"dark",same=want==(sysDark.matches?"dark":"light");
+  document.cookie=`theme=${want};path=/;SameSite=Lax;max-age=${same?0:31536000}`;paint()}
+sysDark.addEventListener("change",paint);addEventListener("focus",paint);paint();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f1,#14181a);--box:light-dark(#fff,#1d2326);--ink:light-dark(#1b2226,#e6eaec);--dim:light-dark(#5b676e,#9aa7ae);--line:light-dark(#d5dadd,#333c41);--fill:light-dark(#2b6f8f,#5aa7c9);--track:light-dark(#dde3e6,#323b40);--ok:light-dark(#1f7a45,#6cc792);--bad:light-dark(#b3341f,#f08a74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+#theme{display:grid;place-items:center;width:36px;height:36px;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:8px;padding:0;cursor:pointer}
+#theme:hover{border-color:var(--dim)}#theme:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:940px;margin:0 auto;padding:28px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0;overflow-wrap:anywhere}
+.dim{color:var(--dim)}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.job{background:var(--box);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr);border-top:1px solid var(--line)}
+.step:first-child{border-top:0}
+.num{font-size:26px;font-weight:650;padding:14px 0;text-align:center;border-right:1px solid var(--line);color:var(--dim)}
+.body{padding:16px 18px;min-width:0}
+.top{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:space-between;align-items:baseline}
+.status{font-weight:600}
+p{margin:4px 0 0}
+code{font:13px ui-monospace,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:500;color:var(--dim);font-size:13px}
+th,td{padding:6px 14px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.bar{height:12px;background:var(--track);border-radius:6px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;background:var(--fill)}
+.job{margin-bottom:28px}
+.arch+.arch{border-top:1px solid var(--line)}
+.jobhead{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:space-between;align-items:baseline;margin:0 0 10px}
+.jobhead h2{font-size:18px}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}
+.nums{display:flex;flex-wrap:wrap;gap:2px 18px;justify-content:space-between;font-variant-numeric:tabular-nums}
+details>summary{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";flex:none;width:7px;height:7px;border:solid var(--dim);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(-45deg);transition:transform .15s}
+details[open]>summary::before{transform:translateY(-3px) rotate(45deg)}
+summary:focus-visible{outline:2px solid var(--fill);outline-offset:-2px;border-radius:8px}
+summary h2{flex:1 1 260px}
+.old>summary{padding:12px 18px}.old+.old{border-top:1px solid var(--line)}
+.old>summary h2{font-size:15px;font-weight:600}
+.old .step:first-child{border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){summary::before{transition:none}}
+</style></head><body><main>
+<header><h1>Jobs</h1><div class="tools"><span class="dim" id="when" role="status">Loading…</span><button id="theme" type="button" onclick="flip()" aria-label="Switch light or dark mode"></button></div>
+<script>paint()</script></header>
+<div id="jobs"></div>
+<div id="done"></div>
+<div id="archives"></div>
+<p class="dim">View only. Refreshes every 3 seconds.</p>
+</main><script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const size=b=>{const u=["B","KB","MB","GB","TB"];let i=0;while(b>=1000&&i<4){b/=1000;i++}return(b>=100||i<2?Math.round(b):b.toFixed(1))+" "+u[i]};
+const num=n=>Number(n).toLocaleString();
+const span=s=>{s=Math.max(0,s);if(s<60)return"under a minute";const m=Math.round(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+m%60+" min"};
+const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+const words={running:["Running","ok"],waiting:["Waiting","bad"],stopped:["Stopped","bad"],failed:["Failed","bad"],done:["Done","ok"],pending:["Not started","dim"]};
+const opened=new Set();  // finished jobs and steps you opened, so a refresh doesn't close them
+const fold=(key,cls,head,body)=>`<details class="${cls}" data-key="${esc(key)}"${opened.has(key)?" open":""}><summary>${head}</summary>${body}</details>`;
+addEventListener("toggle",e=>{const k=e.target.dataset?.key;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
+const day=t=>{const d=new Date(t*1000);return(d.toDateString()==new Date().toDateString()?"":d.toLocaleDateString([],{month:"short",day:"numeric"})+", ")+clock(t)};
+function put(id,html){const box=document.getElementById(id),key=box.contains(document.activeElement)?document.activeElement.closest("[data-key]")?.dataset.key:null;
+  box.innerHTML=html;if(key)[...box.querySelectorAll("[data-key]")].find(x=>x.dataset.key==key)?.querySelector("summary").focus({preventScroll:true})}
+function step(s,i,now,live,job){
+  let [w,c]=words[s.status]||[s.status,"dim"],body="";
+  if(s.status=="running"&&!live){w="Interrupted";c="bad"}
+  if(s.status=="running"&&live){
+    const p=s.percent,known=p!=null;
+    const bits=[];
+    if(s.part)bits.push(`Snapshot ${s.part[0]} of ${s.part[1]}`);
+    if(s.count)bits.push(`${num(s.count[0])} of ${num(s.count[1])} ${esc(s.count[2])}`);
+    if(s.bytes)bits.push(`${size(s.bytes[0])} of ${size(s.bytes[1])}`);
+    const eta=s.finish?`About ${span(s.finish-now)} left${s.part?" in this snapshot":""}, around ${clock(s.finish)}`:"Working out the time left";
+    body=`<div class="bar" role="progressbar" aria-label="${esc(s.title)}" aria-valuemin="0" aria-valuemax="100"${known?` aria-valuenow="${Math.round(p)}"`:""}><i style="width:${known?p:0}%"></i></div>
+<div class="nums"><strong>${known?p.toFixed(1)+"%":"Getting ready"}</strong><span>${eta}</span></div><p class="dim">${bits.join(", ")}</p>`;
+    if(s.errors)body+=`<p class="bad">${num(s.errors)} files couldn't be read so far</p>`;
+  }else if(s.status=="done"){
+    body=`<p class="dim">Took ${span(s.ended-s.started)}, finished at ${day(s.ended)}</p>`;
+    const m=s.summary;if(m)body+=`<p>${num(m.total_files_processed)} files, ${size(m.total_bytes_processed)} read, ${size(m.data_added_packed??m.data_added)} added to the archive</p>`;
+    if(m&&!m.files_unmodified&&m.data_added_packed!=null){const dup=m.total_bytes_processed-m.data_added,zip=m.data_added-m.data_added_packed;
+      if(dup+zip>0)body+=`<p class="ok">${size(dup+zip)} saved: ${size(Math.max(0,dup))} was already stored, ${size(Math.max(0,zip))} by compression</p>`}
+    if(s.warning)body+=`<p class="bad">${esc(s.warning)}</p>`}
+  if(s.status=="done"&&job)return`<section class="step" aria-label="Step ${i+1}"><div class="num">${i+1}</div><div class="body">${fold(job+"/"+s.id,"",`<h2>${esc(s.title)}</h2>${s.warning?'<span class="bad">Some files not read</span>':""}<span class="status ${c}">${w}</span>`,body)}</div></section>`;
+  return`<section class="step" aria-label="Step ${i+1}"><div class="num">${i+1}</div><div class="body"><div class="top"><h2>${esc(s.title)}</h2><span class="status ${c}">${w}</span></div>${body}</div></section>`}
+function job(j,now){
+  const live=!["running","waiting"].includes(j.status)||now-j.updated<30;
+  let [w,c]=words[j.status]||[j.status,"dim"];if(!live){w="Not running";c="bad"}
+  const resume=!live||["stopped","failed"].includes(j.status);
+  const msg=(j.message||"")+(resume?`\nTo resume, run on the server: systemctl --user restart job@${j.name}`:"");
+  return`<div class="jobhead"><h2>${esc(j.title)}</h2><span class="status ${c}">${w}</span></div>${msg.trim()?`<p class="msg">${esc(msg.trim())}</p>`:""}<div class="job">${j.steps.map((s,i)=>step(s,i,now,live&&j.status=="running",j.name)).join("")}</div>`}
+function done(l){
+  const one=j=>{const n=j.steps.filter(s=>s.warning).length;
+    return fold(j.name,"old",`<h2>${esc(j.title)}</h2>${n?'<span class="bad">Some files not read</span>':""}<span class="dim">${day(Math.max(...j.steps.map(s=>s.ended||0)))}</span>`,j.steps.map((s,i)=>step(s,i)).join(""))};
+  return l.length?`<div class="jobhead"><h2>Done</h2><span class="dim">${l.length} ${l.length==1?"job":"jobs"}</span></div><div class="job">${l.map(one).join("")}</div>`:""}
+function archive(a){
+  const saved=a.held-a.disk,note=a.busy?'<p class="dim">More is being added now. The numbers catch up after that step.</p>':"";
+  const line=a.backups?`<p>${num(a.backups)} backups hold ${size(a.held)}, stored in ${size(a.disk)}</p>`:"<p>No finished backup yet</p>";
+  const w=a.backups&&saved>0?`${size(saved)} saved (${Math.floor(100*saved/a.held)}%)`:"";
+  return`<section class="body arch" aria-label="${esc(a.name)}"><div class="top"><h2>${esc(a.name)}</h2><span class="status ok">${w}</span></div>${line}${note}</section>`}
+function archives(l){return l?.length?`<div class="jobhead"><h2>Space saved</h2></div><div class="job">${l.map(archive).join("")}</div>`:""}
+let last="",lastDone="",lastArch="";
+async function load(){const w=document.getElementById("when");
+  try{const r=await fetch("/api/state",{signal:AbortSignal.timeout(15000)});if(!r.ok)throw 0;const s=await r.json();
+    const todo=s.jobs.filter(j=>j.status!="done"),busy=todo.some(j=>j.status=="running"&&s.at-j.updated<30);
+    const h=(busy?"":`<p class="msg">${todo.length?"Nothing is running right now.":"Nothing is running. All jobs are done."}</p>`)+todo.map(j=>job(j,s.at)).join("");if(h!==last){put("jobs",h);last=h}
+    const d=done(s.jobs.filter(j=>j.status=="done"));if(d!==lastDone){put("done",d);lastDone=d}
+    const g=archives(s.archives);if(g!==lastArch){document.getElementById("archives").innerHTML=g;lastArch=g}
+    const top=s.jobs[0],cur=top?.steps.find(x=>x.status=="running"&&x.percent!=null);
+    document.title=top?.status=="running"&&cur?Math.floor(cur.percent)+"% Jobs":"Jobs";
+    w.className="dim";w.textContent="Updated "+new Date(s.at*1000).toLocaleTimeString()}
+  catch{w.className="bad";w.textContent="Can't reach the server. Anything shown may be out of date."}
+  setTimeout(load,3000)}
+load();
+</script></body></html>

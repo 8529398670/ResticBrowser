@@ -189,6 +189,11 @@ pub fn problems( config: &Config ) -> Vec<String> {
 	if !( 1..=1000 ).contains( &restic.maps_keep ) {
 		bad( "restic.maps_keep" , "must be 1 to 1000" );
 	}
+	if let Err( problems ) = crate::restic::bays::read( &restic.bays ) {
+		for problem in problems {
+			bad( "restic.bays" , &problem );
+		}
+	}
 	if let Err( problems ) = crate::restic::settings::read( &restic.repos ) {
 		for problem in problems {
 			bad( "restic.repos" , &problem );
@@ -236,6 +241,9 @@ pub fn problems( config: &Config ) -> Vec<String> {
 	}
 	if !crate::restic::slots::valid_root( &docker.rclone_dir ) {
 		bad( "docker.rclone_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );
+	}
+	if !crate::restic::slots::valid_root( &docker.restic_jobs_dir ) {
+		bad( "docker.restic_jobs_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );
 	}
 	if !crate::restic::slots::valid_root( &docker.slots_dir ) {
 		bad( "docker.slots_dir" , "must be empty, or start with / or ~/ and not contain : or a line break" );

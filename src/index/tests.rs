@@ -377,7 +377,7 @@ fn tops_are_where_the_files_are() {
 				for ( path , names ) in folders {
 					let child = |( name , kind )| {
 						let runs = Runs::one( 1 );
-						let version = Version { runs , kind , size: 0 , modified: None , content: None , look: None , files: None , target: None };
+						let version = Version { runs , kind , size: 0 , modified: None , created: None , content: None , look: None , files: None , target: None };
 						Child { name , versions: vec![ version ] }
 					};
 					index.put_folder( tx , &path , names.into_iter().map( child ).collect() )?;

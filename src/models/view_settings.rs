@@ -12,6 +12,10 @@ use crate::restic::settings::{ MISSING , VIEWS };
 
 const MOST_REPOS: usize = 200;
 const LONGEST_NAME: usize = 64;
+/// The columns of the tree and the list that can be switched off.
+const COLUMNS: &[ &str ] = &[ "snapshots" , "versions" , "size" , "created" , "modified" , "first_seen" , "last_seen" , "repos" ];
+/// What `columns` has when every column is off, as an empty list is the usual ones.
+const NO_COLUMNS: &str = "none";
 
 #[schema]
 #[derive( Default )]
@@ -34,6 +38,10 @@ pub struct ViewSettings {
 	/// show one folder at a time.
 	#[field( default = "" , one_of = [ "" , "tree" , "list" , "icons" ] )]
 	pub style: String,
+	/// The columns shown beside the name: snapshots, versions, size, created, modified, first_seen,
+	/// last_seen and repos, or only none. Empty means the usual ones.
+	#[field( default = [] , max_items = 8 )]
+	pub columns: Vec<String>,
 }
 
 fn check( settings: &ViewSettings ) -> Result<()> {
@@ -48,6 +56,11 @@ fn check( settings: &ViewSettings ) -> Result<()> {
 	known( "paths" , &settings.paths , &[ "backup" , "full" ] )?;
 	known( "missing" , &settings.missing , MISSING )?;
 	known( "style" , &settings.style , &[ "tree" , "list" , "icons" ] )?;
+	let only_none = settings.columns.len() == 1 && settings.columns[ 0 ] == NO_COLUMNS;
+	let fine = settings.columns.iter().enumerate().all( |( at , name )| COLUMNS.contains( &name.as_str() ) && !settings.columns[ ..at ].contains( name ) );
+	if !only_none && !fine {
+		return Err( invalid_field( "columns" , format!( "columns must be different ones of {}, or only {NO_COLUMNS}" , COLUMNS.join( ", " ) ) ).into() );
+	}
 	if settings.repos.len() > MOST_REPOS || settings.repos.iter().any( |name| name.len() > LONGEST_NAME ) {
 		return Err( invalid_field( "repos" , "too many repos, or a name is too long" ).into() );
 	}
@@ -126,9 +139,28 @@ mod tests {
 		let old = json!( { "repos": [] , "layout": "merged" , "view": "" , "paths": "" , "missing": "" } );
 		let mut settings: ViewSettings = serde_json::from_value( old ).unwrap();
 		assert_eq!( settings.style , "" );
+		assert!( settings.columns.is_empty() );
 		for ( style , fine ) in [ ( "" , true ) , ( "tree" , true ) , ( "list" , true ) , ( "icons" , true ) , ( "tiles" , false ) ] {
 			settings.style = style.to_string();
 			assert_eq!( check( &settings ).is_ok() , fine , "{style:?}" );
+		}
+	}
+
+	#[test]
+	fn only_known_columns_are_kept() {
+		let cases: &[ ( &[ &str ] , bool ) ] = &[
+			( &[] , true ),
+			( &[ "none" ] , true ),
+			( &[ "size" , "created" ] , true ),
+			( COLUMNS , true ),
+			( &[ "size" , "size" ] , false ),
+			( &[ "none" , "size" ] , false ),
+			( &[ "color" ] , false ),
+		];
+		for ( columns , fine ) in cases {
+			let columns = columns.iter().map( |name| name.to_string() ).collect();
+			let settings = ViewSettings { columns , ..ViewSettings::default() };
+			assert_eq!( check( &settings ).is_ok() , *fine , "{:?}" , settings.columns );
 		}
 	}
 }

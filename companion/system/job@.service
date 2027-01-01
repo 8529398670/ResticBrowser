@@ -1,0 +1,14 @@
+[Unit]
+Description=Resumable job %i (progress page on port 8045)
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/python3 %h/ResticBrowser/companion/jobs/run.py %i
+Restart=on-failure
+RestartSec=30
+KillMode=mixed
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

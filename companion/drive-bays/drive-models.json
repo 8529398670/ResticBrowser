@@ -1,0 +1,6 @@
+{
+ "ST8000NM0065": {"kind": "Server drive", "recording": "CMR", "physical": 4096},
+ "HUH721212AL4200": {"kind": "Server drive", "recording": "CMR", "physical": 4096},
+ "ST8000DM004": {"kind": "Desktop drive", "recording": "SMR", "physical": 4096},
+ "WD2002FYPS": {"kind": "Older low-power server drive", "recording": "CMR", "physical": 512}
+}

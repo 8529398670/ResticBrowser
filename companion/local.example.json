@@ -1,0 +1,4 @@
+{
+ "bridges": {"1": "BRIDGE-SERIAL-1", "2": "BRIDGE-SERIAL-2", "3": "BRIDGE-SERIAL-3", "4": "BRIDGE-SERIAL-4"},
+ "allowed": ["192.168.0.0/24"]
+}

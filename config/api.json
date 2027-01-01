@@ -18333,6 +18333,123 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "bays": {
+                      "description": "The bays of the drive enclosure, when restic.bays lists them.",
+                      "items": {
+                        "properties": {
+                          "drive": {
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "bytes": {
+                                    "type": "integer"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "serial": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "bytes",
+                                  "model",
+                                  "serial"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "description": "server or desktop. Empty is not known.",
+                            "type": "string"
+                          },
+                          "last_drive": {
+                            "description": "The last drive that was in it.",
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "bytes": {
+                                    "type": "integer"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "serial": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "bytes",
+                                  "model",
+                                  "serial"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_seen": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "number": {
+                            "type": "integer"
+                          },
+                          "recording": {
+                            "description": "CMR or SMR. Empty is not known.",
+                            "type": "string"
+                          },
+                          "rpm": {
+                            "description": "Turns a minute.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "slots": {
+                            "description": "The slots its drive is in.",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "type": "array"
+                          },
+                          "status": {
+                            "description": "offline, empty, not_mounted, not_answering or ok.",
+                            "type": "string"
+                          },
+                          "usb_speed": {
+                            "description": "Megabits a second.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "drive",
+                          "kind",
+                          "last_drive",
+                          "last_seen",
+                          "number",
+                          "recording",
+                          "rpm",
+                          "slots",
+                          "status",
+                          "usb_speed"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "count": {
                       "description": "How many slots there are, the empty ones included.",
                       "type": "integer"
@@ -18373,6 +18490,13 @@
                           },
                           "slot": {
                             "type": "integer"
+                          },
+                          "stored_bytes": {
+                            "description": "What it takes on the drive. Null while it was not counted yet.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -18381,7 +18505,8 @@
                           "is_clone",
                           "old_copy",
                           "path",
-                          "slot"
+                          "slot",
+                          "stored_bytes"
                         ],
                         "type": "object"
                       },
@@ -18489,6 +18614,7 @@
                     }
                   },
                   "required": [
+                    "bays",
                     "count",
                     "cut",
                     "enabled",
@@ -25024,6 +25150,268 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/restic-jobs": {
+      "get": {
+        "description": "The restic jobs that run on the server beside this app, and what each repo holds.",
+        "operationId": "get_api_owner_restic_jobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "enabled": {
+                      "description": "docker.restic_jobs_dir is set.",
+                      "type": "boolean"
+                    },
+                    "jobs": {
+                      "items": {
+                        "properties": {
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "description": "running, waiting, stopped, failed, silent or done. A silent one should be running, but no longer tells how it goes.",
+                            "type": "string"
+                          },
+                          "steps": {
+                            "items": {
+                              "properties": {
+                                "bytes_added": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "bytes_done": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "bytes_read": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "bytes_saved": {
+                                  "description": "What did not have to be stored, as the repo had it already or it was compressed.",
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "bytes_total": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "count_done": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "count_of": {
+                                  "description": "What is counted, such as files.",
+                                  "type": "string"
+                                },
+                                "count_total": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "ended": {
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "errors": {
+                                  "description": "How many files could not be read so far.",
+                                  "type": "integer"
+                                },
+                                "files": {
+                                  "description": "How many files a backup went through.",
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "finish": {
+                                  "description": "When it is likely to be done.",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "part": {
+                                  "description": "Which snapshot it is at, when it goes through several.",
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "parts": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "percent": {
+                                  "description": "Null while restic is still working it out.",
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "started": {
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "status": {
+                                  "description": "pending, running, interrupted, failed or done.",
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "warning": {
+                                  "description": "What went wrong in a step that is done all the same.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bytes_added",
+                                "bytes_done",
+                                "bytes_read",
+                                "bytes_saved",
+                                "bytes_total",
+                                "count_done",
+                                "count_of",
+                                "count_total",
+                                "ended",
+                                "errors",
+                                "files",
+                                "finish",
+                                "id",
+                                "part",
+                                "parts",
+                                "percent",
+                                "started",
+                                "status",
+                                "title",
+                                "warning"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "updated": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "name",
+                          "status",
+                          "steps",
+                          "title",
+                          "updated"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "repos": {
+                      "items": {
+                        "properties": {
+                          "backups": {
+                            "type": "integer"
+                          },
+                          "held_bytes": {
+                            "description": "The size of the files in all backups together.",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "stored_bytes": {
+                            "description": "What the repo takes on its drive. Null while it was not counted, and for a remote.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "backups",
+                          "held_bytes",
+                          "name",
+                          "stored_bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "jobs",
+                    "repos"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Restic jobs on the server",
+        "tags": [
+          "Backups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/servers": {
       "get": {
         "description": "The servers this one is linked with, how each is reached, and what they share.",
@@ -28438,6 +28826,14 @@
                     "rows": {
                       "items": {
                         "properties": {
+                          "created": {
+                            "description": "When the file was created. Only backups made on Windows have it.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "files": {
                             "description": "How many files a folder holds, in its newest version.",
                             "type": [
@@ -28523,6 +28919,7 @@
                           }
                         },
                         "required": [
+                          "created",
                           "files",
                           "first_seen",
                           "kind",
@@ -28897,6 +29294,7 @@
               "enum": [
                 "name",
                 "size",
+                "created",
                 "modified",
                 "snapshots",
                 "versions",
@@ -28953,6 +29351,14 @@
                     "rows": {
                       "items": {
                         "properties": {
+                          "created": {
+                            "description": "When the file was created. Only backups made on Windows have it.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "files": {
                             "description": "How many files a folder holds, in its newest version.",
                             "type": [
@@ -29038,6 +29444,7 @@
                           }
                         },
                         "required": [
+                          "created",
                           "files",
                           "first_seen",
                           "kind",
@@ -29206,6 +29613,14 @@
                             "description": "Versions with the same number have the same content.",
                             "type": "integer"
                           },
+                          "created": {
+                            "description": "When the file was created. Only backups made on Windows have it.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "files": {
                             "type": [
                               "integer",
@@ -29257,6 +29672,7 @@
                         },
                         "required": [
                           "content",
+                          "created",
                           "files",
                           "kind",
                           "last_seen",
@@ -29389,6 +29805,15 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "columns": {
+                      "default": [],
+                      "description": "The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 8,
+                      "type": "array"
+                    },
                     "layout": {
                       "description": "separate shows one top folder for each repo, merged one tree of them all.",
                       "enum": [
@@ -29491,6 +29916,15 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "columns": {
+                    "default": [],
+                    "description": "The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 8,
+                    "type": "array"
+                  },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"

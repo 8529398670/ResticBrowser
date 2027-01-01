@@ -1,0 +1,24 @@
+#!/bin/bash
+# "bay" for the Mac: runs bay on the server over SSH, then opens the drive in Finder.
+# ~/.config/bay.conf says where the server is:  BAY_HOST=<address>  BAY_USER=<user there>
+[ -f "$HOME/.config/bay.conf" ] && . "$HOME/.config/bay.conf"
+HOST="${BAY_HOST:?set it in ~/.config/bay.conf}"
+USER_ON_SERVER="${BAY_USER:-$USER}"
+[ "$(basename "$0")" = EliteDeskMountBay ] && set -- mount "$@"
+for a in "$@"; do
+  case "$a" in ''|*[!a-z0-9-]*) echo "bay: unexpected argument: $a" >&2; exit 2;; esac
+done
+remote() { ssh "$USER_ON_SERVER@$HOST" /usr/local/bin/bay "$@"; }
+case "$1" in
+  mount)
+    out=$(remote "$@" --share) || { rc=$?; [ -n "$out" ] && echo "$out"; exit $rc; }
+    echo "$out"
+    name=$(printf '%s\n' "$out" | sed -n -e 's/^Shared on your network as //p' -e 's/.*"share": "\([^"]*\)".*/\1/p')
+    [ -n "$name" ] && open "smb://$USER_ON_SERVER@$HOST/$name"
+    ;;
+  unmount)
+    if [ -d "/Volumes/bay$2" ]; then diskutil unmount "/Volumes/bay$2" || exit 1; fi
+    remote "$@"
+    ;;
+  *) remote "$@" ;;
+esac

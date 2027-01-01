@@ -16,7 +16,7 @@ use super::{ Child , FolderPart , Index , Kind , Place , Snapshot , Version , fi
 use crate::db::{ RESTIC_CONTENT , RESTIC_FACTS , RESTIC_FOLDERS , RESTIC_SNAPSHOTS , Tx };
 use crate::errors::Result;
 use crate::restic::names;
-use crate::restic::reader::{ Found , Opened , Trees };
+use crate::restic::reader::{ Found , Listings , Opened };
 use crate::time::Time;
 
 /// How many rows are gathered before they are written.
@@ -58,7 +58,7 @@ pub fn refresh( index: &Index , opened: Opened , watch: &Watch ) -> Result<Outco
 		forget( index , &forgotten , watch )?;
 	}
 	if !new.is_empty() {
-		let trees = opened.trees()?;
+		let trees = opened.listings( new.iter().any( |( _ , snapshot )| snapshot.is_windows ) )?;
 		let mut walk = Walk {
 			index,
 			trees: &trees,
@@ -108,6 +108,7 @@ fn number_new( index: &Index , known: &[ Snapshot ] , found: Vec<Found> ) -> Res
 						tags: snapshot.tags.clone(),
 						paths: snapshot.paths.clone(),
 						tops: None,
+						size: snapshot.size,
 						ready: false,
 					};
 					tx.put( RESTIC_SNAPSHOTS , u64::from( number ) , &record )?;
@@ -137,7 +138,7 @@ struct Sum {
 
 struct Walk<'a> {
 	index: &'a Index,
-	trees: &'a Trees,
+	trees: &'a Listings,
 	/// Nothing is in the index yet, so nothing has to be read back.
 	is_first: bool,
 	folders: BTreeMap<String , Vec<Child>>,
@@ -160,7 +161,7 @@ impl Walk<'_> {
 		let mut entries: Vec<Vec<( String , Entry )>> = Vec::with_capacity( states.len() );
 		for ( id , runs ) in states {
 			let mut own = Vec::new();
-			for node in self.trees.get_tree( id )?.nodes {
+			for ( node , created ) in self.trees.read( id )? {
 				let name = names::to_text( &node.name() );
 				// Nothing real has such a name, and a path could not hold it.
 				if name.is_empty() || name == "." || name == ".." || name.contains( '/' ) {
@@ -169,7 +170,7 @@ impl Walk<'_> {
 				let modified = node.meta.mtime.map( |time| time.as_millisecond() );
 				if let Some( tree ) = node.subtree {
 					add_tree( inside.entry( name.clone() ).or_default() , tree , runs );
-					own.push( ( name , Entry::Folder( tree , modified ) ) );
+					own.push( ( name , Entry::Folder( tree , modified , created ) ) );
 					continue;
 				}
 				let kind = if node.is_file() {
@@ -191,6 +192,7 @@ impl Walk<'_> {
 					kind,
 					size: if kind == Kind::File { node.meta.size } else { 0 },
 					modified,
+					created,
 					content,
 					look: None,
 					files: None,
@@ -226,13 +228,14 @@ impl Walk<'_> {
 			for ( name , entry ) in own {
 				let version = match entry {
 					Entry::Leaf( version ) => version,
-					Entry::Folder( tree , modified ) => {
+					Entry::Folder( tree , modified , created ) => {
 						let sum = &sums[ &( name.clone() , tree ) ];
 						let version = Version {
 							runs: runs.clone(),
 							kind: Kind::Folder,
 							size: sum.size,
 							modified,
+							created,
 							content: Some( sum.content.clone() ),
 							look: Some( sum.look.clone() ),
 							files: Some( sum.files ),
@@ -309,7 +312,8 @@ impl Walk<'_> {
 }
 
 enum Entry {
-	Folder( TreeId , Option<i64> ),
+	/// Its tree, and when it was modified and created.
+	Folder( TreeId , Option<i64> , Option<i64> ),
 	Leaf( Version ),
 }
 

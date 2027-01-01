@@ -1282,7 +1282,7 @@ What a folder holds, looked at through all snapshots at once. Folders come first
 | `path` | string | no |  | The folder to open. Default the top. |
 | `paths` | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
 | `repos` | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
-| `sort` | string | no | one of `name`, `size`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
+| `sort` | string | no | one of `name`, `size`, `created`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
 | `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
 
 ## list_file_versions
@@ -1649,6 +1649,7 @@ Keep how your account looks at the repos. Replaces the whole set.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
 | `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
 | `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
 | `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |

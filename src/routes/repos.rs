@@ -17,6 +17,7 @@ use crate::http::{ Ctx , Response };
 use crate::logs::Kind;
 use crate::models::clones;
 use crate::models::files::content_disposition;
+use crate::restic::bays::{ Bay , BayDrive };
 use crate::restic::library::{ FreshRepo , Library , NewRepo , Repo };
 use crate::restic::map::{ self , Kept };
 use crate::restic::places::{ self , Drive , Place };
@@ -122,6 +123,8 @@ pub struct DriveRepo {
 	pub path: String,
 	/// The whole path on the server.
 	pub full_path: String,
+	/// What it takes on the drive. Null while it was not counted yet.
+	pub stored_bytes: Option<u64>,
 	/// The name it was added under, if it was.
 	pub added_as: Option<String>,
 	/// It is not that repo, but the copy a move left at its old place.
@@ -141,6 +144,59 @@ pub struct ListDrivesOut {
 	pub repos: Vec<DriveRepo>,
 	/// There were too many folders to look in all of them.
 	pub cut: bool,
+	/// The bays of the drive enclosure, when restic.bays lists them.
+	pub bays: Vec<BayRow>,
+}
+
+/// One bay of a drive enclosure.
+#[schema]
+pub struct BayRow {
+	pub number: u32,
+	/// offline, empty, not_mounted, not_answering or ok.
+	pub status: String,
+	/// Megabits a second.
+	pub usb_speed: Option<u64>,
+	pub drive: Option<BayDriveRow>,
+	/// Turns a minute.
+	pub rpm: Option<u64>,
+	/// server or desktop. Empty is not known.
+	pub kind: String,
+	/// CMR or SMR. Empty is not known.
+	pub recording: String,
+	/// The slots its drive is in.
+	pub slots: Vec<u32>,
+	/// The last drive that was in it.
+	pub last_drive: Option<BayDriveRow>,
+	pub last_seen: Option<Time>,
+}
+
+#[schema]
+pub struct BayDriveRow {
+	pub model: String,
+	pub serial: String,
+	pub bytes: u64,
+}
+
+impl BayDriveRow {
+	fn of( drive: BayDrive ) -> BayDriveRow {
+		BayDriveRow { model: drive.model , serial: drive.serial , bytes: drive.bytes }
+	}
+}
+
+fn bay_row( bay: Bay ) -> BayRow {
+	let ( last_drive , last_seen ) = bay.last_seen.map( |last| ( BayDriveRow::of( last.drive ) , last.at ) ).unzip();
+	BayRow {
+		number: bay.number,
+		status: bay.status.name().into(),
+		usb_speed: bay.usb_speed,
+		drive: bay.drive.map( BayDriveRow::of ),
+		rpm: bay.rpm,
+		kind: bay.kind.into(),
+		recording: bay.recording.into(),
+		slots: bay.slots,
+		last_drive,
+		last_seen,
+	}
 }
 
 /// The drives in the slots, and the restic repos found on them.
@@ -187,6 +243,7 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 				DriveRepo {
 					slot: found.slot,
 					added_as: own.map( |repo| repo.entry.name.clone() ),
+					stored_bytes: library.sizes.of( &found.folder ),
 					is_clone: is_clone( &found.path ),
 					old_copy: own.is_some_and( |repo| repo.is_kept_copy( &found.folder ) ),
 					full_path: library.on_host( &found.path ),
@@ -195,6 +252,7 @@ fn list_drives( c: &Ctx ) -> Result<ListDrivesOut> {
 			})
 			.collect(),
 		cut: drives.cut,
+		bays: library.bays.look( library.slots() ).into_iter().map( bay_row ).collect(),
 	})
 }
 

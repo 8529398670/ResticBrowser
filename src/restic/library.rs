@@ -7,6 +7,7 @@ use std::sync::{ Arc , Mutex , MutexGuard };
 
 use arc_swap::ArcSwap;
 
+use super::bays::{ self , Bays };
 use super::cloning::Cloner;
 use super::far::Far;
 use super::files::Files;
@@ -19,6 +20,7 @@ use super::places::{ self , Drive , Place };
 use super::reader::{ self , Password , WrongPassword };
 use super::runner::Runner;
 use super::settings::{ self , RepoEntry };
+use super::sizes::Sizes;
 use super::slots::{ self , Drives };
 use crate::config::{ Config , IN_CONTAINER };
 use crate::db::Store;
@@ -185,7 +187,7 @@ impl Repo {
 	}
 
 	/// Where it is, or was last: the folder as this process sees it.
-	fn last_folder( &self ) -> Option<Files> {
+	pub fn last_folder( &self ) -> Option<Files> {
 		match &self.spot {
 			Spot::Fixed( folder ) => Some( folder.clone() ),
 			Spot::Slot { now , .. } => lock( now ).clone(),
@@ -332,6 +334,8 @@ pub struct Library {
 	pub imports: Importer,
 	pub clones: Cloner,
 	pub remotes: Arc<Remotes>,
+	pub sizes: Sizes,
+	pub bays: Bays,
 	pub(super) stop: AtomicBool,
 }
 
@@ -379,6 +383,9 @@ impl Library {
 			imports: Importer::default(),
 			clones: Cloner::default(),
 			remotes: Arc::new( Remotes::new( config , store.clone() , Arc::new( Links::new( config , app_dir , store.clone() ) ) ) ),
+			sizes: Sizes::default(),
+			// Checked when the file was read, like the repos below.
+			bays: Bays::new( bays::read( &config.restic.bays ).unwrap_or_default() , folder.join( "bays.json" ) ),
 			stop: AtomicBool::new( false ),
 			folder,
 			store,
@@ -630,6 +637,13 @@ impl Library {
 			}
 		}
 		drives
+	}
+
+	/// Counts how much room the repos in the slots take, those that changed.
+	pub fn count_sizes( &self ) -> String {
+		let mut folders: Vec<PathBuf> = self.slots.as_deref().map( slots::look ).unwrap_or_default().repos.into_iter().map( |repo| repo.folder ).collect();
+		folders.extend( self.repos().iter().filter( |repo| !repo.is_added() ).filter_map( |repo| Some( repo.folder()?.folder()?.to_path_buf() ) ) );
+		format!( "{} repos counted" , self.sizes.refresh( &folders , &self.stop ) )
 	}
 
 	/// After a drive was mounted or unmounted, scans the added repos that are

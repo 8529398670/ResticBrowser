@@ -54,15 +54,17 @@ pub const FILE_ONLY: &[ &str ] = &[
 	"docker.data_dir",
 	"docker.slots_dir",
 	"docker.rclone_dir",
+	"docker.restic_jobs_dir",
 	"build.output_dir",
 	"restic.binary",
 	"restic.rclone_binary",
 	"restic.repos",
+	"restic.bays",
 ];
 
 /// Lists whose items are mappings of single values. Each item is kept as the
 /// text of a JSON object, and the code that owns the key reads and checks it.
-const RECORD_LISTS: &[ &str ] = &[ "restic.repos" ];
+const RECORD_LISTS: &[ &str ] = &[ "restic.repos" , "restic.bays" ];
 
 /// Keys the container image pins (CFG-34, CFG-50).
 pub const PINNED_BY_IMAGE: &[ &str ] = &[ "server.host" , "server.app_dir" ];

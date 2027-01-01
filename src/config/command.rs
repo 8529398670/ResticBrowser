@@ -507,6 +507,7 @@ pub fn shell_lines(
 				( "docker_data_dir" , docker.data_dir.clone() ),
 				( "docker_slots_dir" , docker.slots_dir.clone() ),
 				( "docker_rclone_dir" , docker.rclone_dir.clone() ),
+				( "docker_restic_jobs_dir" , docker.restic_jobs_dir.clone() ),
 				( "docker_link_publish" , link_publish( &docker.link_address , docker.link_port ) ),
 				( "docker_user" , docker.user.clone() ),
 				// One line for each repo: name, folder and password file, with a tab

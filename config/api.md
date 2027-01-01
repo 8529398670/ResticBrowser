@@ -125,6 +125,7 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
 | POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
+| GET | [`/api/owner/restic-jobs`](#get-apiownerrestic-jobs) | Restic jobs on the server | browser session only, the owner |
 | GET | [`/api/owner/servers`](#get-apiownerservers) | The linked servers | browser session only, the owner |
 | POST | [`/api/owner/servers/code`](#post-apiownerserverscode) | Make a code to link a server | browser session only, the owner |
 | POST | [`/api/owner/servers/find`](#post-apiownerserversfind) | Find servers on the local network | browser session only, the owner |
@@ -1343,6 +1344,23 @@ The drives in the slots, and the restic repos found on them.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `bays` | array of object | yes |  | The bays of the drive enclosure, when restic.bays lists them. |
+| `bays[].drive` | object or null | yes |  |  |
+| `bays[].drive.bytes` | integer | yes |  |  |
+| `bays[].drive.model` | string | yes |  |  |
+| `bays[].drive.serial` | string | yes |  |  |
+| `bays[].kind` | string | yes |  | server or desktop. Empty is not known. |
+| `bays[].last_drive` | object or null | yes |  | The last drive that was in it. |
+| `bays[].last_drive.bytes` | integer | yes |  |  |
+| `bays[].last_drive.model` | string | yes |  |  |
+| `bays[].last_drive.serial` | string | yes |  |  |
+| `bays[].last_seen` | string (date-time) or null | yes |  |  |
+| `bays[].number` | integer | yes |  |  |
+| `bays[].recording` | string | yes |  | CMR or SMR. Empty is not known. |
+| `bays[].rpm` | integer or null | yes |  | Turns a minute. |
+| `bays[].slots` | array of integer | yes |  | The slots its drive is in. |
+| `bays[].status` | string | yes |  | offline, empty, not_mounted, not_answering or ok. |
+| `bays[].usb_speed` | integer or null | yes |  | Megabits a second. |
 | `count` | integer | yes |  | How many slots there are, the empty ones included. |
 | `cut` | boolean | yes |  | There were too many folders to look in all of them. |
 | `enabled` | boolean | yes |  | docker.slots_dir is set. |
@@ -1353,6 +1371,7 @@ The drives in the slots, and the restic repos found on them.
 | `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
 | `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
 | `repos[].slot` | integer | yes |  |  |
+| `repos[].stored_bytes` | integer or null | yes |  | What it takes on the drive. Null while it was not counted yet. |
 | `slots` | array of object | yes |  | The slots with something in them. |
 | `slots[].free_bytes` | integer or null | yes |  |  |
 | `slots[].location` | object | yes |  |  |
@@ -2579,6 +2598,55 @@ Change the password this app opens an added repo with. The repo's own password s
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### GET /api/owner/restic-jobs
+
+Restic jobs on the server
+
+The restic jobs that run on the server beside this app, and what each repo holds.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `enabled` | boolean | yes |  | docker.restic_jobs_dir is set. |
+| `jobs` | array of object | yes |  |  |
+| `jobs[].message` | string or null | yes |  |  |
+| `jobs[].name` | string | yes |  |  |
+| `jobs[].status` | string | yes |  | running, waiting, stopped, failed, silent or done. A silent one should be running, but no longer tells how it goes. |
+| `jobs[].steps` | array of object | yes |  |  |
+| `jobs[].steps[].bytes_added` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_done` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_read` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_saved` | integer or null | yes |  | What did not have to be stored, as the repo had it already or it was compressed. |
+| `jobs[].steps[].bytes_total` | integer or null | yes |  |  |
+| `jobs[].steps[].count_done` | integer or null | yes |  |  |
+| `jobs[].steps[].count_of` | string | yes |  | What is counted, such as files. |
+| `jobs[].steps[].count_total` | integer or null | yes |  |  |
+| `jobs[].steps[].ended` | string (date-time) or null | yes |  |  |
+| `jobs[].steps[].errors` | integer | yes |  | How many files could not be read so far. |
+| `jobs[].steps[].files` | integer or null | yes |  | How many files a backup went through. |
+| `jobs[].steps[].finish` | string (date-time) or null | yes |  | When it is likely to be done. |
+| `jobs[].steps[].id` | string | yes |  |  |
+| `jobs[].steps[].part` | integer or null | yes |  | Which snapshot it is at, when it goes through several. |
+| `jobs[].steps[].parts` | integer or null | yes |  |  |
+| `jobs[].steps[].percent` | number or null | yes |  | Null while restic is still working it out. |
+| `jobs[].steps[].started` | string (date-time) or null | yes |  |  |
+| `jobs[].steps[].status` | string | yes |  | pending, running, interrupted, failed or done. |
+| `jobs[].steps[].title` | string | yes |  |  |
+| `jobs[].steps[].warning` | string or null | yes |  | What went wrong in a step that is done all the same. |
+| `jobs[].title` | string | yes |  |  |
+| `jobs[].updated` | string (date-time) | yes |  |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].backups` | integer | yes |  |  |
+| `repos[].held_bytes` | integer | yes |  | The size of the files in all backups together. |
+| `repos[].name` | string | yes |  |  |
+| `repos[].stored_bytes` | integer or null | yes |  | What the repo takes on its drive. Null while it was not counted, and for a remote. |
+
 ### GET /api/owner/servers
 
 The linked servers
@@ -2973,6 +3041,7 @@ Find files and folders by name, in all snapshots at once.
 | `more` | boolean | yes |  | There are more matches than the search looks for: use a longer word. |
 | `next` | integer or null | yes |  |  |
 | `rows` | array of object | yes |  |  |
+| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
 | `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
 | `rows[].first_seen` | string (date-time) | yes |  |  |
 | `rows[].kind` | string | yes |  | folder, file, link or other. |
@@ -3051,7 +3120,7 @@ What a folder holds, looked at through all snapshots at once. Folders come first
 | `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
 | `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
 | `path` | query | string | no |  | The folder to open. Default the top. |
-| `sort` | query | string | no | one of `name`, `size`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
+| `sort` | query | string | no | one of `name`, `size`, `created`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
 | `dir` | query | string | no | one of `asc`, `desc`; default `asc` |  |
 | `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
@@ -3062,6 +3131,7 @@ What a folder holds, looked at through all snapshots at once. Folders come first
 |---|---|---|---|---|
 | `next` | integer or null | yes |  |  |
 | `rows` | array of object | yes |  |  |
+| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
 | `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
 | `rows[].first_seen` | string (date-time) | yes |  |  |
 | `rows[].kind` | string | yes |  | folder, file, link or other. |
@@ -3113,6 +3183,7 @@ Every version of one file or folder, with the snapshots that hold each.
 | `moved_to` | string or null | yes |  | Where the file is now. |
 | `versions` | array of object | yes |  | Newest first. |
 | `versions[].content` | integer | yes |  | Versions with the same number have the same content. |
+| `versions[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
 | `versions[].files` | integer or null | yes |  |  |
 | `versions[].kind` | string | yes |  |  |
 | `versions[].last_seen` | string (date-time) | yes |  |  |
@@ -3140,6 +3211,7 @@ How your account looks at the repos. An empty value was never chosen.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
 | `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
 | `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
 | `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
@@ -3163,6 +3235,7 @@ Keep how your account looks at the repos. Replaces the whole set.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
 | `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |

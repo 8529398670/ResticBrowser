@@ -23,6 +23,7 @@ config/.config.yaml.*
 *.md
 docker/
 scripts/
+companion/
 misc/
 /restic-browser
 /restic-browser.exe
