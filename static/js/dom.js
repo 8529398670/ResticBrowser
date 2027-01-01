@@ -286,7 +286,8 @@ const Dom = {
 
 	// A byte count as people read it: 1.5 MB.
 	size( bytes ) {
-		const units = [ [ 2 ** 40 , "ui.size_tb" ] , [ 1 << 30 , "ui.size_gb" ] , [ 1 << 20 , "ui.size_mb" ] , [ 1 << 10 , "ui.size_kb" ] ];
+		// In thousands, as drives are sold: a 12 TB drive says 12 TB.
+		const units = [ [ 1e12 , "ui.size_tb" ] , [ 1e9 , "ui.size_gb" ] , [ 1e6 , "ui.size_mb" ] , [ 1e3 , "ui.size_kb" ] ];
 		for ( const [ scale , key ] of units ) {
 			if ( bytes >= scale ) return I18n.get( key ).replace( "{count}" , ( bytes / scale ).toFixed( 1 ) );
 		}

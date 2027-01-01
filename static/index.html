@@ -944,12 +944,12 @@
 					<section id="bays-card" class="card" hidden>
 						<div class="card-body">
 							<h3 class="card-title" data-i18n="bays.heading"></h3>
-							<div id="bays-list"></div>
+							<div id="bays-list" class="app-bays"></div>
 						</div>
 					</section>
 					<section id="drives-card" class="card" hidden>
 						<div class="card-body">
-							<h3 class="card-title" data-i18n="backups.drives_heading"></h3>
+							<h3 id="drives-heading" class="card-title" data-i18n="backups.drives_heading"></h3>
 							<p class="text-body-secondary" data-i18n="backups.drives_help"></p>
 							<div class="table-responsive">
 								<table id="drives-table" class="table table-hover align-middle">
@@ -965,6 +965,7 @@
 									<tbody></tbody>
 								</table>
 							</div>
+							<p id="drives-empty" class="text-body-secondary mb-0 mt-2" hidden></p>
 						</div>
 					</section>
 				</section>

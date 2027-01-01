@@ -210,10 +210,17 @@ div.wunderbaum.app-tree span.wb-node i.bi::before { vertical-align: -0.125em; }
 #restic-jobs-done > .app-job-fold:first-child { border-top: 0; }
 @media (prefers-reduced-motion: reduce) { .app-job-fold > summary::before { transition: none; } }
 
-/* The Bays card of the Drives screen (restic_drives.js). */
-.app-bay { display: flex; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--bs-border-color); }
-.app-bay:first-child { border-top: 0; }
-.app-bay-number { flex: none; width: 1.5rem; font-size: 1.5rem; font-weight: 600; line-height: 1.2; color: var(--bs-secondary-color); }
-.app-bay-body { flex: 1; min-width: 0; }
-.app-bay .merge-bar { min-width: 9rem; max-width: 14rem; }
-.app-bay-repos { max-width: 24rem; }
+/* The Bays card of the Drives screen (restic_drives.js): a tile for each. */
+.app-bays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; align-items: start; }
+.app-bay { min-width: 0; padding: 1rem; border: 1px solid var(--bs-border-color); border-radius: .75rem; }
+.app-bay-head , .app-bay-row , .app-bay-repos > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .75rem; }
+.app-bay-space { margin-top: .75rem; }
+.app-bay-space .merge-bar { margin-bottom: .25rem; }
+.app-bay-repos { margin: .75rem 0 0; padding: .5rem 0 0; list-style: none; border-top: 1px solid var(--bs-border-color); }
+.app-bay-repos > li { flex-wrap: nowrap; padding: .125rem 0; }
+.app-bay-repo { min-width: 0; }
+.app-bay-details { margin-top: .5rem; }
+.app-bay-details > summary { padding: .25rem 0; }
+.app-bay-details > dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: .25rem 0 0; }
+.app-bay-details dt { font-weight: 400; color: var(--bs-secondary-color); }
+.app-bay-details dd { margin: 0; overflow-wrap: anywhere; }
