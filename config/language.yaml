@@ -1121,7 +1121,7 @@ backups:
   drives_heading: "Drives"
   drives_heading_other: "Other drives"
   drives_help: "Drives are put in numbered slots with docker/slots.sh, so they can be swapped while the app runs. This is what each slot holds now."
-  slots_empty: "Empty slots: {slots}"
+  empty_slots: "Empty slots: {slots}"
   drive_takes: "Writable"
   drive_read_only: "Read-only"
   not_added: "Not added"

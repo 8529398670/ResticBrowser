@@ -43,8 +43,9 @@ const DrivesScreen = {
 		Dom.show( Dom.get( "drives-table" ).parentElement , rows.length > 0 );
 		Pager.label( "drives-table" );
 		const empty = Array.from( { length: drives.count } , ( _ , index ) => index + 1 ).filter( ( number ) => !drives.slots.some( ( slot ) => slot.number === number ) );
-		Dom.get( "drives-empty" ).textContent = empty.length > 0 ? I18n.get( "backups.slots_empty" ).replace( "{slots}" , () => empty.join( ", " ) ) : "";
+		Dom.get( "drives-empty" ).textContent = empty.length > 0 ? I18n.get( "backups.empty_slots" ).replace( "{slots}" , () => empty.join( ", " ) ) : "";
 		Dom.show( Dom.get( "drives-empty" ) , empty.length > 0 );
+		Dom.show( Dom.get( "drives-card" ) , rows.length + empty.length > 0 );
 		Dom.get( "drives-heading" ).textContent = I18n.get( shown.length > 0 ? "backups.drives_heading_other" : "backups.drives_heading" );
 	},
 
