@@ -51,7 +51,7 @@ nav:
   servers: "Servers"
   repos: "Repos"
   drives: "Drives"
-  restic_jobs: "Restic jobs"
+  restic_jobs: "Jobs"
   copy: "Copy"
   merge: "Merge"
   remotes: "Remotes"
@@ -66,7 +66,7 @@ nav:
   invite_links: "Invite links"
   all_keys: "All API keys"
   logs: "Logs"
-  jobs: "Jobs"
+  jobs: "Background jobs"
   webhooks: "Webhooks"
   settings: "Settings"
   # The owner's control session: every instance.
@@ -870,23 +870,46 @@ about:
 # The Bays card on the Drives screen (static/js/restic_drives.js).
 bays:
   heading: "Bays"
-  table_bay: "Bay"
-  table_status: "Status"
-  table_drive: "Drive"
-  table_kind: "Type"
-  table_usb: "USB"
+  bay: "Bay {number}"
+  no_drive: "No drive"
   status_ok: "OK"
   status_empty: "Empty"
   status_offline: "Not connected"
   status_not_mounted: "Not mounted"
   status_not_answering: "Not answering"
-  in_slot: "In slot {slot}"
-  last_seen: "Last drive, seen {time}:"
+  table: "{kind} partition table"
+  table_gpt: "GPT"
+  table_dos: "MBR"
+  table_none: "No partition table"
   kind_server: "Server drive"
   kind_desktop: "Desktop drive"
   rpm: "{count} rpm"
-  speed: "{count} Gbit/s"
-# The Restic jobs screen (static/js/restic_jobs.js).
+  speed: "USB {count} Gbit/s"
+  recording_CMR: "Normal recording (CMR)"
+  recording_SMR: "Overlapping tracks (SMR)"
+  sectors: "{count}-byte sectors"
+  sectors_4kn: "{count}-byte sectors (4Kn)"
+  sectors_512e: "{count}-byte sectors, shown to computers as 512 (512e)"
+  serial: "Serial {serial}"
+  device: "Now {device}"
+  device_fixed: "Always {device}"
+  last_seen: "Last drive, seen {time}:"
+  table_part: "Partition"
+  table_label: "Name"
+  table_size: "Size"
+  table_filesystem: "File system"
+  table_mounted: "Mounted at"
+  table_space: "Space used"
+  table_repo: "Repo"
+  no_filesystem: "None"
+  in_slot: "Slot {slot}"
+  writable: "read and write"
+  read_only: "read-only"
+  used: "{used} of {total} ({percent}%)"
+  free: "{size} free"
+  space_unknown: "Unknown until mounted"
+  not_counted: "Not counted yet"
+# The Jobs screen under Storage (static/js/restic_jobs.js).
 restic_jobs:
   description: "Restic jobs that run on the server beside this app. View only. Only you, the owner, can see this."
   idle: "Nothing is running right now."
@@ -1892,7 +1915,7 @@ instances:
   legacy_end_button: "Turn them off"
   legacy_end_confirm: "Turn off every link, key and sign-in from before instances? Anyone still using one will need a new one."
 
-# The Jobs screen (owner only; static/js/jobs.js). A job you add can have a
+# The Background jobs screen (owner only; static/js/jobs.js). A job you add can have a
 # name here, as job_<name> with dashes as underscores; one without shows its
 # own name.
 jobs:

@@ -157,6 +157,17 @@ pub struct BayRow {
 	/// Megabits a second.
 	pub usb_speed: Option<u64>,
 	pub drive: Option<BayDriveRow>,
+	/// Its name on the server now, such as sdb.
+	pub device: String,
+	/// The name the bay always has, such as /dev/bay/1. Empty without a udev rule for it.
+	pub fixed_device: String,
+	/// gpt or dos. Empty is no partition table.
+	pub table: String,
+	/// Bytes in a sector, as computers see it.
+	pub sector_bytes: Option<u64>,
+	/// Bytes in a sector, as the drive has it.
+	pub own_sector_bytes: Option<u64>,
+	pub parts: Vec<BayPartRow>,
 	/// Turns a minute.
 	pub rpm: Option<u64>,
 	/// server or desktop. Empty is not known.
@@ -168,6 +179,17 @@ pub struct BayRow {
 	/// The last drive that was in it.
 	pub last_drive: Option<BayDriveRow>,
 	pub last_seen: Option<Time>,
+}
+
+/// A partition of a drive in a bay, or the whole drive when it has none.
+#[schema]
+pub struct BayPartRow {
+	pub device: String,
+	pub label: String,
+	pub bytes: u64,
+	pub filesystem: String,
+	/// The slots it is in.
+	pub slots: Vec<u32>,
 }
 
 #[schema]
@@ -190,6 +212,16 @@ fn bay_row( bay: Bay ) -> BayRow {
 		status: bay.status.name().into(),
 		usb_speed: bay.usb_speed,
 		drive: bay.drive.map( BayDriveRow::of ),
+		device: bay.device,
+		fixed_device: bay.fixed_device,
+		table: bay.table,
+		sector_bytes: bay.sectors.map( |( seen , _ )| seen ),
+		own_sector_bytes: bay.sectors.map( |( _ , own )| own ),
+		parts: bay
+			.parts
+			.into_iter()
+			.map( |part| BayPartRow { device: part.device , label: part.label , bytes: part.bytes , filesystem: part.filesystem , slots: part.slots } )
+			.collect(),
 		rpm: bay.rpm,
 		kind: bay.kind.into(),
 		recording: bay.recording.into(),

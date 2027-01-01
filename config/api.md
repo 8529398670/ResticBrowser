@@ -1345,10 +1345,12 @@ The drives in the slots, and the restic repos found on them.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `bays` | array of object | yes |  | The bays of the drive enclosure, when restic.bays lists them. |
+| `bays[].device` | string | yes |  | Its name on the server now, such as sdb. |
 | `bays[].drive` | object or null | yes |  |  |
 | `bays[].drive.bytes` | integer | yes |  |  |
 | `bays[].drive.model` | string | yes |  |  |
 | `bays[].drive.serial` | string | yes |  |  |
+| `bays[].fixed_device` | string | yes |  | The name the bay always has, such as /dev/bay/1. Empty without a udev rule for it. |
 | `bays[].kind` | string | yes |  | server or desktop. Empty is not known. |
 | `bays[].last_drive` | object or null | yes |  | The last drive that was in it. |
 | `bays[].last_drive.bytes` | integer | yes |  |  |
@@ -1356,10 +1358,19 @@ The drives in the slots, and the restic repos found on them.
 | `bays[].last_drive.serial` | string | yes |  |  |
 | `bays[].last_seen` | string (date-time) or null | yes |  |  |
 | `bays[].number` | integer | yes |  |  |
+| `bays[].own_sector_bytes` | integer or null | yes |  | Bytes in a sector, as the drive has it. |
+| `bays[].parts` | array of object | yes |  |  |
+| `bays[].parts[].bytes` | integer | yes |  |  |
+| `bays[].parts[].device` | string | yes |  |  |
+| `bays[].parts[].filesystem` | string | yes |  |  |
+| `bays[].parts[].label` | string | yes |  |  |
+| `bays[].parts[].slots` | array of integer | yes |  | The slots it is in. |
 | `bays[].recording` | string | yes |  | CMR or SMR. Empty is not known. |
 | `bays[].rpm` | integer or null | yes |  | Turns a minute. |
+| `bays[].sector_bytes` | integer or null | yes |  | Bytes in a sector, as computers see it. |
 | `bays[].slots` | array of integer | yes |  | The slots its drive is in. |
 | `bays[].status` | string | yes |  | offline, empty, not_mounted, not_answering or ok. |
+| `bays[].table` | string | yes |  | gpt or dos. Empty is no partition table. |
 | `bays[].usb_speed` | integer or null | yes |  | Megabits a second. |
 | `count` | integer | yes |  | How many slots there are, the empty ones included. |
 | `cut` | boolean | yes |  | There were too many folders to look in all of them. |

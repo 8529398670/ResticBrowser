@@ -18337,6 +18337,10 @@
                       "description": "The bays of the drive enclosure, when restic.bays lists them.",
                       "items": {
                         "properties": {
+                          "device": {
+                            "description": "Its name on the server now, such as sdb.",
+                            "type": "string"
+                          },
                           "drive": {
                             "oneOf": [
                               {
@@ -18362,6 +18366,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "fixed_device": {
+                            "description": "The name the bay always has, such as /dev/bay/1. Empty without a udev rule for it.",
+                            "type": "string"
                           },
                           "kind": {
                             "description": "server or desktop. Empty is not known.",
@@ -18404,12 +18412,60 @@
                           "number": {
                             "type": "integer"
                           },
+                          "own_sector_bytes": {
+                            "description": "Bytes in a sector, as the drive has it.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "parts": {
+                            "items": {
+                              "properties": {
+                                "bytes": {
+                                  "type": "integer"
+                                },
+                                "device": {
+                                  "type": "string"
+                                },
+                                "filesystem": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "slots": {
+                                  "description": "The slots it is in.",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "bytes",
+                                "device",
+                                "filesystem",
+                                "label",
+                                "slots"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "recording": {
                             "description": "CMR or SMR. Empty is not known.",
                             "type": "string"
                           },
                           "rpm": {
                             "description": "Turns a minute.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "sector_bytes": {
+                            "description": "Bytes in a sector, as computers see it.",
                             "type": [
                               "integer",
                               "null"
@@ -18426,6 +18482,10 @@
                             "description": "offline, empty, not_mounted, not_answering or ok.",
                             "type": "string"
                           },
+                          "table": {
+                            "description": "gpt or dos. Empty is no partition table.",
+                            "type": "string"
+                          },
                           "usb_speed": {
                             "description": "Megabits a second.",
                             "type": [
@@ -18435,15 +18495,21 @@
                           }
                         },
                         "required": [
+                          "device",
                           "drive",
+                          "fixed_device",
                           "kind",
                           "last_drive",
                           "last_seen",
                           "number",
+                          "own_sector_bytes",
+                          "parts",
                           "recording",
                           "rpm",
+                          "sector_bytes",
                           "slots",
                           "status",
+                          "table",
                           "usb_speed"
                         ],
                         "type": "object"

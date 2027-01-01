@@ -20,12 +20,13 @@ const UDEV: &str = "/run/udev/data";
 const ANSWER: Duration = Duration::from_secs( 3 );
 const SEEN_EVERY: i64 = 60 * 60;
 
-/// What is known of drive models: kind, and how they record. udev does not tell.
-const MODELS: &[ ( &str , &str , &str ) ] = &[
-	( "ST8000NM0065" , "server" , "CMR" ),
-	( "HUH721212AL4200" , "server" , "CMR" ),
-	( "ST8000DM004" , "desktop" , "SMR" ),
-	( "WD2002FYPS" , "server" , "CMR" ),
+/// What is known of drive models: kind, how they record, and the bytes in a
+/// sector. udev does not tell, and a USB bridge may hide the real sectors.
+const MODELS: &[ ( &str , &str , &str , u64 ) ] = &[
+	( "ST8000NM0065" , "server" , "CMR" , 4096 ),
+	( "HUH721212AL4200" , "server" , "CMR" , 4096 ),
+	( "ST8000DM004" , "desktop" , "SMR" , 4096 ),
+	( "WD2002FYPS" , "server" , "CMR" , 512 ),
 ];
 
 /// One entry of `restic.bays`.
@@ -96,6 +97,17 @@ pub struct BayDrive {
 	pub bytes: u64,
 }
 
+/// A partition, or the whole drive when it has a file system and no partitions.
+#[derive( Debug , Clone , PartialEq )]
+pub struct BayPart {
+	/// `sdb1`
+	pub device: String,
+	pub label: String,
+	pub bytes: u64,
+	pub filesystem: String,
+	pub slots: Vec<u32>,
+}
+
 #[derive( Debug , Clone , PartialEq )]
 pub struct Bay {
 	pub number: u32,
@@ -103,6 +115,15 @@ pub struct Bay {
 	/// Megabits a second.
 	pub usb_speed: Option<u64>,
 	pub drive: Option<BayDrive>,
+	/// `sdb`. It changes when drives are plugged in again.
+	pub device: String,
+	/// The name a udev rule gives the bay, such as `/dev/bay/1`. Empty without one.
+	pub fixed_device: String,
+	/// How it is partitioned: gpt or dos. Empty is not at all.
+	pub table: String,
+	/// The bytes in a sector as computers see it, and as the drive has it.
+	pub sectors: Option<( u64 , u64 )>,
+	pub parts: Vec<BayPart>,
 	/// Turns a minute.
 	pub rpm: Option<u64>,
 	/// server or desktop. Empty is not known.
@@ -209,6 +230,25 @@ fn inside( folder: &Path ) -> Vec<PathBuf> {
 	all
 }
 
+fn file_name( path: &Path ) -> String {
+	path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// Linux counts in 512 bytes here, whatever the sectors of the drive are.
+fn size( device: &Path ) -> u64 {
+	text( device.join( "size" ) ).and_then( |size| size.parse::<u64>().ok() ).unwrap_or( 0 ) * 512
+}
+
+fn part_of( device: &Path , udev: &Path , mounts: &[ ( String , u32 ) ] ) -> BayPart {
+	let number = text( device.join( "dev" ) ).unwrap_or_default();
+	let names = fs::read_to_string( udev.join( format!( "b{number}" ) ) ).unwrap_or_default();
+	let label = [ "ID_FS_LABEL_ENC" , "ID_PART_ENTRY_NAME" ].into_iter().map( |key| places::named( &names , key ) ).find( |label| !label.is_empty() );
+	let mut slots: Vec<u32> = mounts.iter().filter( |( device , _ )| *device == number ).map( |( _ , slot )| *slot ).collect();
+	slots.sort_unstable();
+	slots.dedup();
+	BayPart { device: file_name( device ) , label: label.unwrap_or_default() , bytes: size( device ) , filesystem: places::named( &names , "ID_FS_TYPE" ) , slots }
+}
+
 /// `mounts` has the number of each device in a slot, such as `8:17`, and the slot.
 fn look( entries: &[ BayEntry ] , system: &Path , udev: &Path , mounts: &[ ( String , u32 ) ] ) -> Vec<Bay> {
 	let bridges: Vec<( String , PathBuf )> = inside( &system.join( "bus/usb/devices" ) )
@@ -228,6 +268,11 @@ fn look( entries: &[ BayEntry ] , system: &Path , udev: &Path , mounts: &[ ( Str
 				status: Status::Offline,
 				usb_speed: None,
 				drive: None,
+				device: String::new(),
+				fixed_device: String::new(),
+				table: String::new(),
+				sectors: None,
+				parts: Vec::new(),
 				rpm: None,
 				kind: "",
 				recording: "",
@@ -238,22 +283,33 @@ fn look( entries: &[ BayEntry ] , system: &Path , udev: &Path , mounts: &[ ( Str
 			bay.status = Status::Empty;
 			bay.usb_speed = text( bridge.join( "speed" ) ).and_then( |speed| speed.parse().ok() );
 			let Some( disk ) = disks.iter().find( |disk| disk.starts_with( bridge ) ) else { return bay };
-			// Always in units of 512 bytes, whatever the drive's own are.
-			let bytes = text( disk.join( "size" ) ).and_then( |size| size.parse::<u64>().ok() ).unwrap_or( 0 ) * 512;
+			let bytes = size( disk );
 			if bytes == 0 {
 				return bay;
 			}
 			let number = text( disk.join( "dev" ) ).unwrap_or_default();
 			let names = fs::read_to_string( udev.join( format!( "b{number}" ) ) ).unwrap_or_default();
 			let model = places::named( &names , "ID_MODEL" ).replace( '_' , " " );
-			if let Some( ( _ , kind , recording ) ) = MODELS.iter().find( |( known , .. )| model.contains( known ) ) {
+			let known = MODELS.iter().find( |( known , .. )| model.contains( known ) );
+			if let Some( ( _ , kind , recording , _ ) ) = known {
 				( bay.kind , bay.recording ) = ( kind , recording );
 			}
 			bay.rpm = places::named( &names , "ID_ATA_ROTATION_RATE_RPM" ).parse().ok().filter( |rpm| *rpm > 0 );
 			bay.drive = Some( BayDrive { model , serial: places::named( &names , "ID_SERIAL_SHORT" ) , bytes } );
-			let mut numbers = vec![ number ];
-			numbers.extend( inside( disk ).into_iter().filter( |part| part.join( "partition" ).exists() ).filter_map( |part| text( part.join( "dev" ) ) ) );
-			bay.slots = mounts.iter().filter( |( device , _ )| numbers.contains( device ) ).map( |( _ , slot )| *slot ).collect();
+			bay.device = file_name( disk );
+			bay.fixed_device = names.lines().find( |line| line.starts_with( "S:bay/" ) ).map( |line| format!( "/dev/{}" , &line[ 2.. ] ) ).unwrap_or_default();
+			bay.table = places::named( &names , "ID_PART_TABLE_TYPE" );
+			let sector = |name: &str| text( disk.join( "queue" ).join( name ) ).and_then( |bytes| bytes.parse::<u64>().ok() );
+			bay.sectors = sector( "logical_block_size" ).map( |logical| {
+				let own = known.map( |( .. , own )| *own ).or_else( || sector( "physical_block_size" ) ).unwrap_or( logical );
+				( logical , own.max( logical ) )
+			});
+			let parts: Vec<PathBuf> = inside( disk ).into_iter().filter( |part| part.join( "partition" ).exists() ).collect();
+			bay.parts = parts.iter().map( |part| part_of( part , udev , mounts ) ).collect();
+			if parts.is_empty() && !places::named( &names , "ID_FS_TYPE" ).is_empty() {
+				bay.parts.push( part_of( disk , udev , mounts ) );
+			}
+			bay.slots = bay.parts.iter().flat_map( |part| part.slots.clone() ).collect();
 			bay.slots.sort_unstable();
 			bay.slots.dedup();
 			bay.status = if bay.slots.is_empty() { Status::NotMounted } else { Status::Ok };
@@ -293,11 +349,15 @@ mod tests {
 			write( disk.join( "dev" ) , number );
 			let part = disk.join( format!( "sd{at}1" ) );
 			write( part.join( "partition" ) , "1" );
+			write( part.join( "size" ) , "8" );
+			write( disk.join( "queue/logical_block_size" ) , "512" );
+			write( disk.join( "queue/physical_block_size" ) , "512" );
 			write( part.join( "dev" ) , &number.replace( '6' , "7" ) );
 			link( &disk , &system.join( format!( "class/block/sd{at}" ) ) );
 			link( &part , &system.join( format!( "class/block/sd{at}1" ) ) );
 		}
-		write( udev.join( "b8:16" ) , "E:ID_MODEL=ST8000DM004-TEST\nE:ID_SERIAL_SHORT=TEST1\nE:ID_ATA_ROTATION_RATE_RPM=5425\n" );
+		write( udev.join( "b8:16" ) , "E:ID_MODEL=ST8000DM004-TEST\nE:ID_SERIAL_SHORT=TEST1\nE:ID_ATA_ROTATION_RATE_RPM=5425\nS:disk/x\nS:bay/1\nE:ID_PART_TABLE_TYPE=gpt\n" );
+		write( udev.join( "b8:17" ) , "E:ID_FS_LABEL_ENC=my\\x20disk\nE:ID_FS_TYPE=ext4\n" );
 		let entries: Vec<BayEntry> = ( 1..=4 ).map( |number| BayEntry { number , bridge: format!( "BRIDGE{number}" ) } ).collect();
 		let mut bays = look( &entries , &system , &udev , &[ ( "8:17".into() , 5 ) ] );
 		let statuses: Vec<Status> = bays.iter().map( |bay| bay.status ).collect();
@@ -305,6 +365,11 @@ mod tests {
 		let first = &bays[ 0 ];
 		assert_eq!( ( first.usb_speed , first.rpm , first.kind , first.recording ) , ( Some( 5000 ) , Some( 5425 ) , "desktop" , "SMR" ) );
 		assert_eq!( first.slots , [ 5 ] );
+		assert_eq!( ( first.device.as_str() , first.fixed_device.as_str() , first.table.as_str() ) , ( "sd1" , "/dev/bay/1" , "gpt" ) );
+		// The bridge hides what this model's sectors really are.
+		assert_eq!( ( first.sectors , bays[ 1 ].sectors ) , ( Some( ( 512 , 4096 ) ) , Some( ( 512 , 512 ) ) ) );
+		assert_eq!( first.parts , [ BayPart { device: "sd11".into() , label: "my disk".into() , bytes: 4096 , filesystem: "ext4".into() , slots: vec![ 5 ] } ] );
+		assert!( bays[ 2 ].parts.is_empty() );
 		assert_eq!( first.drive , Some( BayDrive { model: "ST8000DM004-TEST".into() , serial: "TEST1".into() , bytes: 8192 } ) );
 		assert_eq!( ( bays[ 1 ].kind , bays[ 3 ].usb_speed ) , ( "" , None ) );
 

@@ -51,7 +51,7 @@ Removing a repo on the Repos screen deletes its saved password and index. Its ma
 
 ### Drive bays
 
-For a USB enclosure with several bays, list them in `config/config.yaml`: each bay's number and the serial number of the USB bridge built into it (`cat /sys/bus/usb/devices/*/serial` lists them). The Drives screen then has a **Bays** card: whether each bay is connected, its drive, the drive's type and speed, and the last drive seen in an empty bay.
+For a USB enclosure with several bays, list them in `config/config.yaml`: each bay's number and the serial number of the USB bridge built into it (`cat /sys/bus/usb/devices/*/serial` lists them). The Drives screen then has a **Bays** card: each drive's partitions, used and free space, repos, type and speed, and the last drive seen in an empty bay.
 
 ```yaml
 restic:
@@ -154,9 +154,9 @@ A repo that is imported into has to be on a remote, or on a drive that is mounte
 - What a computer backs up is held in the data folder until it is whole and has the right hash, and is sent on then. That needs 1 GB free there.
 - The remotes are asked every minute whether their repos are there, and less often while they do not answer. Until then a repo shows as not connected, and can still be browsed.
 
-## Restic jobs
+## Jobs on the server
 
-Long restic jobs can run on the server beside this app, with the job runner in [companion/](companion/README.md). Set `docker.restic_jobs_dir` to its `jobs` folder and run `docker/run.sh`. The owner then gets a **Restic jobs** screen: what is running, how far it is and when it will be done, the finished jobs, and how much room each repo takes. It is view only, and the app gets the folder read-only.
+Long restic jobs can run on the server beside this app, with the job runner in [companion/](companion/README.md). Set `docker.restic_jobs_dir` to its `jobs` folder and run `docker/run.sh`. The owner then gets a **Jobs** screen under Storage: what is running, how far it is and when it will be done, the finished jobs, and how much room each repo takes. It is view only, and the app gets the folder read-only.
 
 `companion/` also has the command that mounts drives by bay number.
 

@@ -457,7 +457,7 @@ docker:
   rclone_dir: "~/.config/rclone"
 
   # Folder on the host with restic jobs that run beside this app
-  # (companion/jobs), to show how they are doing on the Restic jobs screen. Its
+  # (companion/jobs), to show how they are doing on the Jobs screen under Storage. Its
   # folders state and defs are mounted at /run/restic-jobs, read-only. Empty
   # means there are none. It starts with / or ~/. Without Docker the server
   # looks in the same folder.
