@@ -10,12 +10,12 @@
 #
 # There is no key to fill in: the secret key lives in config/secret.key, which
 # the server writes on its first start (as long as there is no database yet).
-# Or skip the copy: `restic-browser config init` (or `cargo run -- config init`)
+# Or skip the copy: `restic-browser config init` (or `go run . config init`)
 # writes config/config.yaml and config/secret.key in one go. scripts/run.sh
 # and docker/run.sh do that for you on their first run.
 #
 # This file is generated from config/defaults.yaml. After changing a default
-# there, regenerate it with `cargo run -- config example`.
+# there, regenerate it with `go run . config example`.
 # ===========================================================================
 
 # Restic Browser -- the one configuration file.

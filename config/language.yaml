@@ -837,7 +837,7 @@ clients:
   made_not_added: "The repo {name} may have been made, but the backup was not added: {problem}"
 
 # The usual junk that a backup or an import leaves out (static/js/restic_junk.js).
-# One name and one _help for each group in src/restic/junk.rs.
+# One name and one _help for each group in server/restic/junk.go.
 junk:
   heading: "Skip the usual junk"
   help: "Untick what you want to keep. A change counts from the next run on."

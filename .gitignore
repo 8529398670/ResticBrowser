@@ -12,13 +12,13 @@ data/
 .claude/
 # Compiled output. Built by the Dockerfile, scripts/build.sh, or `go build`.
 #
-# /target is the Rust build directory, still here while src/ is. scripts/run.bat
-# builds into .run/ and copies the result to the project root as <slug>.exe.
+# scripts/run.bat builds into .run/ and copies the result to the project root
+# as <slug>.exe. target/ is the build directory of tools/redb-export.
 #
 # The trailing negations matter: a bare "/server" also matches the server/
 # source directory, which silently keeps the entire backend out of the
 # repository. Ignore the binaries, then put the directories back.
-/target
+target/
 /server
 !/server/
 /manage
