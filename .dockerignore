@@ -8,7 +8,7 @@
 .run/
 data/
 dist/
-# Cargo's build output: a host build is for another platform, and the image
+# The Rust build output: a host build is for another platform, and the image
 # compiles from the source.
 target/
 *.db

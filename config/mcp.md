@@ -995,11 +995,11 @@ What differs between two snapshots in one folder. A folder is listed as changed 
 |---|---|---|---|---|
 | `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-| `path` | string | no |  | The folder to compare. Default the top. |
+| `path` | string or null | no |  | The folder to compare. Default the top. |
 | `paths` | string | no | one of `backup`, `full`; default `backup` | As in list_backup_folder. With backup, folders backed up from different places line up by name. |
 | `repo` | string | no |  | The repo of the first snapshot. |
 | `snapshot` | string | no |  |  |
-| `with_repo` | string | no |  | The repo of the second snapshot. Default the same. |
+| `with_repo` | string or null | no |  | The repo of the second snapshot. Default the same. |
 | `with_snapshot` | string | no |  |  |
 
 ## create_my_login_link
@@ -1279,7 +1279,7 @@ What a folder holds, looked at through all snapshots at once. Folders come first
 | `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `missing` | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-| `path` | string | no |  | The folder to open. Default the top. |
+| `path` | string or null | no |  | The folder to open. Default the top. |
 | `paths` | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
 | `repos` | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
 | `sort` | string | no | one of `name`, `size`, `created`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
@@ -1300,7 +1300,7 @@ Every version of one file or folder, with the snapshots that hold each.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `at` | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
-| `folder` | boolean | no |  | Set for a folder. |
+| `folder` | boolean or null | no |  | Set for a folder. |
 | `missing` | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
 | `path` | string | no |  | The file or folder, as list_backup_folder or search_backups gave it. |
 | `paths` | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |

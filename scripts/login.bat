@@ -106,23 +106,23 @@ if "%LIST%"=="true" (set "MANAGE_ARGS=list-users" & set "START=false")
 
 set "BINARY=%CD%\restic-browser.exe"
 set "RUN_DIR=%CD%\.run"
-set "BUILT=%RUN_DIR%\target\debug\server.exe"
+set "BUILT=%RUN_DIR%\restic-browser.exe"
 if not exist "%RUN_DIR%" mkdir "%RUN_DIR%"
 
 rem The same build scripts\run.bat makes, into .run\ so a running server's
 rem .exe is never touched.
-where cargo >nul 2>&1
+where go >nul 2>&1
 if errorlevel 1 (
-  echo ERROR: cargo is not on PATH. Install Rust from https://rustup.rs/ and re-run.
+  echo ERROR: go is not on PATH. Install Go from https://go.dev/dl/ and re-run.
   exit /b 1
 )
-cargo build --target-dir "%RUN_DIR%\target"
+go build -buildvcs=false -trimpath -o "%BUILT%" .
 if errorlevel 1 exit /b 1
 
 set "config_file="
-for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell --format bat server`) do set "%%a=%%b"
+for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell -format bat server`) do set "%%a=%%b"
 if not defined config_file exit /b 1
-for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell --format bat docker`) do set "%%a=%%b"
+for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell -format bat docker`) do set "%%a=%%b"
 
 if "%config_exists%"=="true" goto have_config
 echo ERROR: no config yet -- %config_file% does not exist.

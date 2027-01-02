@@ -4,15 +4,23 @@
 # Nothing here parses config.yaml. read_server_config asks the binary
 # (`config shell server`), which resolves every path and the URL exactly the
 # way the server will -- so what these scripts print is what will happen, not
-# a guess at it. After it runs, every name `config shell server` prints is
-# set: config_file, app_dir, database, url, port, ...
+# a guess at it. After it runs, every key listed in server/config/command.go
+# under "server" is set: config_file, app_dir, database, url, port, ...
 
-# The dev build, run in place: the process list then shows exactly this path,
-# which is how our_server_pid tells this checkout's server from anything else.
-BINARY="$( pwd )/target/debug/server"
+BINARY="$( pwd )/restic-browser"
 RUN_DIR="$( pwd )/.run"
 PID_FILE="${RUN_DIR}/server.pid"
 
+# Rebuild every time and let Go decide whether that means anything: its build
+# cache makes an unchanged tree a near-instant no-op, and catches every input
+# that matters -- .go files, go.mod, and the embedded static/ and config/ --
+# with no timestamp bookkeeping here to get wrong.
+#
+# Version metadata is stamped the way scripts/build.sh does it, so
+# `scripts/run.sh version` says what is running. No -s -w: this build is for
+# debugging, not shipping. The version is the UTC build time
+# (2026.10.23-1412): it sorts, it says when, and the commit hash is stamped
+# separately alongside it.
 # read_skill_origin sets SKILL and SKILL_COMMIT from .skill-origin.yaml, the
 # skill and commit this app was scaffolded from (or last upgraded to), for
 # /api/me. Both empty without the file.
@@ -21,43 +29,20 @@ read_skill_origin() {
   SKILL_COMMIT="$( sed -n 's/^commit:[[:space:]]*//p' .skill-origin.yaml 2>/dev/null | head -n 1 | tr -d "\"' \r" )"
 }
 
-# Build every time and let cargo decide what that means: it rebuilds only what
-# changed.
-#
-# This is the dev profile on purpose, not --release. Cargo.toml compiles the
-# dependencies optimized even in dev (bcrypt and the ciphers are unusably slow
-# otherwise), and they are cached after the first build, so only this crate is
-# compiled on an edit, and incrementally. --release would optimize this crate
-# fully and without incremental compilation: every edit would recompile all of
-# it, which is what scripts/build.sh and the Dockerfile are for, not an
-# edit-and-reload loop.
-#
-# The frontend in static/ and config/language.yaml are compiled in, but only as
-# the fallback: this checkout has them on disk, so the server reads them there
-# and an edit needs a reload, not a rebuild.
-#
-# Which build it is goes into target/debug/build-info, beside the binary, where
-# the server reads it. The version is the UTC time (2026.10.23-1412) of the last
-# build that changed the binary or the commit: it sorts, and it says when. Compiling it in would mean compiling again every minute.
-BUILD_INFO="$( dirname "$BINARY" )/build-info"
-
 build_binary() {
-	if ! command -v cargo >/dev/null 2>&1; then
-		echo "ERROR: cargo is not on PATH. Install Rust (https://rustup.rs/) and re-run." >&2
+	VERSION="$( date -u +%Y.%m.%d-%H%M )"
+	COMMIT="$( git rev-parse --short HEAD 2>/dev/null || echo "unknown" )"
+	read_skill_origin
+	if ! command -v go >/dev/null 2>&1; then
+		echo "ERROR: go is not on PATH. Install Go (https://go.dev/dl/) and re-run." >&2
 		exit 1
 	fi
-	if ! cargo build --target-dir target; then
+	if ! go build -buildvcs=false -trimpath \
+	       -ldflags "-X main.version=${VERSION} -X main.commit=${COMMIT} -X main.skill=${SKILL} -X main.skillCommit=${SKILL_COMMIT}" \
+	       -o "$BINARY" .; then
 		echo "" >&2
 		echo "ERROR: the build failed (above). Nothing was stopped or started." >&2
 		exit 1
-	fi
-	local commit
-	commit="$( git rev-parse --short HEAD 2>/dev/null || echo "unknown" )"
-	if [ "$BINARY" -nt "$BUILD_INFO" ] || ! grep -qx "commit=${commit}" "$BUILD_INFO"; then
-		read_skill_origin
-		printf 'version=%s\ncommit=%s\ndate=%s\nskill=%s\nskill_commit=%s\n' \
-			"$( date -u +%Y.%m.%d-%H%M )" "$commit" "$( date -u +%Y-%m-%dT%H:%M:%SZ )" \
-			"$SKILL" "$SKILL_COMMIT" > "$BUILD_INFO"
 	fi
 }
 
@@ -102,8 +87,8 @@ stop_our_server() {
 	if [ -n "$pid" ]; then
 		echo "Stopping the server this checkout started (pid ${pid}, running since $( ps -p "$pid" -o lstart= 2>/dev/null | sed 's/  */ /g' ))..."
 		kill -TERM "$pid" 2>/dev/null || true
-		# It shuts down gracefully within 15 seconds (10 for requests, 5 for jobs).
-		# Past that, something is stuck, and waiting longer will not
+		# It shuts down gracefully within 15 seconds (drainWait and jobStopWait in
+		# main.go). Past that, something is stuck, and waiting longer will not
 		# unstick it.
 		for _ in $( seq 1 80 ); do
 			kill -0 "$pid" 2>/dev/null || break

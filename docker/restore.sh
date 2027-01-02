@@ -8,7 +8,7 @@
 #
 # It stops the container, restores in a throwaway container with the same data
 # mounted, and starts it again. Everything that can fail happens before the
-# data is touched (see restore in the backup module): a backup the current key cannot
+# data is touched (see restore in server/backup/backup.go): a backup the current key cannot
 # read is refused, and what is replaced stays in the data directory as
 # control.db.before-restore-<time> and instances.before-restore-<time>.
 #
@@ -57,10 +57,10 @@ RESTORED=true
 		--entrypoint sh "$IMAGE_ID" -c '
       IFS= read -r old_key
       cat > '"$INCOMING"'
-      set -- /app/server manage restore --from '"$INCOMING"' --yes
+      set -- /app/server manage restore -from '"$INCOMING"' -yes
       if [ -n "$old_key" ]; then
         printf "%s\n" "$old_key" > /tmp/old.key
-        set -- "$@" --key-file /tmp/old.key
+        set -- "$@" -key-file /tmp/old.key
       fi
       "$@"
       status=$?

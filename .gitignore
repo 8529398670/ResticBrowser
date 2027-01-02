@@ -10,15 +10,30 @@ config.yaml.bak
 data/
 *.db
 .claude/
-# Compiled output. Built by the Dockerfile, scripts/build.sh, or `cargo build`.
+# Compiled output. Built by the Dockerfile, scripts/build.sh, or `go build`.
 #
-# /target is cargo's build directory. scripts/run.bat builds into .run/ and
-# copies the result to the project root as <slug>.exe.
+# /target is the Rust build directory, still here while src/ is. scripts/run.bat
+# builds into .run/ and copies the result to the project root as <slug>.exe.
+#
+# The trailing negations matter: a bare "/server" also matches the server/
+# source directory, which silently keeps the entire backend out of the
+# repository. Ignore the binaries, then put the directories back.
 /target
+/server
+!/server/
+/manage
+!/manage/
+/restic-browser
 /restic-browser.exe
 /dist
-*.profraw
+
+# Go tooling: test binaries, coverage profiles, profiler output, go.work.
+*.test
+*.out
+coverage.html
 *.prof
+go.work
+go.work.sum
 
 # scripts/run.sh's pid file, scripts/run.bat's staged build, and the log of
 # the background server scripts/login.sh --background starts.
@@ -72,3 +87,4 @@ companion/jobs/state/
 companion/jobs/defs/*
 !companion/jobs/defs/example.json
 __pycache__/
+*.profraw

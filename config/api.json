@@ -10406,23 +10406,9 @@
       "post": {
         "description": "Unlink this computer, as its uninstall does. Its backups stay.",
         "operationId": "post_api_client_leave",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "description": "Empty",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/E400"
           },
           "401": {
             "$ref": "#/components/responses/E401"
@@ -10463,7 +10449,25 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "wire::Listing: folders, cut, problem",
+                "properties": {
+                  "cut": {
+                    "type": "boolean"
+                  },
+                  "folders": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "cut",
+                  "folders",
+                  "problem"
+                ],
                 "type": "object"
               }
             }
@@ -10506,7 +10510,106 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "wire::Poll: seen, about",
+                "properties": {
+                  "about": {
+                    "properties": {
+                      "drives": {
+                        "items": {
+                          "properties": {
+                            "free_bytes": {
+                              "type": "integer"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "total_bytes": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "free_bytes",
+                            "id",
+                            "name",
+                            "path",
+                            "total_bytes"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "home": {
+                        "type": "string"
+                      },
+                      "hostname": {
+                        "type": "string"
+                      },
+                      "ssh_hosts": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "ssh_problem": {
+                        "type": "string"
+                      },
+                      "system": {
+                        "type": "string"
+                      },
+                      "tasks": {
+                        "items": {
+                          "properties": {
+                            "missing": {
+                              "type": "boolean"
+                            },
+                            "next": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "task": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "missing",
+                            "next",
+                            "task"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "via": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "drives",
+                      "home",
+                      "hostname",
+                      "ssh_hosts",
+                      "ssh_problem",
+                      "system",
+                      "tasks",
+                      "via"
+                    ],
+                    "type": "object"
+                  },
+                  "seen": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "about",
+                  "seen"
+                ],
                 "type": "object"
               }
             }
@@ -10619,7 +10722,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "wire::Register: hostname, system, replaces",
+                "properties": {
+                  "hostname": {
+                    "type": "string"
+                  },
+                  "replaces": {
+                    "type": "string"
+                  },
+                  "system": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "hostname",
+                  "replaces",
+                  "system"
+                ],
                 "type": "object"
               }
             }
@@ -10643,9 +10761,6 @@
           "401": {
             "$ref": "#/components/responses/E401"
           },
-          "403": {
-            "$ref": "#/components/responses/E403"
-          },
           "429": {
             "$ref": "#/components/responses/E429"
           },
@@ -10668,7 +10783,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "wire::Start: task",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task"
+                ],
                 "type": "object"
               }
             }
@@ -10817,7 +10939,6 @@
             "in": "query",
             "name": "offset",
             "schema": {
-              "default": 0,
               "type": "integer"
             }
           },
@@ -10826,7 +10947,10 @@
             "in": "query",
             "name": "length",
             "schema": {
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           }
         ],
@@ -10978,17 +11102,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "description": "Empty",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Success"
@@ -11047,7 +11160,50 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "wire::Progress: state, the counts, snapshot, problem",
+                "properties": {
+                  "bytes_added": {
+                    "type": "integer"
+                  },
+                  "bytes_done": {
+                    "type": "integer"
+                  },
+                  "bytes_total": {
+                    "type": "integer"
+                  },
+                  "files_changed": {
+                    "type": "integer"
+                  },
+                  "files_done": {
+                    "type": "integer"
+                  },
+                  "files_new": {
+                    "type": "integer"
+                  },
+                  "files_total": {
+                    "type": "integer"
+                  },
+                  "problem": {
+                    "type": "string"
+                  },
+                  "snapshot": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "bytes_added",
+                  "bytes_done",
+                  "bytes_total",
+                  "files_changed",
+                  "files_done",
+                  "files_new",
+                  "files_total",
+                  "problem",
+                  "snapshot",
+                  "state"
+                ],
                 "type": "object"
               }
             }
@@ -11093,7 +11249,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "host",
+                "properties": {
+                  "host": {
+                    "description": "A host of the computer's ssh config. Empty for HTTPS.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
                 "type": "object"
               }
             }
@@ -11142,17 +11306,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "description": "Empty",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Success"
@@ -11209,7 +11362,10 @@
             "in": "query",
             "name": "with_repo",
             "schema": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -11224,7 +11380,10 @@
             "in": "query",
             "name": "path",
             "schema": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -11268,6 +11427,7 @@
                 "schema": {
                   "properties": {
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -11658,6 +11818,7 @@
                 "schema": {
                   "properties": {
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -14542,6 +14703,7 @@
                       "type": "array"
                     },
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -15127,7 +15289,7 @@
                   },
                   "lost_files": {
                     "default": 0,
-                    "description": "Without `keep`: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed.",
+                    "description": "Without keep: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed.",
                     "type": "integer"
                   },
                   "repo": {
@@ -15694,12 +15856,18 @@
                     "description": "Left out stays as it is.",
                     "maxLength": 60,
                     "minLength": 1,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "ssh_host": {
                     "description": "A host of its ssh config to reach this server through, or empty for HTTPS. Left out stays as it is.",
                     "maxLength": 255,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -15934,7 +16102,10 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM by the computer's own clock, for a daily backup. Left out runs only when asked.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
@@ -15965,10 +16136,17 @@
                   },
                   "skip": {
                     "description": "Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -16062,35 +16240,61 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM, or empty for one that runs only when asked.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
                   },
                   "excludes": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "name": {
                     "maxLength": 60,
                     "minLength": 1,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "paused": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "repo": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "skip": {
                     "description": "Groups of the usual junk to leave out from its next run on.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "type": "object"
@@ -16828,7 +17032,10 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM to bring the clone up to date every day. Left out, it is cloned once.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
@@ -16947,17 +17154,26 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM, or empty for one that is brought up to date only when asked.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
                   },
                   "paused": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "zone": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -17704,7 +17920,10 @@
                 "properties": {
                   "at": {
                     "description": "Every day at this time too, HH:MM: what is new by then.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "both_ways": {
                     "default": false,
@@ -18175,18 +18394,27 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM, or empty for a copy that runs only when asked.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
                   },
                   "paused": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "zone": {
                     "description": "The time zone of that clock, such as Europe/Berlin.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -19539,7 +19767,10 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM to import every day. Left out, it runs once.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
@@ -19585,10 +19816,17 @@
                   },
                   "skip": {
                     "description": "Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "zone": {
                     "default": "UTC",
@@ -19679,7 +19917,10 @@
                 "properties": {
                   "at": {
                     "description": "HH:MM, or empty for one that runs only when asked.",
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
@@ -19687,32 +19928,58 @@
                   },
                   "excludes": {
                     "description": "For its next run.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "name": {
                     "maxLength": 60,
                     "minLength": 1,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "paused": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "rename": {
                     "description": "Give files with the same name in one folder new names from its next run on.",
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "skip": {
                     "description": "Groups of the usual junk to leave out from its next run on.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
+                    "oneOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "zone": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -22520,7 +22787,7 @@
                             "type": "array"
                           },
                           "more": {
-                            "description": "How much there is that `inside` leaves out.",
+                            "description": "How much there is that inside leaves out.",
                             "type": "integer"
                           },
                           "problem": {
@@ -22982,6 +23249,7 @@
                             ]
                           },
                           "done_bytes": {
+                            "description": "Of this phase.",
                             "type": "integer"
                           },
                           "ended_at": {
@@ -24022,7 +24290,10 @@
                   "password": {
                     "description": "Kept encrypted, and never shown again. Left out of a change, it stays as it is.",
                     "maxLength": 1000,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "replace": {
                     "default": false,
@@ -27721,7 +27992,85 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "Greeting: reach",
+                "properties": {
+                  "reach": {
+                    "properties": {
+                      "addresses": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "certificate": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "addresses",
+                      "certificate",
+                      "id",
+                      "name",
+                      "url"
+                    ],
+                    "type": "object"
+                  },
+                  "shared": {
+                    "oneOf": [
+                      {
+                        "items": {
+                          "properties": {
+                            "can_add": {
+                              "type": "boolean"
+                            },
+                            "free_bytes": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "is_there": {
+                              "type": "boolean"
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "total_bytes": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "can_add",
+                            "free_bytes",
+                            "is_there",
+                            "repo",
+                            "total_bytes"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reach",
+                  "shared"
+                ],
                 "type": "object"
               }
             }
@@ -27767,23 +28116,9 @@
       "post": {
         "description": "End the link, as the other server does when its owner unlinks this one.",
         "operationId": "post_api_peer_leave",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "description": "Empty",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/E400"
           },
           "401": {
             "$ref": "#/components/responses/E401"
@@ -27814,7 +28149,45 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "Join: reach, token",
+                "properties": {
+                  "reach": {
+                    "properties": {
+                      "addresses": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "certificate": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "addresses",
+                      "certificate",
+                      "id",
+                      "name",
+                      "url"
+                    ],
+                    "type": "object"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reach",
+                  "token"
+                ],
                 "type": "object"
               }
             }
@@ -27837,9 +28210,6 @@
           },
           "401": {
             "$ref": "#/components/responses/E401"
-          },
-          "403": {
-            "$ref": "#/components/responses/E403"
           },
           "409": {
             "$ref": "#/components/responses/E409"
@@ -28017,7 +28387,6 @@
             "in": "query",
             "name": "offset",
             "schema": {
-              "default": 0,
               "type": "integer"
             }
           },
@@ -28026,7 +28395,10 @@
             "in": "query",
             "name": "length",
             "schema": {
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           }
         ],
@@ -28173,17 +28545,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "description": "Empty",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -28884,6 +29245,7 @@
                       "type": "boolean"
                     },
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -29089,6 +29451,7 @@
                 "schema": {
                   "properties": {
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -29349,7 +29712,10 @@
             "in": "query",
             "name": "path",
             "schema": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -29409,6 +29775,7 @@
                 "schema": {
                   "properties": {
                     "next": {
+                      "description": "Offset of the next page, or null on the last one.",
                       "type": [
                         "integer",
                         "null"
@@ -29647,7 +30014,10 @@
             "in": "query",
             "name": "folder",
             "schema": {
-              "type": "boolean"
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           }
         ],
@@ -30262,9 +30632,6 @@
   },
   "tags": [
     {
-      "name": "Backups"
-    },
-    {
       "name": "Account"
     },
     {
@@ -30290,6 +30657,9 @@
     },
     {
       "name": "Monitoring"
+    },
+    {
+      "name": "Backups"
     },
     {
       "name": "Instances"

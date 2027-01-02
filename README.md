@@ -333,5 +333,5 @@ Only accounts of the first instance can see backups, unless `restic.instances` l
 `scripts/make_test_repos.sh` makes small repos under `.run/test-repos`. Then:
 
 ```bash
-cargo test -- --include-ignored --skip write_the_reference_files
+go test -p 2 -timeout 60m ./...
 ```

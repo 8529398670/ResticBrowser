@@ -12,7 +12,7 @@
 # Afterwards these are set: IMAGE_ID, CONFIG_FILE, SECRET_FILE, VERSION,
 # DOCKER_SETTINGS (the assignments below, as text), and every docker_* /
 # server_* value printed by `config shell docker` (see
-# `config shell docker` for the list), including docker_url.
+# server/config/command.go for the list), including docker_url.
 
 CONFIG_FILE="$( pwd )/config/config.yaml"
 SECRET_FILE="$( pwd )/config/secret.key"
@@ -23,7 +23,7 @@ DOCKERFILE="docker/Dockerfile"
 # webserver template.
 APP_IN_CONTAINER=( /app/server )
 
-# The container sees them here (the `container` Cargo feature pins them): config.yaml
+# The container sees them here (server/config/layout_container.go): config.yaml
 # writable, so the owner's Settings screen can save it; secret.key read-only.
 CONTAINER_CONFIG="/app/config/config.yaml"
 CONTAINER_SECRET="/app/config/secret.key"
@@ -89,8 +89,9 @@ compile_image() {
 	local context="$1"
 	local commit build_date id_file skill skill_commit
 
-	# Version metadata. The Dockerfile writes it to /app/build-info, beside the
-	# binary, so an unchanged app is not compiled again for a new build time.
+	# Version metadata, stamped into the binary exactly as build.sh does, so
+	# `docker exec <name> /app/server version` is as informative as a portable
+	# binary's (scripts/build.sh).
 	# The version is the UTC build time (2026.10.23-1412): it sorts, it says
 	# when, and the commit hash is stamped separately alongside it.
 	VERSION="$( date -u +%Y.%m.%d-%H%M )"
@@ -501,19 +502,19 @@ resolve_data_dir() {
 # as the invoking user, mode 0600, and neither ever replaces an existing file.
 create_config() {
 	mkdir -p "$( dirname "$CONFIG_FILE" )"
-	config_dir_run init --dir /work >/dev/null
+	config_dir_run init -dir /work >/dev/null
 }
 
 # create_secret writes secret.key alone: for a config.yaml copied from
 # config.example.yaml.
 create_secret() {
-	config_dir_run secret --file /work/secret.key >/dev/null
+	config_dir_run secret -file /work/secret.key >/dev/null
 }
 
 # migrate_config moves server.secret_key out of a config.yaml written before
 # secret.key existed. It prints only when it did something.
 migrate_config() {
-	config_dir_run migrate --dir /work
+	config_dir_run migrate -dir /work
 }
 
 # load_last_deployment sets the docker_* values (docker_container, docker_url,

@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Rewrite the API reference from the code:
+# Rewrite the route table and the API reference from the code:
 #
-#   config/api.json                 every route, from the #[route(...)] attributes
-#   config/mcp.json                 every MCP tool, from the mcp = in those attributes
-#   config/api.md                   every route, as tables to read
-#   config/mcp.md                   every MCP tool, as tables to read
+#   server/routes/routes_generated.go   the route table, from the // @route(...) declaration of each handler
+#   config/api.json                 every route, from those declarations
+#   config/mcp.json                     every MCP tool, from the mcp= in their routes' declarations
+#   config/api.md                       every route, as tables to read
+#   config/mcp.md                       every MCP tool, as tables to read
 #
 # Run it after adding or changing a route or a tool, and commit the files with
-# the change. `cargo test` fails while any of them is out of date. The files are
-# written by the ignored test write_the_reference_files, which this runs.
+# the change. go test ./server/routes fails while any of them is out of date
+# (TestTheRouteTableIsCurrent, TestAPIDocsAreCurrent).
 #
 #   scripts/api_docs.sh
 set -euo pipefail
 cd "$( dirname "${BASH_SOURCE[0]}" )/.."
-cargo test --quiet -- --ignored write_the_reference_files
-echo "wrote config/api.json, config/mcp.json, config/api.md and config/mcp.md"
+go generate ./server/routes
+go test ./server/routes -run '^TestAPIDocsAreCurrent$' -count=1 -update
+echo "wrote the route table, config/api.md, config/mcp.md and the JSON beside them"

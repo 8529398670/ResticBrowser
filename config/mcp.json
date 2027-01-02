@@ -2328,7 +2328,10 @@
           },
           "path": {
             "description": "The folder to compare. Default the top.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "paths": {
             "default": "backup",
@@ -2348,7 +2351,10 @@
           },
           "with_repo": {
             "description": "The repo of the second snapshot. Default the same.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "with_snapshot": {
             "type": "string"
@@ -2914,7 +2920,10 @@
           },
           "path": {
             "description": "The folder to open. Default the top.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "paths": {
             "default": "backup",
@@ -2978,7 +2987,10 @@
           },
           "folder": {
             "description": "Set for a folder.",
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "missing": {
             "default": "grey",

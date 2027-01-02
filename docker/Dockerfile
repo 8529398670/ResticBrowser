@@ -1,37 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # --- build stage -----------------------------------------------------------
-# Only this stage needs the Rust toolchain, the crate cache and the source.
+# Only these stages need the Go toolchain, the module cache and the source.
 # None of it survives into the shipped image.
-#
-# rust:alpine builds for the musl target, so the result is one statically
-# linked binary with no libc to match. musl-dev is the C library's headers and
-# start files; cmake and make are for the C code in rustls's crypto provider
-# (aws-lc-sys). The image already has the C compiler.
-FROM rust:1-alpine AS builder
-
-RUN apk add --no-cache musl-dev cmake make
+FROM golang:1.26-alpine AS modules
 
 WORKDIR /build
 
-# The dependency layer. Only the manifests are copied, over empty sources, so
-# Docker caches the download and compile of every crate until Cargo.toml or
-# Cargo.lock changes: an edit to the Rust source re-runs only the build below.
-# `macros`, `wire` and `client` are workspace members, so their manifests are
-# needed here too.
-#
-# --jobs 4, here and below, leaves the rest of the server's 8 cores to what runs
-# on it. rustc's own threads count towards it, so it holds for one crate too.
-COPY Cargo.toml Cargo.lock ./
-COPY macros/Cargo.toml macros/Cargo.toml
-COPY wire/Cargo.toml wire/Cargo.toml
-COPY client/Cargo.toml client/Cargo.toml
-RUN mkdir -p src macros/src wire/src client/src \
- && echo 'fn main() {}' | tee src/main.rs > client/src/main.rs \
- && : > macros/src/lib.rs \
- && : > wire/src/lib.rs \
- && cargo build --release --features container --jobs 4 \
- && rm -rf src macros/src wire/src client/src
+# Copy the module files alone first. Docker caches this layer, so an edit to
+# the Go source re-runs the build but not the dependency download. The server
+# and the client below are built on it, so the download happens once.
+COPY go.mod go.sum* ./
+RUN go mod download
+
+FROM modules AS builder
 
 # The real sources, and what is compiled into the binary: static/ (the
 # frontend) and config/ (defaults.yaml, language.yaml, example_header.yaml,
@@ -39,59 +21,53 @@ RUN mkdir -p src macros/src wire/src client/src \
 # context, so they cannot be embedded.
 COPY . .
 
-# COPY keeps each file's own modification time, which can be older than the
-# empty sources above; cargo would then think the crates are unchanged.
-RUN touch src/main.rs macros/src/lib.rs wire/src/lib.rs
+# CGO_ENABLED=0 produces a statically linked binary with no libc dependency,
+# which is what lets the runtime image stay this small and avoids the
+# musl-vs-glibc surprises that come with cross-compiling against Alpine.
+# -trimpath keeps build-machine paths out of the binary; -s -w drop the debug
+# symbol tables, which shrinks it and removes a little detail from anyone
+# poking at a compromised container.
+# Version metadata, passed by docker/lib.sh so that
+# `docker exec <name> /app/server version` is as informative as a portable
+# binary built by scripts/build.sh.
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG BUILD_DATE=unknown
+ARG SKILL=
+ARG SKILL_COMMIT=
 
-# One binary. The frontend is compiled into it, and account administration is
-# the "manage" subcommand, so the image needs no static directory, no
-# language.yaml and no second executable.
+# One binary. The frontend is compiled into it by go:embed (see main.go),
+# and account administration is the "manage" subcommand -- so the image needs
+# no static directory, no language.yaml, and no second executable.
 #
-# --features container pins the image's fixed layout into the binary: config at
-# /app/config/config.yaml with secret.key beside it, state in /app/data, the
-# control socket on the tmpfs at /tmp, listening on 0.0.0.0. That is what
-# replaces setting them through ENV, and why `docker exec <name> /app/server
-# manage ...` needs nothing extra. The program itself reads no environment.
-RUN cargo build --release --features container --jobs 4 \
- && install -D target/release/server /out/server
+# -tags container pins the image's fixed layout into the binary
+# (server/config/layout_container.go): config at /app/config/config.yaml with
+# secret.key beside it, state in /app/data, the control socket on the tmpfs at
+# /tmp. That is what replaces setting them through ENV, and it is why
+# `docker exec <name> /app/server manage ...` needs nothing extra.
+RUN CGO_ENABLED=0 GOOS=linux go build -tags container -trimpath -buildvcs=false \
+      -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE} -X main.skill=${SKILL} -X main.skillCommit=${SKILL_COMMIT}" \
+      -o /out/server .
 
 # --- the client ------------------------------------------------------------
 # The program for linked computers (client/), for every system one can have.
-# Zig is the linker for all of them, so no SDK of Apple or Microsoft is needed.
-# Only what the client is made of is copied, so a change to the server does not
-# build it again, and the clients out there do not update for nothing.
-FROM rust:1-alpine AS client-builder
-RUN apk add --no-cache musl-dev zig \
- && cargo install --locked --jobs 4 cargo-zigbuild \
- && rustup target add aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnu \
-      x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-WORKDIR /build
-COPY Cargo.toml Cargo.lock ./
-COPY macros/Cargo.toml macros/Cargo.toml
-COPY wire/Cargo.toml wire/Cargo.toml
-COPY client/Cargo.toml client/Cargo.toml
-RUN mkdir -p src macros/src wire/src client/src \
- && echo 'fn main() {}' | tee src/main.rs > client/src/main.rs \
- && : > macros/src/lib.rs \
- && : > wire/src/lib.rs \
- && for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnu \
-      x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do \
-      cargo zigbuild --release --jobs 4 -p restic-client --target "$target" || exit 1; \
-    done
-COPY wire wire
+# Go cross-compiles them all with no C compiler and no SDK of Apple or
+# Microsoft. Only what the client is made of is copied (it imports nothing of
+# the server but server/wire), so a change to the server does not build it
+# again, and the clients out there do not update for nothing.
+FROM modules AS client-builder
 COPY client client
-RUN touch wire/src/lib.rs client/src/main.rs \
- && mkdir /out \
- && while read -r target name; do \
-      cargo zigbuild --release --jobs 4 -p restic-client --target "$target" </dev/null || exit 1; \
-      case "$name" in *.exe) end=.exe ;; *) end= ;; esac; \
-      cp "target/$target/release/restic-client$end" "/out/$name" || exit 1; \
+COPY server/wire server/wire
+RUN mkdir /out \
+ && while read -r goos goarch name; do \
+      CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "/out/$name" ./client </dev/null || exit 1; \
     done <<'LIST'
-aarch64-apple-darwin restic-client-macos-arm64
-x86_64-apple-darwin restic-client-macos-intel
-x86_64-pc-windows-gnu restic-client-windows.exe
-x86_64-unknown-linux-musl restic-client-linux
-aarch64-unknown-linux-musl restic-client-linux-arm64
+darwin arm64 restic-client-macos-arm64
+darwin amd64 restic-client-macos-intel
+windows amd64 restic-client-windows.exe
+linux amd64 restic-client-linux
+linux arm64 restic-client-linux-arm64
 LIST
 
 # The restic each client runs: the same release as below, checked the same way.
@@ -174,18 +150,6 @@ COPY --from=restic /restic /usr/local/bin/restic
 COPY --from=rclone /rclone /usr/local/bin/rclone
 COPY --from=clients / ./clients/
 
-# Which build this is, passed by docker/lib.sh and read from beside the binary,
-# so `docker exec <name> /app/server version` is as informative as a portable
-# binary. It is written here and not compiled in: the values change on every
-# run of the scripts, and compiling the server again takes minutes.
-ARG VERSION=dev
-ARG COMMIT=unknown
-ARG BUILD_DATE=unknown
-ARG SKILL=
-ARG SKILL_COMMIT=
-RUN printf 'version=%s\ncommit=%s\ndate=%s\nskill=%s\nskill_commit=%s\n' \
-    "$VERSION" "$COMMIT" "$BUILD_DATE" "$SKILL" "$SKILL_COMMIT" > build-info
-
 # There is no ENV here, and no config.yaml or secret.key in the image
 # (.dockerignore keeps them out -- an image layer is forever, and a key in
 # one is everyone's). docker/run.sh mounts the project's config/config.yaml
@@ -208,7 +172,7 @@ RUN printf 'version=%s\ncommit=%s\ndate=%s\nskill=%s\nskill_commit=%s\n' \
 # convention.
 # /app/config is only a mount point for config.yaml and secret.key; it stays
 # root's. That is why the container rewrites config.yaml in place rather than
-# by renaming a new file over it.
+# by renaming a new file over it (see writeConfigFile).
 # /repos and /run/restic are where docker/run.sh mounts the restic repos and
 # their password files, read-only, and /slots is where drives come and go. A
 # drive there is read-only unless docker/slots.sh mounted it with --writable.

@@ -22,9 +22,9 @@
 #
 #   scripts/login.sh                                    owner's login link
 #   scripts/run.sh manage list-users
-#   scripts/run.sh manage create-login --name "Grace" --role user
-#   scripts/run.sh manage create-invite --user-id 1 --label "Book club"
-#   scripts/run.sh manage create-key --user-id 1 --name "CI"
+#   scripts/run.sh manage create-login -name "Grace" -role user
+#   scripts/run.sh manage create-invite -user-id 1 -label "Book club"
+#   scripts/run.sh manage create-key -user-id 1 -name "CI"
 #   scripts/run.sh manage paths                         where the state lives
 #   scripts/run.sh config check
 #   scripts/run.sh config port random                  new port for the server and Docker
@@ -61,7 +61,7 @@ fi
 
 # A config.yaml from before secret.key existed has the key inside it. Move it
 # out now, before anything starts, so the terminal says so. Silent otherwise.
-"$BINARY" config migrate --file ./config/config.yaml
+"$BINARY" config migrate -file ./config/config.yaml
 
 read_server_config
 
@@ -71,7 +71,7 @@ read_server_config
 # a portable binary and the wrong one for a checkout. Write it here and stop,
 # like docker/run.sh, so it gets looked at before the first start.
 if [ "$config_exists" != "true" ]; then
-	"$BINARY" config init --file ./config/config.yaml >/dev/null
+	"$BINARY" config init -file ./config/config.yaml >/dev/null
 	read_server_config
 	echo "First run: wrote ${config_file}"
 	echo "  and ${secret_file}"
@@ -153,7 +153,7 @@ else
 fi
 
 cat <<NOTE
-Starting $( "$BINARY" version )
+Starting restic-browser ${VERSION} (commit ${COMMIT})
   url       ${url}
             from ${url_source}
   config    ${config_file}  (edits apply while it runs)

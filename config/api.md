@@ -8,7 +8,6 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 
 - [Calling the API](#calling-the-api)
 - [Errors](#errors)
-- [Backups](#backups)
 - [Account](#account)
 - [Sign-in](#sign-in)
 - [API keys](#api-keys)
@@ -18,6 +17,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Owner](#owner)
 - [Webhooks](#webhooks)
 - [Monitoring](#monitoring)
+- [Backups](#backups)
 - [Instances](#instances)
 - [Linked computers](#linked-computers)
 - [Linked servers](#linked-servers)
@@ -29,7 +29,6 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 |---|---|
 | Browser session | A browser session. Its POSTs carry csrf_token in the body. The cookie's name is server.cookie_name, with the __Host- prefix while server.secure_cookies is on. |
 | API key | An API key, as Authorization: Bearer <id>.<secret>. |
-| Linked computer | The token a linked computer got when it was installed. It is good for its own backups and nothing else. |
 
 ## Errors
 
@@ -46,3220 +45,6 @@ An error reply is a JSON object whose `error` says what went wrong.
 | 413 | Over a size or storage limit. | [`Error`](#error) |
 | 429 | Too many requests. | [`Error`](#error) |
 | 503 | In maintenance mode, or the instance is being restored. Retry-After says when to try again. | [`Maintenance`](#maintenance) |
-
-## Backups
-
-| Method | Path | Summary | Who may call |
-|---|---|---|---|
-| GET | [`/api/compare`](#get-apicompare) | Compare two snapshots | browser session or API key, anyone signed in |
-| GET | [`/api/copies`](#get-apicopies) | Other copies of a file | browser session or API key, anyone signed in |
-| GET | [`/api/download`](#get-apidownload) | Download a file or a folder | browser session or API key, anyone signed in |
-| GET | [`/api/duplicates`](#get-apiduplicates) | Files kept twice | browser session or API key, anyone signed in |
-| GET | [`/api/maps`](#get-apimaps) | The reconstruction maps | browser session or API key, admins |
-| POST | [`/api/maps`](#post-apimaps) | Make a reconstruction map | browser session or API key, admins |
-| GET | [`/api/maps/download`](#get-apimapsdownload) | Download a reconstruction map | browser session or API key, admins |
-| GET | [`/api/owner/cleanup`](#get-apiownercleanup) | Snapshots to clean up | browser session only, the owner |
-| GET | [`/api/owner/cleanup/only`](#get-apiownercleanuponly) | What only one snapshot has | browser session only, the owner |
-| POST | [`/api/owner/cleanup/remove`](#post-apiownercleanupremove) | Remove a snapshot | browser session only, the owner |
-| POST | [`/api/owner/cleanup/removed/{id}/put-back`](#post-apiownercleanupremovedidput-back) | Put a snapshot back | browser session only, the owner |
-| GET | [`/api/owner/clients`](#get-apiownerclients) | The linked computers | browser session only, the owner |
-| POST | [`/api/owner/clients/install`](#post-apiownerclientsinstall) | Link a new computer | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}`](#post-apiownerclientsid) | Change a linked computer | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/delete`](#post-apiownerclientsiddelete) | Unlink a computer | browser session only, the owner |
-| GET | [`/api/owner/clients/{id}/folders`](#get-apiownerclientsidfolders) | Look in a computer's folder | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/tasks`](#post-apiownerclientsidtasks) | Add a backup | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/tasks/{task}`](#post-apiownerclientsidtaskstask) | Change a backup | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/tasks/{task}/cancel`](#post-apiownerclientsidtaskstaskcancel) | Stop a backup | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/tasks/{task}/delete`](#post-apiownerclientsidtaskstaskdelete) | Remove a backup | browser session only, the owner |
-| POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
-| GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
-| GET | [`/api/owner/clones`](#get-apiownerclones) | The clones of repos | browser session only, the owner |
-| POST | [`/api/owner/clones`](#post-apiownerclones) | Clone a repo | browser session only, the owner |
-| POST | [`/api/owner/clones/{id}`](#post-apiownerclonesid) | Change a clone | browser session only, the owner |
-| POST | [`/api/owner/clones/{id}/delete`](#post-apiownerclonesiddelete) | Remove a clone | browser session only, the owner |
-| POST | [`/api/owner/clones/{id}/run`](#post-apiownerclonesidrun) | Bring a clone up to date | browser session only, the owner |
-| POST | [`/api/owner/clones/{id}/stop`](#post-apiownerclonesidstop) | Stop a clone | browser session only, the owner |
-| GET | [`/api/owner/copies`](#get-apiownercopies) | The copies of repos into others | browser session only, the owner |
-| POST | [`/api/owner/copies`](#post-apiownercopies) | Copy a repo into another | browser session only, the owner |
-| POST | [`/api/owner/copies/preview`](#post-apiownercopiespreview) | Preview a copy of a repo into another | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/continue`](#post-apiownercopiesidcontinue) | Continue a copy | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy from the list | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/new`](#post-apiownercopiesidnew) | Copy what is new | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/schedule`](#post-apiownercopiesidschedule) | Schedule a copy | browser session only, the owner |
-| POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
-| GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
-| GET | [`/api/owner/folder-moves`](#get-apiownerfolder-moves) | The moves of folders | browser session only, the owner |
-| POST | [`/api/owner/folder-moves/{id}/continue`](#post-apiownerfolder-movesidcontinue) | Continue a move of a folder | browser session only, the owner |
-| POST | [`/api/owner/folder-moves/{id}/delete`](#post-apiownerfolder-movesiddelete) | Remove a move of a folder from the list | browser session only, the owner |
-| POST | [`/api/owner/folder-moves/{id}/stop`](#post-apiownerfolder-movesidstop) | Stop a move of a folder | browser session only, the owner |
-| GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
-| GET | [`/api/owner/imports`](#get-apiownerimports) | The imports | browser session only, the owner |
-| POST | [`/api/owner/imports`](#post-apiownerimports) | Import a folder into a repo | browser session only, the owner |
-| POST | [`/api/owner/imports/{id}`](#post-apiownerimportsid) | Change an import | browser session only, the owner |
-| POST | [`/api/owner/imports/{id}/delete`](#post-apiownerimportsiddelete) | Remove an import | browser session only, the owner |
-| POST | [`/api/owner/imports/{id}/run`](#post-apiownerimportsidrun) | Run an import now | browser session only, the owner |
-| POST | [`/api/owner/imports/{id}/stop`](#post-apiownerimportsidstop) | Stop an import | browser session only, the owner |
-| GET | [`/api/owner/junk`](#get-apiownerjunk) | The usual junk to leave out | browser session only, the owner |
-| GET | [`/api/owner/merges`](#get-apiownermerges) | The merges of repos | browser session only, the owner |
-| POST | [`/api/owner/merges`](#post-apiownermerges) | Merge repos into a new one | browser session only, the owner |
-| POST | [`/api/owner/merges/preview`](#post-apiownermergespreview) | Preview a merge of repos | browser session only, the owner |
-| POST | [`/api/owner/merges/{id}/add`](#post-apiownermergesidadd) | Add repos to a merge | browser session only, the owner |
-| POST | [`/api/owner/merges/{id}/continue`](#post-apiownermergesidcontinue) | Continue a merge | browser session only, the owner |
-| POST | [`/api/owner/merges/{id}/delete`](#post-apiownermergesiddelete) | Remove a merge from the list | browser session only, the owner |
-| POST | [`/api/owner/merges/{id}/stop`](#post-apiownermergesidstop) | Stop a merge | browser session only, the owner |
-| GET | [`/api/owner/moves`](#get-apiownermoves) | The moves of repos | browser session only, the owner |
-| POST | [`/api/owner/moves/{id}/continue`](#post-apiownermovesidcontinue) | Continue a move | browser session only, the owner |
-| POST | [`/api/owner/moves/{id}/delete`](#post-apiownermovesiddelete) | Remove a move from the list | browser session only, the owner |
-| POST | [`/api/owner/moves/{id}/stop`](#post-apiownermovesidstop) | Stop a move | browser session only, the owner |
-| GET | [`/api/owner/remotes`](#get-apiownerremotes) | The remotes | browser session only, the owner |
-| POST | [`/api/owner/remotes/paste`](#post-apiownerremotespaste) | Add remotes from an rclone config | browser session only, the owner |
-| POST | [`/api/owner/remotes/samba`](#post-apiownerremotessamba) | Add a Samba share | browser session only, the owner |
-| POST | [`/api/owner/remotes/{name}/check`](#post-apiownerremotesnamecheck) | Test a remote | browser session only, the owner |
-| POST | [`/api/owner/remotes/{name}/delete`](#post-apiownerremotesnamedelete) | Remove a remote | browser session only, the owner |
-| POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
-| POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/folders/move`](#post-apiownerreposnamefoldersmove) | Move a folder inside a repo | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/folders/preview`](#post-apiownerreposnamefolderspreview) | Preview a move of a folder | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
-| POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
-| GET | [`/api/owner/restic-jobs`](#get-apiownerrestic-jobs) | Restic jobs on the server | browser session only, the owner |
-| GET | [`/api/owner/servers`](#get-apiownerservers) | The linked servers | browser session only, the owner |
-| POST | [`/api/owner/servers/code`](#post-apiownerserverscode) | Make a code to link a server | browser session only, the owner |
-| POST | [`/api/owner/servers/find`](#post-apiownerserversfind) | Find servers on the local network | browser session only, the owner |
-| POST | [`/api/owner/servers/link`](#post-apiownerserverslink) | Link a server | browser session only, the owner |
-| POST | [`/api/owner/servers/name`](#post-apiownerserversname) | Name this server | browser session only, the owner |
-| POST | [`/api/owner/servers/{id}/check`](#post-apiownerserversidcheck) | Try a linked server | browser session only, the owner |
-| POST | [`/api/owner/servers/{id}/delete`](#post-apiownerserversiddelete) | Unlink a server | browser session only, the owner |
-| POST | [`/api/owner/servers/{id}/repos`](#post-apiownerserversidrepos) | Add a repo of a linked server | browser session only, the owner |
-| POST | [`/api/owner/servers/{id}/shares`](#post-apiownerserversidshares) | Share repos with a server | browser session only, the owner |
-| GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
-| POST | [`/api/refresh`](#post-apirefresh) | Look for new snapshots | browser session or API key, admins |
-| GET | [`/api/repos`](#get-apirepos) | The restic repos | browser session or API key, anyone signed in |
-| GET | [`/api/search`](#get-apisearch) | Find files by name | browser session or API key, anyone signed in |
-| GET | [`/api/snapshots`](#get-apisnapshots) | The snapshots | browser session or API key, anyone signed in |
-| GET | [`/api/tree`](#get-apitree) | Open a folder | browser session or API key, anyone signed in |
-| GET | [`/api/versions`](#get-apiversions) | The versions of a file | browser session or API key, anyone signed in |
-| GET | [`/api/view-settings`](#get-apiview-settings) | Your view settings | browser session or API key, anyone signed in |
-| POST | [`/api/view-settings`](#post-apiview-settings) | Change your view settings | browser session or API key, anyone signed in |
-
-### GET /api/compare
-
-Compare two snapshots
-
-What differs between two snapshots in one folder. A folder is listed as changed when anything below it differs: open it to see what.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`compare_snapshots`](mcp.md#compare_snapshots) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repo` | query | string | no |  | The repo of the first snapshot. |
-| `snapshot` | query | string | no |  |  |
-| `with_repo` | query | string | no |  | The repo of the second snapshot. Default the same. |
-| `with_snapshot` | query | string | no |  |  |
-| `path` | query | string | no |  | The folder to compare. Default the top. |
-| `paths` | query | string | no | one of `backup`, `full`; default `backup` | As in list_backup_folder. With backup, folders backed up from different places line up by name. |
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `next` | integer or null | yes |  |  |
-| `rows` | array of object | yes |  |  |
-| `rows[].after` | object or null | yes |  | Where it is in the second snapshot, to download it. |
-| `rows[].after.path` | string | yes |  | The real path in the snapshot. |
-| `rows[].after.repo` | string | yes |  |  |
-| `rows[].after.snapshot` | string | yes |  | The snapshot's id. |
-| `rows[].before` | object or null | yes |  | Where it is in the first snapshot, to download it. |
-| `rows[].before.path` | string | yes |  | The real path in the snapshot. |
-| `rows[].before.repo` | string | yes |  |  |
-| `rows[].before.snapshot` | string | yes |  | The snapshot's id. |
-| `rows[].kind` | string | yes |  |  |
-| `rows[].modified_after` | string (date-time) or null | yes |  |  |
-| `rows[].modified_before` | string (date-time) or null | yes |  |  |
-| `rows[].name` | string | yes |  |  |
-| `rows[].path` | string | yes |  |  |
-| `rows[].size_after` | integer or null | yes |  |  |
-| `rows[].size_before` | integer or null | yes |  |  |
-| `rows[].status` | string | yes |  | added, removed, changed, or likely_same when the repos cut the file differently and only its size and date could be compared. |
-| `total` | integer | yes |  |  |
-
-### GET /api/copies
-
-Other copies of a file
-
-Where else a file's content is, in any repo.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`find_copies`](mcp.md#find_copies) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repo` | query | string | no |  |  |
-| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
-| `path` | query | string | no |  | The real path in the snapshot. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `copies` | array of object | yes |  |  |
-| `copies[].current` | boolean | yes |  | It is in the latest snapshot there. |
-| `copies[].likely` | boolean | yes |  | Only the name, the size and the date are the same. |
-| `copies[].path` | string | yes |  |  |
-| `copies[].repo` | string | yes |  |  |
-| `copies[].size` | integer | yes |  |  |
-
-### GET /api/download
-
-Download a file or a folder
-
-The file's bytes as they were in that snapshot, or a folder as an archive.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`backup_download_url`](mcp.md#backup_download_url) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repo` | query | string | no |  |  |
-| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
-| `path` | query | string | no |  | The real path in the snapshot. |
-| `archive` | query | string | no | one of `zip`, `tar`; default `zip` | How to pack a folder. |
-
-**Reply 200**: The file, always as an attachment
-
-Raw bytes, as `application/octet-stream`.
-
-### GET /api/duplicates
-
-Files kept twice
-
-Files of 1 KiB and more that are in the latest snapshots of a repo more than once, largest waste first. restic itself stores such copies once: the waste is on the computer that was backed up.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`list_backup_duplicates`](mcp.md#list_backup_duplicates) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repos` | query | string | no |  | Repo names with commas between them. Default all. |
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `next` | integer or null | yes |  |  |
-| `rows` | array of object | yes |  |  |
-| `rows[].count` | integer | yes |  |  |
-| `rows[].paths` | array of string | yes |  | Where they are; at most 50 of them. |
-| `rows[].repo` | string | yes |  |  |
-| `rows[].size` | integer | yes |  | The size of one copy. |
-| `rows[].snapshot` | string or null | yes |  | A snapshot that holds the first of them. |
-| `rows[].waste` | integer | yes |  | What the copies after the first take. |
-| `total` | integer | yes |  |  |
-
-### GET /api/maps
-
-The reconstruction maps
-
-The reconstruction maps, newest first, those of removed repos included. A map is everything in a repo but the contents of the files, still encrypted with the repo's password.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, admins |
-| MCP tool | [`list_repo_maps`](mcp.md#list_repo_maps) |
-| Errors | 400, 401, 403, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `maps` | array of object | yes |  |  |
-| `maps[].bytes` | integer | yes |  |  |
-| `maps[].files` | integer | yes |  |  |
-| `maps[].id` | string | yes |  |  |
-| `maps[].made_at` | string (date-time) | yes |  |  |
-| `maps[].repo` | string | yes |  |  |
-| `maps[].snapshots` | integer | yes |  |  |
-| `next` | integer or null | yes |  |  |
-| `total` | integer | yes |  |  |
-
-### POST /api/maps
-
-Make a reconstruction map
-
-Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is done. No new one is made when the repo has not changed since the last.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, admins |
-| MCP tool | [`make_repo_map`](mcp.md#make_repo_map) |
-| Errors | 400, 401, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `repo` | string | yes |  |  |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/maps/download
-
-Download a reconstruction map
-
-A reconstruction map as a tar. Unpacked, it is a folder restic can list the files of.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, admins |
-| MCP tool | [`repo_map_download_url`](mcp.md#repo_map_download_url) |
-| Errors | 400, 401, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | query | string | no |  | As GET /api/maps gave it. |
-
-**Reply 200**: The map, always as an attachment
-
-Text, as `application/x-tar`.
-
-### GET /api/owner/cleanup
-
-Snapshots to clean up
-
-The snapshots that another one makes needless, as when a backup was run again for the files it could not read, and those that were removed and can be put back.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `leftovers` | array of object | yes |  |  |
-| `leftovers[].host` | string | yes |  |  |
-| `leftovers[].keep` | string | yes |  | The snapshot of the same computer, date and folders that has everything this one has. |
-| `leftovers[].missing_files` | integer | yes |  | How many files that one has and this one does not. |
-| `leftovers[].paths` | array of string | yes |  |  |
-| `leftovers[].repo` | string | yes |  |  |
-| `leftovers[].snapshot` | string | yes |  |  |
-| `leftovers[].tags` | array of string | yes |  |  |
-| `leftovers[].time` | string (date-time) | yes |  |  |
-| `removed` | array of object | yes |  |  |
-| `removed[].host` | string | yes |  |  |
-| `removed[].id` | string | yes |  |  |
-| `removed[].paths` | array of string | yes |  |  |
-| `removed[].removed_at` | string (date-time) or null | yes |  |  |
-| `removed[].repo` | string | yes |  |  |
-| `removed[].snapshot` | string | yes |  |  |
-| `removed[].tags` | array of string | yes |  |  |
-| `removed[].time` | string (date-time) | yes |  |  |
-| `repos` | array of object | yes |  |  |
-| `repos[].name` | string | yes |  |  |
-| `repos[].problem` | string or null | yes |  | Why nothing can be removed from it now: in_config, remote, not_connected, read_only or in_use. Null when it can. |
-
-### GET /api/owner/cleanup/only
-
-What only one snapshot has
-
-What would be in no snapshot of its repo any more if this one was removed.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repo` | query | string | no |  |  |
-| `snapshot` | query | string | no |  | The whole id of a snapshot. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `bytes` | integer | yes |  |  |
-| `files` | integer | yes |  | How many files no other snapshot of the repo has, at any path. |
-| `some` | array of string | yes |  | The paths of some of them. |
-
-### POST /api/owner/cleanup/remove
-
-Remove a snapshot
-
-Take a snapshot off a repo's list. No file contents are deleted, so this frees no space, and the snapshot can be put back until somebody prunes the repo with restic.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `keep` | string | no | default `` | The snapshot that has everything it has. restic compares the two first, and nothing is removed if that is not so. Empty to remove it whatever others have. |
-| `lost_files` | integer | no | default `0` | Without `keep`: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed. |
-| `repo` | string | yes |  |  |
-| `snapshot` | string | yes |  | The whole id of the snapshot to remove. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  | What puts it back. |
-
-### POST /api/owner/cleanup/removed/{id}/put-back
-
-Put a snapshot back
-
-Put a removed snapshot back, with its old id. It is refused when the repo no longer has all of its files.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/clients
-
-The linked computers
-
-The linked computers, and what each backs up.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `clients` | array of object | yes |  |  |
-| `clients[].drives` | array of object | yes |  |  |
-| `clients[].drives[].free_bytes` | integer | yes |  |  |
-| `clients[].drives[].name` | string | yes |  |  |
-| `clients[].drives[].path` | string | yes |  |  |
-| `clients[].drives[].total_bytes` | integer | yes |  |  |
-| `clients[].home` | string | yes |  |  |
-| `clients[].hostname` | string | yes |  |  |
-| `clients[].id` | string | yes |  |  |
-| `clients[].last_seen` | string (date-time) or null | yes |  |  |
-| `clients[].name` | string | yes |  |  |
-| `clients[].online` | boolean | yes |  |  |
-| `clients[].ssh_host` | string | yes |  | The chosen host of its ssh config. Empty for HTTPS. |
-| `clients[].ssh_hosts` | array of string | yes |  |  |
-| `clients[].ssh_problem` | string | yes |  | Why the chosen host does not work. |
-| `clients[].system` | string | yes |  |  |
-| `clients[].tasks` | array of object | yes |  |  |
-| `clients[].tasks[].at` | string or null | yes |  | HH:MM by the computer's own clock. Null runs only when asked. |
-| `clients[].tasks[].drive_name` | string | yes |  |  |
-| `clients[].tasks[].excludes` | array of string | yes |  |  |
-| `clients[].tasks[].id` | string | yes |  |  |
-| `clients[].tasks[].last_run` | object or null | yes |  |  |
-| `clients[].tasks[].last_run.bytes_added` | integer | yes |  | What the repo grew by. |
-| `clients[].tasks[].last_run.bytes_done` | integer | yes |  |  |
-| `clients[].tasks[].last_run.bytes_total` | integer | yes |  |  |
-| `clients[].tasks[].last_run.ended_at` | string (date-time) or null | yes |  |  |
-| `clients[].tasks[].last_run.files_changed` | integer | yes |  |  |
-| `clients[].tasks[].last_run.files_done` | integer | yes |  |  |
-| `clients[].tasks[].last_run.files_new` | integer | yes |  |  |
-| `clients[].tasks[].last_run.files_total` | integer | yes |  |  |
-| `clients[].tasks[].last_run.id` | string | yes |  |  |
-| `clients[].tasks[].last_run.problem` | string | yes |  |  |
-| `clients[].tasks[].last_run.snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
-| `clients[].tasks[].last_run.started_at` | string (date-time) or null | yes |  |  |
-| `clients[].tasks[].last_run.state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
-| `clients[].tasks[].last_success` | string (date-time) or null | yes |  |  |
-| `clients[].tasks[].missing` | boolean | yes |  | It is due, and its drive or folder is not there. |
-| `clients[].tasks[].name` | string | yes |  |  |
-| `clients[].tasks[].next` | string (date-time) or null | yes |  |  |
-| `clients[].tasks[].path` | string | yes |  |  |
-| `clients[].tasks[].paused` | boolean | yes |  |  |
-| `clients[].tasks[].repo` | string | yes |  |  |
-| `clients[].tasks[].skip` | array of string | yes |  | The groups of junk it leaves out. |
-| `clients[].tasks[].wanted` | boolean | yes |  | A run was asked for and has not started yet. |
-| `clients[].via` | string | yes |  | ssh or https. |
-| `systems` | array of string | yes |  | The systems this server has a client for. |
-
-### POST /api/owner/clients/install
-
-Link a new computer
-
-Make the token of an install command. It links one computer, within 15 minutes.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `name` | string | no | at most 60 characters; default `` | What to call the computer. Empty takes the name it has itself. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `expires_at` | string (date-time) | yes |  |  |
-| `token` | string | yes |  | For the install command. It works once. |
-
-### POST /api/owner/clients/{id}
-
-Change a linked computer
-
-Rename a computer, or choose how it reaches this server.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `name` | string | no | 1 to 60 characters | Left out stays as it is. |
-| `ssh_host` | string | no | at most 255 characters | A host of its ssh config to reach this server through, or empty for HTTPS. Left out stays as it is. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clients/{id}/delete
-
-Unlink a computer
-
-Unlink a computer. It can no longer reach this server. What it backed up stays.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/clients/{id}/folders
-
-Look in a computer's folder
-
-The folders in a folder of a linked computer, asked of it now.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `path` | query | string | no | at most 4000 characters |  |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `cut` | boolean | yes |  | There are more than these. |
-| `folders` | array of string | yes |  |  |
-| `problem` | string | yes |  | Why the computer could not open the folder. |
-
-### POST /api/owner/clients/{id}/tasks
-
-Add a backup
-
-Back up a folder of a linked computer. The files on the computer are only read.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM by the computer's own clock, for a daily backup. Left out runs only when asked. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
-| `name` | string | yes | 1 to 60 characters |  |
-| `path` | string | yes | 1 to 4000 characters | The whole path of the folder on that computer. |
-| `repo` | string | yes |  | A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it. |
-| `skip` | array of string | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `task` | string | yes |  |  |
-
-### POST /api/owner/clients/{id}/tasks/{task}
-
-Change a backup
-
-Change a backup. What is left out stays as it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `task` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM, or empty for one that runs only when asked. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `excludes` | array of string | no |  |  |
-| `name` | string | no | 1 to 60 characters |  |
-| `paused` | boolean | no |  |  |
-| `repo` | string | no |  |  |
-| `skip` | array of string | no |  | Groups of the usual junk to leave out from its next run on. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clients/{id}/tasks/{task}/cancel
-
-Stop a backup
-
-Stop a backup that is running, or that waits for its computer. What was sent stays, so the next run goes on from there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `task` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clients/{id}/tasks/{task}/delete
-
-Remove a backup
-
-Remove a backup and its history. Its snapshots stay in the repo.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `task` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clients/{id}/tasks/{task}/run
-
-Run a backup now
-
-Run a backup now, or as soon as its computer is connected.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `task` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/clients/{id}/tasks/{task}/runs
-
-The runs of a backup
-
-How a backup went, the newest run first. The last 50 are kept.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-| `task` | path | string | yes |  |  |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `runs` | array of object | yes |  |  |
-| `runs[].bytes_added` | integer | yes |  | What the repo grew by. |
-| `runs[].bytes_done` | integer | yes |  |  |
-| `runs[].bytes_total` | integer | yes |  |  |
-| `runs[].ended_at` | string (date-time) or null | yes |  |  |
-| `runs[].files_changed` | integer | yes |  |  |
-| `runs[].files_done` | integer | yes |  |  |
-| `runs[].files_new` | integer | yes |  |  |
-| `runs[].files_total` | integer | yes |  |  |
-| `runs[].id` | string | yes |  |  |
-| `runs[].problem` | string | yes |  |  |
-| `runs[].snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
-| `runs[].started_at` | string (date-time) or null | yes |  |  |
-| `runs[].state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
-
-### GET /api/owner/clones
-
-The clones of repos
-
-The clones of repos, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `clones` | array of object | yes |  |  |
-| `clones[].at` | string or null | yes |  |  |
-| `clones[].bytes` | integer | yes |  | How large the repo was at the last look. |
-| `clones[].bytes_per_second` | integer or null | yes |  |  |
-| `clones[].done_bytes` | integer | yes |  |  |
-| `clones[].ended_at` | string (date-time) or null | yes |  |  |
-| `clones[].id` | string | yes |  |  |
-| `clones[].last_success` | string (date-time) or null | yes |  | The clone has all the repo had then. |
-| `clones[].next_at` | string (date-time) or null | yes |  |  |
-| `clones[].paused` | boolean | yes |  |  |
-| `clones[].phase` | string or null | yes |  | What it does while it runs: copying or checking. Null while another clone goes first. |
-| `clones[].problem` | string | yes |  | Why it waits or failed. |
-| `clones[].repo` | string | yes |  |  |
-| `clones[].retry_at` | string (date-time) or null | yes |  |  |
-| `clones[].seconds_left` | integer or null | yes |  |  |
-| `clones[].sent_bytes` | integer | yes |  |  |
-| `clones[].sent_files` | integer | yes |  | What this run, or the last one, sent. |
-| `clones[].started_at` | string (date-time) or null | yes |  |  |
-| `clones[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `clones[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `clones[].to` | object | yes |  |  |
-| `clones[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `clones[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `clones[].to.filesystem` | string | yes |  |  |
-| `clones[].to.free_bytes` | integer or null | yes |  |  |
-| `clones[].to.label` | string | yes |  | The name the drive was given. |
-| `clones[].to.model` | string | yes |  |  |
-| `clones[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `clones[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `clones[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `clones[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `clones[].to.total_bytes` | integer or null | yes |  |  |
-| `clones[].total_bytes` | integer | yes |  | Of this phase. |
-| `clones[].whole` | boolean | yes |  | All of the repo was there once, and was read back. |
-| `clones[].zone` | string | yes |  |  |
-| `old_on_remotes` | array of object | yes |  |  |
-| `old_on_remotes[].folder` | string | yes |  |  |
-| `old_on_remotes[].remote` | string | yes |  |  |
-| `old_on_remotes[].repo` | string | yes |  |  |
-
-### POST /api/owner/clones
-
-Clone a repo
-
-Keep a clone of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the clone.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM to bring the clone up to date every day. Left out, it is cloned once. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
-| `remote` | string | no | default `` | The remote to clone it to. Empty for a drive in a slot. |
-| `repo` | string | yes |  | An added repo. |
-| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to clone it to, if not to a remote. The drive has to be mounted writable. |
-| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/clones/{id}
-
-Change a clone
-
-Change when a clone is brought up to date. What is left out stays as it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM, or empty for one that is brought up to date only when asked. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `paused` | boolean | no |  |  |
-| `zone` | string | no |  |  |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clones/{id}/delete
-
-Remove a clone
-
-No longer keep a clone. Its files stay as an old copy of the repo, unless they are to be deleted.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `delete_files` | boolean | no | default `false` | Delete its files too: only restic's own, and only when the repo has every one of them. A clone that never was whole is always deleted. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clones/{id}/run
-
-Bring a clone up to date
-
-Bring a clone up to date now. A stopped or failed one goes on from where it was.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/clones/{id}/stop
-
-Stop a clone
-
-Stop cloning. What was sent stays, and it can go on from there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/copies
-
-The copies of repos into others
-
-The copies of repos into others, newest first, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `copies` | array of object | yes |  |  |
-| `copies[].at` | string or null | yes |  | When it runs each day, HH:MM. Not set when it does not. |
-| `copies[].from` | string | yes |  | The repo that is copied. |
-| `copies[].last_start` | string (date-time) or null | yes |  | When it last ran by itself, also when nothing was new. |
-| `copies[].last_success` | string (date-time) or null | yes |  | When everything was last copied. |
-| `copies[].new_snapshots` | integer | yes |  | How many snapshots it got since, as far as it was read. |
-| `copies[].next_at` | string (date-time) or null | yes |  | When it runs next by itself. One copy or merge runs at a time, so it can be later. |
-| `copies[].paused` | boolean | yes |  |  |
-| `copies[].work` | object | yes |  | How far it is. It has one part, and no combined snapshot. |
-| `copies[].work.bytes_per_second` | integer or null | yes |  |  |
-| `copies[].work.check` | boolean | yes |  |  |
-| `copies[].work.combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
-| `copies[].work.done_bytes` | integer | yes |  |  |
-| `copies[].work.ended_at` | string (date-time) or null | yes |  |  |
-| `copies[].work.file` | string | yes |  | The file it reads now. |
-| `copies[].work.folders` | integer | yes |  | Folder lists read so far, while it counts. |
-| `copies[].work.id` | string | yes |  |  |
-| `copies[].work.into` | string | yes |  | The name of the new repo. |
-| `copies[].work.layout` | string | yes |  |  |
-| `copies[].work.parts` | array of object | yes |  |  |
-| `copies[].work.parts[].checked` | integer | yes |  | How many were compared with the old ones. |
-| `copies[].work.parts[].copied` | integer | yes |  | How many of them are in the new repo. |
-| `copies[].work.parts[].damaged` | array of object | yes |  | Files that could not be read. |
-| `copies[].work.parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
-| `copies[].work.parts[].damaged[].problem` | string | yes |  |  |
-| `copies[].work.parts[].done_bytes` | integer | yes |  |  |
-| `copies[].work.parts[].files` | integer | yes |  |  |
-| `copies[].work.parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
-| `copies[].work.parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
-| `copies[].work.parts[].left_out[].problem` | string | yes |  |  |
-| `copies[].work.parts[].repo` | string | yes |  |  |
-| `copies[].work.parts[].snapshots` | integer | yes |  |  |
-| `copies[].work.parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
-| `copies[].work.parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
-| `copies[].work.parts[].volume` | string | yes |  |  |
-| `copies[].work.phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
-| `copies[].work.problem` | string | yes |  | Why it waits or failed. |
-| `copies[].work.saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
-| `copies[].work.seconds_left` | integer or null | yes |  |  |
-| `copies[].work.started_at` | string (date-time) or null | yes |  |  |
-| `copies[].work.state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `copies[].work.stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `copies[].work.total_bytes` | integer | yes |  |  |
-| `copies[].work.written_bytes` | integer | yes |  | How much was written to the new repo. |
-| `copies[].zone` | string | yes |  |  |
-| `other_runs` | boolean | yes |  | A merge runs or waits, so no copy can start. |
-| `targets` | array of object | yes |  | Every repo, and whether it can be copied into. |
-| `targets[].problem` | string or null | yes |  | Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it can. |
-| `targets[].repo` | string | yes |  |  |
-
-### POST /api/owner/copies
-
-Copy a repo into another
-
-Copy the snapshots of a repo into another repo. Files are cut again for the other repo, so what it has already is not stored twice, and a snapshot that it has is not made twice. One copy or merge runs at a time, and it goes on after a restart.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | Every day at this time too, HH:MM: what is new by then. |
-| `both_ways` | boolean | no | default `false` | Copy what the other repo has into this one too, each day. It makes a second copy, which begins when this one is done. |
-| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `from` | string | yes |  | The repo whose snapshots are copied. It is only read. |
-| `into` | string | yes |  | The repo they are added to. It keeps its password and all that is in it. |
-| `snapshots` | array of string | no | default `[]` | The whole IDs of the snapshots to copy. Empty for all. |
-| `zone` | string | no | default `UTC` | The time zone of that clock, such as Europe/Berlin. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/copies/preview
-
-Preview a copy of a repo into another
-
-Whether one repo can be copied into another, and the room it can take. Nothing is written.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `from` | string | yes |  | The repo whose snapshots are copied. |
-| `into` | string | yes |  | The repo they are added to. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `free_bytes` | integer or null | yes |  | Not set when the place does not say. |
-| `needed_bytes` | integer | yes |  | The most room it can take, with what has to stay free on the drive. |
-| `snapshots` | integer | yes |  | How many snapshots there are to copy. |
-
-### POST /api/owner/copies/{id}/continue
-
-Continue a copy
-
-Have a stopped or failed copy go on from where it was. Files that could not be read are tried again, unless they are to be left out.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/copies/{id}/delete
-
-Remove a copy from the list
-
-Remove a copy from the list. The snapshots it made stay. One that is not done cannot go on afterwards.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/copies/{id}/new
-
-Copy what is new
-
-Copy the snapshots that were made since a copy was last started. Those that were not picked then stay out.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/copies/{id}/schedule
-
-Schedule a copy
-
-Have a copy send what is new every day, or change when. What is left out stays as it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM, or empty for a copy that runs only when asked. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `paused` | boolean | no |  |  |
-| `zone` | string | no |  | The time zone of that clock, such as Europe/Berlin. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/copies/{id}/stop
-
-Stop a copy
-
-Stop a copy. What it copied stays, and it can go on from there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/drives
-
-Drives and the repos on them
-
-The drives in the slots, and the restic repos found on them.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `bays` | array of object | yes |  | The bays of the drive enclosure, when restic.bays lists them. |
-| `bays[].device` | string | yes |  | Its name on the server now, such as sdb. |
-| `bays[].drive` | object or null | yes |  |  |
-| `bays[].drive.bytes` | integer | yes |  |  |
-| `bays[].drive.model` | string | yes |  |  |
-| `bays[].drive.serial` | string | yes |  |  |
-| `bays[].fixed_device` | string | yes |  | The name the bay always has, such as /dev/bay/1. Empty without a udev rule for it. |
-| `bays[].kind` | string | yes |  | server or desktop. Empty is not known. |
-| `bays[].last_drive` | object or null | yes |  | The last drive that was in it. |
-| `bays[].last_drive.bytes` | integer | yes |  |  |
-| `bays[].last_drive.model` | string | yes |  |  |
-| `bays[].last_drive.serial` | string | yes |  |  |
-| `bays[].last_seen` | string (date-time) or null | yes |  |  |
-| `bays[].number` | integer | yes |  |  |
-| `bays[].own_sector_bytes` | integer or null | yes |  | Bytes in a sector, as the drive has it. |
-| `bays[].parts` | array of object | yes |  |  |
-| `bays[].parts[].bytes` | integer | yes |  |  |
-| `bays[].parts[].device` | string | yes |  |  |
-| `bays[].parts[].filesystem` | string | yes |  |  |
-| `bays[].parts[].label` | string | yes |  |  |
-| `bays[].parts[].slots` | array of integer | yes |  | The slots it is in. |
-| `bays[].recording` | string | yes |  | CMR or SMR. Empty is not known. |
-| `bays[].rpm` | integer or null | yes |  | Turns a minute. |
-| `bays[].sector_bytes` | integer or null | yes |  | Bytes in a sector, as computers see it. |
-| `bays[].slots` | array of integer | yes |  | The slots its drive is in. |
-| `bays[].status` | string | yes |  | offline, empty, not_mounted, not_answering or ok. |
-| `bays[].table` | string | yes |  | gpt or dos. Empty is no partition table. |
-| `bays[].usb_speed` | integer or null | yes |  | Megabits a second. |
-| `count` | integer | yes |  | How many slots there are, the empty ones included. |
-| `cut` | boolean | yes |  | There were too many folders to look in all of them. |
-| `enabled` | boolean | yes |  | docker.slots_dir is set. |
-| `repos` | array of object | yes |  |  |
-| `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
-| `repos[].full_path` | string | yes |  | The whole path on the server. |
-| `repos[].is_clone` | boolean | yes |  | It is a clone that is kept up to date (GET /api/owner/clones). |
-| `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
-| `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
-| `repos[].slot` | integer | yes |  |  |
-| `repos[].stored_bytes` | integer or null | yes |  | What it takes on the drive. Null while it was not counted yet. |
-| `slots` | array of object | yes |  | The slots with something in them. |
-| `slots[].free_bytes` | integer or null | yes |  |  |
-| `slots[].location` | object | yes |  |  |
-| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `slots[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `slots[].location.filesystem` | string | yes |  |  |
-| `slots[].location.free_bytes` | integer or null | yes |  |  |
-| `slots[].location.label` | string | yes |  | The name the drive was given. |
-| `slots[].location.model` | string | yes |  |  |
-| `slots[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `slots[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `slots[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `slots[].location.total_bytes` | integer or null | yes |  |  |
-| `slots[].number` | integer | yes |  |  |
-| `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
-| `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
-
-### GET /api/owner/folder-moves
-
-The moves of folders
-
-The moves of folders inside repos, newest first, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `moves` | array of object | yes |  |  |
-| `moves[].clashes` | array of string | yes |  | Paths that two different files would have. |
-| `moves[].done` | integer | yes |  |  |
-| `moves[].ended_at` | string (date-time) or null | yes |  |  |
-| `moves[].from` | string | yes |  |  |
-| `moves[].id` | string | yes |  |  |
-| `moves[].phase` | string or null | yes |  | What it does while it runs: reading, writing, checking or replacing. Null while another goes first. |
-| `moves[].problem` | string | yes |  | Why it waits or failed. |
-| `moves[].repo` | string | yes |  |  |
-| `moves[].snapshots` | integer | yes |  | How many snapshots have the folder. |
-| `moves[].started_at` | string (date-time) or null | yes |  |  |
-| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `moves[].to` | string | yes |  |  |
-| `moves[].total` | integer | yes |  | Snapshots, of this phase. |
-| `moves[].unfinished` | boolean | yes |  | Some new snapshots were made, and it is not done. |
-
-### POST /api/owner/folder-moves/{id}/continue
-
-Continue a move of a folder
-
-Have a stopped or failed move of a folder go on. Snapshots that came since are moved too.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/folder-moves/{id}/delete
-
-Remove a move of a folder from the list
-
-Take a move of a folder off the list. The snapshots stay as they are.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/folder-moves/{id}/stop
-
-Stop a move of a folder
-
-Stop a move of a folder. New snapshots that it made stay beside the old ones until it goes on.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/import-folders
-
-Folders that can be imported
-
-What is in a folder that can be imported: on a remote, or on a drive in a slot.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `remote` | query | string | no | default `` | The remote to look on. Empty for the drives in the slots. |
-| `path` | query | string | no | at most 4000 characters; default `` | The folder to look in. On a drive it begins with the slot: 1/Photos. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `cut` | boolean | yes |  | There are more folders than these. |
-| `files` | integer | yes |  | How many files are in it, not counting those in its folders. |
-| `folders` | array of string | yes |  |  |
-| `problem` | string | yes |  | Why it does not open. |
-
-### GET /api/owner/imports
-
-The imports
-
-The imports, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `imports` | array of object | yes |  |  |
-| `imports[].at` | string or null | yes |  |  |
-| `imports[].bytes` | integer | yes |  |  |
-| `imports[].bytes_per_second` | integer or null | yes |  |  |
-| `imports[].can_rename` | boolean | yes |  | Some were left out for their name, and would not be with rename. |
-| `imports[].done_bytes` | integer | yes |  |  |
-| `imports[].done_files` | integer | yes |  | How far it is through all there is, with the files that did not change. |
-| `imports[].ended_at` | string (date-time) or null | yes |  |  |
-| `imports[].excludes` | array of string | yes |  |  |
-| `imports[].file` | string | yes |  | The file it reads now. |
-| `imports[].files` | integer | yes |  |  |
-| `imports[].folder` | string | yes |  | The folder on the remote. |
-| `imports[].folders` | integer | yes |  | What this run looked at and read. A file that did not change is not read. |
-| `imports[].from` | object or null | yes |  | The folder on a drive. Null for a remote. |
-| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `imports[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `imports[].from.filesystem` | string | yes |  |  |
-| `imports[].from.free_bytes` | integer or null | yes |  |  |
-| `imports[].from.label` | string | yes |  | The name the drive was given. |
-| `imports[].from.model` | string | yes |  |  |
-| `imports[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `imports[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `imports[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `imports[].from.total_bytes` | integer or null | yes |  |  |
-| `imports[].id` | string | yes |  |  |
-| `imports[].last_success` | string (date-time) or null | yes |  |  |
-| `imports[].live` | boolean | yes |  | It works now. One that runs and is not live waits for another import. |
-| `imports[].name` | string | yes |  |  |
-| `imports[].next_at` | string (date-time) or null | yes |  |  |
-| `imports[].paused` | boolean | yes |  |  |
-| `imports[].problem` | string | yes |  | Why it waits or failed. |
-| `imports[].put` | string | yes |  |  |
-| `imports[].remote` | string | yes |  | Empty for a drive. |
-| `imports[].rename` | boolean | yes |  | Files with the same name in one folder get new names in the repo. |
-| `imports[].renamed` | integer | yes |  | How many files or folders got a new name in the last run. |
-| `imports[].repo` | string | yes |  |  |
-| `imports[].retry_at` | string (date-time) or null | yes |  |  |
-| `imports[].skip` | array of string | yes |  | The groups of junk it leaves out. |
-| `imports[].skipped` | array of object | yes |  | Files that did not read: the first 200, and how many there were. |
-| `imports[].skipped[].path` | string | yes |  |  |
-| `imports[].skipped[].problem` | string | yes |  |  |
-| `imports[].skipped_count` | integer | yes |  |  |
-| `imports[].snapshot` | string | yes |  | The newest snapshot it made. |
-| `imports[].started_at` | string (date-time) or null | yes |  |  |
-| `imports[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `imports[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `imports[].total_bytes` | integer or null | yes |  |  |
-| `imports[].total_files` | integer or null | yes |  | All there is. Null until it is counted, and when it does not run. |
-| `imports[].unchanged` | boolean | yes |  | The last run found nothing new, so it made no snapshot. |
-| `imports[].written` | integer | yes |  | What of it the repo did not have yet, compressed. |
-| `imports[].zone` | string | yes |  |  |
-
-### POST /api/owner/imports
-
-Import a folder into a repo
-
-Import a folder into a repo as a snapshot, now and, if wanted, every day. Files go straight from there into the repo. Those that did not change since the last time are not read again.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM to import every day. Left out, it runs once. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
-| `folder` | string | no | at most 4000 characters; default `` | The folder to import, with everything below it. On a drive it begins with the slot: 1/Photos. |
-| `name` | string | yes | 1 to 60 characters |  |
-| `put` | string | yes | at most 1000 characters | The folder the files get in the repo, such as /gdrive/Photos. |
-| `remote` | string | no | default `` | The remote to import from. Empty for a drive in a slot. |
-| `rename` | boolean | no | default `true` | Google Drive can have files with the same name in one folder. All but one get a new name in the repo, such as Essay (2).docx. Without this they are left out. |
-| `repo` | string | yes |  | An added repo on a drive that is mounted writable. |
-| `skip` | array of string | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
-| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/imports/{id}
-
-Change an import
-
-Change an import. What is left out stays as it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `at` | string | no |  | HH:MM, or empty for one that runs only when asked. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `excludes` | array of string | no |  | For its next run. |
-| `name` | string | no | 1 to 60 characters |  |
-| `paused` | boolean | no |  |  |
-| `rename` | boolean | no |  | Give files with the same name in one folder new names from its next run on. |
-| `skip` | array of string | no |  | Groups of the usual junk to leave out from its next run on. |
-| `zone` | string | no |  |  |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/imports/{id}/delete
-
-Remove an import
-
-Take an import off the list. The snapshots it made stay in the repo.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/imports/{id}/run
-
-Run an import now
-
-Run an import now. A stopped or failed one goes on from where it was.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/imports/{id}/stop
-
-Stop an import
-
-Stop an import. What it wrote to the repo stays, and it can go on from there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/junk
-
-The usual junk to leave out
-
-The groups of files that systems, apps and tools leave behind, which a backup or an import can leave out.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `groups` | array of object | yes |  |  |
-| `groups[].id` | string | yes |  |  |
-| `groups[].patterns` | array of string | yes |  | What it leaves out, as restic's --exclude takes it. |
-| `groups[].usual` | boolean | yes |  | Picked for a new backup or import. |
-
-### GET /api/owner/merges
-
-The merges of repos
-
-The merges, newest first, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `merges` | array of object | yes |  |  |
-| `merges[].bytes_per_second` | integer or null | yes |  |  |
-| `merges[].check` | boolean | yes |  |  |
-| `merges[].combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
-| `merges[].done_bytes` | integer | yes |  |  |
-| `merges[].ended_at` | string (date-time) or null | yes |  |  |
-| `merges[].file` | string | yes |  | The file it reads now. |
-| `merges[].folders` | integer | yes |  | Folder lists read so far, while it counts. |
-| `merges[].id` | string | yes |  |  |
-| `merges[].into` | string | yes |  | The name of the new repo. |
-| `merges[].layout` | string | yes |  |  |
-| `merges[].parts` | array of object | yes |  |  |
-| `merges[].parts[].checked` | integer | yes |  | How many were compared with the old ones. |
-| `merges[].parts[].copied` | integer | yes |  | How many of them are in the new repo. |
-| `merges[].parts[].damaged` | array of object | yes |  | Files that could not be read. |
-| `merges[].parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
-| `merges[].parts[].damaged[].problem` | string | yes |  |  |
-| `merges[].parts[].done_bytes` | integer | yes |  |  |
-| `merges[].parts[].files` | integer | yes |  |  |
-| `merges[].parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
-| `merges[].parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
-| `merges[].parts[].left_out[].problem` | string | yes |  |  |
-| `merges[].parts[].repo` | string | yes |  |  |
-| `merges[].parts[].snapshots` | integer | yes |  |  |
-| `merges[].parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
-| `merges[].parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
-| `merges[].parts[].volume` | string | yes |  |  |
-| `merges[].phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
-| `merges[].problem` | string | yes |  | Why it waits or failed. |
-| `merges[].saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
-| `merges[].seconds_left` | integer or null | yes |  |  |
-| `merges[].started_at` | string (date-time) or null | yes |  |  |
-| `merges[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `merges[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `merges[].total_bytes` | integer | yes |  |  |
-| `merges[].written_bytes` | integer | yes |  | How much was written to the new repo. |
-| `other_runs` | boolean | yes |  | A copy of a repo into another runs or waits, so no merge can start. |
-
-### POST /api/owner/merges
-
-Merge repos into a new one
-
-Make a new repo and merge others into it. Every snapshot is copied, and one more holds the newest state of all. The old repos are only read. One merge runs at a time, and it goes on after a restart.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | no | at most 400 characters; default `` | The folder on the drive to put it in, such as backups. Empty for the top of the drive. |
-| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` | clean: a folder for each repo, without the old path above its files. full: a folder for each repo, with the whole old path in it. blended: the old paths of all repos in one tree. |
-| `name` | string | yes | at most 40 characters | The new repo's name: 1 to 40 letters, digits, - or _. Its folder gets this name too. |
-| `password` | string | no | at most 1000 characters; default `` | The new repo's password. Empty makes one. |
-| `repos` | array of object | yes |  |  |
-| `repos[].repo` | string | yes |  |  |
-| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
-| `slot` | integer | yes | 1 to 10 | The slot of the drive to make it on. The drive has to be mounted writable. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `password` | string | yes |  | Of the new repo. Without it nobody can ever read that repo. This is the only time it is shown. |
-
-### POST /api/owner/merges/preview
-
-Preview a merge of repos
-
-What a merge would look like. Nothing is written.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` |  |
-| `repos` | array of object | yes |  |  |
-| `repos[].repo` | string | yes |  |  |
-| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `clashes` | integer | yes |  | Files of a blended tree that differ between repos. The newer one is in the combined snapshot. |
-| `clashes_cut` | boolean | yes |  | There were too many files to compare all of them. |
-| `needed_bytes` | integer | yes |  | The most room the new repo can take, with what has to stay free on its drive. |
-| `volumes` | array of object | yes |  |  |
-| `volumes[].bytes` | integer | yes |  | How large the repo is on its drive. |
-| `volumes[].inside` | array of object | yes |  | What is right in the volume, some of it. |
-| `volumes[].inside[].bytes` | integer | yes |  |  |
-| `volumes[].inside[].files` | integer | yes |  |  |
-| `volumes[].inside[].folder` | boolean | yes |  |  |
-| `volumes[].inside[].name` | string | yes |  |  |
-| `volumes[].more` | integer | yes |  | How much there is that `inside` leaves out. |
-| `volumes[].problem` | string or null | yes |  | Why it cannot be merged now: unknown, not_connected, no_snapshots or not_read. Not set when it can. |
-| `volumes[].repo` | string | yes |  |  |
-| `volumes[].snapshots` | integer | yes |  |  |
-| `volumes[].taken_from` | array of string | yes |  | The old folders whose contents are taken. |
-| `volumes[].volume` | string | yes |  | Its folder in the new repo; empty in a blended tree. |
-
-### POST /api/owner/merges/{id}/add
-
-Add repos to a merge
-
-Merge more repos into the new repo of a merge that is done. It gets one more combined snapshot; the one before stays.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `repos` | array of object | yes |  |  |
-| `repos[].repo` | string | yes |  |  |
-| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/merges/{id}/continue
-
-Continue a merge
-
-Have a stopped or failed merge go on from where it was. Files that could not be read are tried again, unless they are to be left out.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/merges/{id}/delete
-
-Remove a merge from the list
-
-Remove a merge from the list. The new repo stays with all that is in it, and so do the old ones. One that is not done cannot go on afterwards.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/merges/{id}/stop
-
-Stop a merge
-
-Stop a merge. What it copied stays, and it can go on from there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/moves
-
-The moves of repos
-
-The moves of repos, newest first, and how far each is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `moves` | array of object | yes |  |  |
-| `moves[].bytes` | integer | yes |  | How large the repo is. |
-| `moves[].bytes_per_second` | integer or null | yes |  |  |
-| `moves[].done_bytes` | integer | yes |  |  |
-| `moves[].ended_at` | string (date-time) or null | yes |  |  |
-| `moves[].files_left` | integer | yes |  | Files in the old folder that are not restic's, and stayed. |
-| `moves[].from` | object or null | yes |  | Null when the folder was renamed, which leaves nothing at the old place. |
-| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `moves[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `moves[].from.filesystem` | string | yes |  |  |
-| `moves[].from.free_bytes` | integer or null | yes |  |  |
-| `moves[].from.label` | string | yes |  | The name the drive was given. |
-| `moves[].from.model` | string | yes |  |  |
-| `moves[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `moves[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `moves[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `moves[].from.total_bytes` | integer or null | yes |  |  |
-| `moves[].id` | string | yes |  |  |
-| `moves[].keep_old` | boolean | yes |  |  |
-| `moves[].kind` | string | yes |  | move; delete, when only an old copy goes; or undo, when an unfinished new copy goes. |
-| `moves[].moved` | boolean | yes |  | The repo is at its new place. |
-| `moves[].phase` | string or null | yes |  | What it does while it runs: copying, checking, waiting (for a backup to the repo to end), switching or deleting. Null while another move goes first. |
-| `moves[].problem` | string | yes |  | Why it waits or failed. |
-| `moves[].repo` | string | yes |  |  |
-| `moves[].seconds_left` | integer or null | yes |  |  |
-| `moves[].started_at` | string (date-time) or null | yes |  |  |
-| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
-| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
-| `moves[].to` | object or null | yes |  |  |
-| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `moves[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `moves[].to.filesystem` | string | yes |  |  |
-| `moves[].to.free_bytes` | integer or null | yes |  |  |
-| `moves[].to.label` | string | yes |  | The name the drive was given. |
-| `moves[].to.model` | string | yes |  |  |
-| `moves[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `moves[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `moves[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `moves[].to.total_bytes` | integer or null | yes |  |  |
-| `moves[].total_bytes` | integer | yes |  | Of this phase. |
-
-### POST /api/owner/moves/{id}/continue
-
-Continue a move
-
-Have a stopped or failed move go on from where it was.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/moves/{id}/delete
-
-Remove a move from the list
-
-Take a move off the list. An unfinished new copy is deleted; the repo stays where it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/moves/{id}/stop
-
-Stop a move
-
-Stop a move. What it copied stays, and it can go on from there. The repo is used where it was.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/remotes
-
-The remotes
-
-The remotes: those in the server's rclone config, and those added here.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `problem` | string | yes |  | What is wrong with that config as a whole. |
-| `remotes` | array of object | yes |  |  |
-| `remotes[].added` | boolean | yes |  | Added in this app. The others are in the server's own rclone config. |
-| `remotes[].address` | string | yes |  | Its server or bucket, when its settings name one. |
-| `remotes[].domain` | string | yes |  |  |
-| `remotes[].folder` | string | yes |  | The folder on it that everything is below. |
-| `remotes[].kind` | string | yes |  | Such as Samba or Google Drive. |
-| `remotes[].name` | string | yes |  |  |
-| `remotes[].problem` | string | yes |  | Why it cannot be used. Empty when it can. |
-| `remotes[].samba` | boolean | yes |  | Its settings can be changed in the form for Samba shares. |
-| `remotes[].user` | string | yes |  | Of a Samba share that was added here. |
-| `server_config` | string | yes |  | Where the server's own rclone config is looked for: docker.rclone_dir. Empty when it is not. |
-
-### POST /api/owner/remotes/paste
-
-Add remotes from an rclone config
-
-Add remotes from the text of an rclone config. Settings that run programs or read files on the server are refused.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `config` | string | yes | 1 to 100000 characters | One or more sections of an rclone.conf, each beginning with a name such as [photos]. It is kept encrypted, and never shown again. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `replace` | boolean | no | default `false` | Change the ones of these names, which were added here before. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/remotes/samba
-
-Add a Samba share
-
-Add a Samba share, also called an SMB or Windows share, or change one.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `domain` | string | no | at most 200 characters; default `` |  |
-| `folder` | string | no | at most 1000 characters; default `` | The share, and a folder on it if wanted: photos/2024. Empty shows every share. |
-| `name` | string | yes | 1 to 60 characters | What the remote is called here. |
-| `password` | string | no | at most 1000 characters | Kept encrypted, and never shown again. Left out of a change, it stays as it is. |
-| `replace` | boolean | no | default `false` | Change the one of this name, which was added here before. |
-| `server` | string | yes | 1 to 250 characters | The name or address of the computer with the share. |
-| `user` | string | no | at most 200 characters; default `` | Empty for a guest. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/remotes/{name}/check
-
-Test a remote
-
-Connect to a remote, and ask how much room it has.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `free_bytes` | integer or null | yes |  |  |
-| `ok` | boolean | yes |  | Its folder opened. |
-| `problem` | string | yes |  | Why not. |
-| `total_bytes` | integer or null | yes |  | Not every remote says how large it is. |
-
-### POST /api/owner/remotes/{name}/delete
-
-Remove a remote
-
-Forget a remote that was added here. Nothing on it is touched.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/repos
-
-Add a repo
-
-Add a restic repo that is on a drive in a slot, and start reading it.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `missing_files` | string | no | one of `grey`, `hidden`; default `grey` |  |
-| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. |
-| `password` | string | yes | at most 1000 characters | The repo's password. It is tried first, and kept encrypted. |
-| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. On a remote, the repo's folder there. |
-| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
-| `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | The view shown until someone picks another. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/repos/create
-
-Make a new repo
-
-Make a new, empty restic repo on a drive in a slot, for linked computers to back up to.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | no | at most 400 characters; default `` | The folder on the drive or remote to put it in, such as backups. Empty for the top of the drive. |
-| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too. |
-| `password` | string | no | at most 1000 characters; default `` | The repo's password. Empty makes one. |
-| `remote` | string | no | default `` | The remote to make it on. Empty for a drive in a slot. |
-| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to make it on, if it is not on a remote. The drive has to be mounted writable. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `password` | string | yes |  | Without it nobody can ever read the repo again. This is the only time it is shown. |
-
-### POST /api/owner/repos/{name}/accepts-backups
-
-Let computers back up to a repo
-
-Let linked computers add snapshots to an added repo, or no longer. They can never change or remove what is in it.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `accepts` | boolean | yes |  |  |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/repos/{name}/delete
-
-Remove a repo from this app
-
-Remove an added repo from this app, with its saved password and its index. Its maps stay, and the repo itself is not touched.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/repos/{name}/folders/move
-
-Move a folder inside a repo
-
-Move a folder to another place inside its repo, in every snapshot that has it. Each of those is replaced by one with the same date, computer and tags, after all new ones were compared with the old. No file contents are read or written. The old snapshots can be put back on the Clean up screen until the repo is pruned.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
-| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/repos/{name}/folders/preview
-
-Preview a move of a folder
-
-What moving a folder inside its repo would do. Nothing is changed.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
-| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `bytes` | integer | yes |  |  |
-| `clashes` | array of string | yes |  | Paths that two different files would have. With any, the move cannot be done. At most 100. |
-| `clones` | integer | yes |  | Clones of the repo. They keep the old snapshots beside the new ones. |
-| `comes_back` | array of object | yes |  | What saves to the old place, so the folder is there again after its next run. |
-| `comes_back[].kind` | string | yes |  | backup (of a linked computer), import or copy. |
-| `comes_back[].name` | string | yes |  |  |
-| `files` | integer | yes |  | What the newest state of the folder holds. |
-| `follows` | array of string | yes |  | Imports that go to the new place from then on. |
-| `joined` | integer | yes |  | How many of them have something at the new place already, which it is joined with. |
-| `snapshots` | integer | yes |  | How many snapshots have the folder. Each gets one that takes its place. |
-
-### POST /api/owner/repos/{name}/move
-
-Move a repo
-
-Move an added repo to another drive or folder. Every file is copied and read back from the new place before the app uses that, and before anything is deleted. Moves run one after the other, and go on after a restart.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 413, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
-| `keep_old` | boolean | no | default `false` | Leave the old copy where it is. By default it is deleted once every file of the new one was read back. |
-| `remote` | string | no | default `` | The remote to move it to. Empty for a drive in a slot. |
-| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to move it to, if not to a remote. The drive has to be mounted writable. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/repos/{name}/old-copy/delete
-
-Delete an old copy of a repo
-
-Delete the copy a move left at the old place. Only restic's own files go, and only when the repo has every one of them.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it, or the folder on the remote. |
-| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `id` | string | yes |  |  |
-
-### POST /api/owner/repos/{name}/password
-
-Change a repo's saved password
-
-Change the password this app opens an added repo with. The repo's own password stays as it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `name` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `password` | string | yes | at most 1000 characters | It is tried first, so the drive has to be connected. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/owner/restic-jobs
-
-Restic jobs on the server
-
-The restic jobs that run on the server beside this app, and what each repo holds.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `enabled` | boolean | yes |  | docker.restic_jobs_dir is set. |
-| `jobs` | array of object | yes |  |  |
-| `jobs[].message` | string or null | yes |  |  |
-| `jobs[].name` | string | yes |  |  |
-| `jobs[].status` | string | yes |  | running, waiting, stopped, failed, silent or done. A silent one should be running, but no longer tells how it goes. |
-| `jobs[].steps` | array of object | yes |  |  |
-| `jobs[].steps[].bytes_added` | integer or null | yes |  |  |
-| `jobs[].steps[].bytes_done` | integer or null | yes |  |  |
-| `jobs[].steps[].bytes_read` | integer or null | yes |  |  |
-| `jobs[].steps[].bytes_saved` | integer or null | yes |  | What did not have to be stored, as the repo had it already or it was compressed. |
-| `jobs[].steps[].bytes_total` | integer or null | yes |  |  |
-| `jobs[].steps[].count_done` | integer or null | yes |  |  |
-| `jobs[].steps[].count_of` | string | yes |  | What is counted, such as files. |
-| `jobs[].steps[].count_total` | integer or null | yes |  |  |
-| `jobs[].steps[].ended` | string (date-time) or null | yes |  |  |
-| `jobs[].steps[].errors` | integer | yes |  | How many files could not be read so far. |
-| `jobs[].steps[].files` | integer or null | yes |  | How many files a backup went through. |
-| `jobs[].steps[].finish` | string (date-time) or null | yes |  | When it is likely to be done. |
-| `jobs[].steps[].id` | string | yes |  |  |
-| `jobs[].steps[].part` | integer or null | yes |  | Which snapshot it is at, when it goes through several. |
-| `jobs[].steps[].parts` | integer or null | yes |  |  |
-| `jobs[].steps[].percent` | number or null | yes |  | Null while restic is still working it out. |
-| `jobs[].steps[].started` | string (date-time) or null | yes |  |  |
-| `jobs[].steps[].status` | string | yes |  | pending, running, interrupted, failed or done. |
-| `jobs[].steps[].title` | string | yes |  |  |
-| `jobs[].steps[].warning` | string or null | yes |  | What went wrong in a step that is done all the same. |
-| `jobs[].title` | string | yes |  |  |
-| `jobs[].updated` | string (date-time) | yes |  |  |
-| `repos` | array of object | yes |  |  |
-| `repos[].backups` | integer | yes |  |  |
-| `repos[].held_bytes` | integer | yes |  | The size of the files in all backups together. |
-| `repos[].name` | string | yes |  |  |
-| `repos[].stored_bytes` | integer or null | yes |  | What the repo takes on its drive. Null while it was not counted, and for a remote. |
-
-### GET /api/owner/servers
-
-The linked servers
-
-The servers this one is linked with, how each is reached, and what they share.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 404, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `addresses` | array of string | yes |  | Where the others reach that port. |
-| `link_port` | boolean | yes |  | The link port is open: docker.link_address is set. |
-| `name` | string | yes |  | This server, as the others see it. |
-| `repos` | array of object | yes |  | The repos that can be shared. |
-| `repos[].can_add` | boolean | yes |  | A linked server can be let add to it. Those listed in config.yaml are only read. |
-| `repos[].repo` | string | yes |  |  |
-| `servers` | array of object | yes |  |  |
-| `servers[].address` | string | yes |  |  |
-| `servers[].id` | string | yes |  |  |
-| `servers[].last_seen` | string (date-time) or null | yes |  | When either of the two last heard from the other. |
-| `servers[].name` | string | yes |  |  |
-| `servers[].offers` | array of object | yes |  |  |
-| `servers[].offers[].added_as` | string or null | yes |  | The name it was added under here, if it was. |
-| `servers[].offers[].can_add` | boolean | yes |  |  |
-| `servers[].offers[].connected` | boolean | yes |  | Its drive is connected there. |
-| `servers[].offers[].free_bytes` | integer or null | yes |  |  |
-| `servers[].offers[].repo` | string | yes |  | Its name there. |
-| `servers[].offers[].total_bytes` | integer or null | yes |  |  |
-| `servers[].problem` | string | yes |  | Why it is not reached. Empty when it is, or was not tried yet. |
-| `servers[].shares` | array of object | yes |  |  |
-| `servers[].shares[].can_add` | boolean | yes |  | It can add snapshots too. It can never change or delete any. |
-| `servers[].shares[].repo` | string | yes |  |  |
-| `servers[].through` | string or null | yes |  | How it is reached now: lan, tailscale or public. Not set when it is not. |
-| `url` | string | yes |  | The public address they reach this one at. Empty when it has none with HTTPS. |
-
-### POST /api/owner/servers/code
-
-Make a code to link a server
-
-Make a code that links one other server with this one, within 15 minutes.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `code` | string | yes |  | To paste on the other server. It works once. |
-| `expires_at` | string (date-time) | yes |  |  |
-
-### POST /api/owner/servers/find
-
-Find servers on the local network
-
-Look for other servers of this app on the local network. It takes a few seconds. Only those with an open link port are found.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `servers` | array of object | yes |  |  |
-| `servers[].address` | string | yes |  |  |
-| `servers[].linked` | boolean | yes |  |  |
-| `servers[].name` | string | yes |  | What it says it is called. Only its code proves which server it is. |
-
-### POST /api/owner/servers/link
-
-Link a server
-
-Link this server with the one that made a code. Nothing is shared yet.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `address` | string | no | at most 100 characters; default `` | An IP address of the other server that is tried first, with or without a port. It has to be the server of the code. |
-| `code` | string | yes | 1 to 8000 characters | The code the other server made. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/servers/name
-
-Name this server
-
-Change what other servers see this one as.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `name` | string | yes | at most 60 characters | Empty for the name of the computer. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/servers/{id}/check
-
-Try a linked server
-
-Look for the best way to a linked server now, and ask what it shares.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/servers/{id}/delete
-
-Unlink a server
-
-End the link with a server. Neither can use the repos of the other through this app any more. A password it got, and what it copied, stay with it.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/servers/{id}/repos
-
-Add a repo of a linked server
-
-Add a repo that a linked server shares to the repos of this one, to browse it and to copy, merge and clone it. Its files stay there.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `name` | string | no | at most 40 characters; default `` | What it is called here: 1 to 40 letters, digits, - or _. Empty for the same name. |
-| `repo` | string | yes |  | Its name on the other server. |
-
-**Reply 201**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### POST /api/owner/servers/{id}/shares
-
-Share repos with a server
-
-Say which repos a linked server may use. It gets the password of each, which ending the share does not take back. It can never change or delete what is in a repo.
-
-|  |  |
-|---|---|
-| Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 409, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `id` | path | string | yes |  |  |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `add` | array of string | no | default `[]` | The repos it may read and add snapshots to. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `read` | array of string | no | default `[]` | The repos it may read. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/preview
-
-Look at a file
-
-A picture, a PDF, or the start of a text file. Answers 415 for a file that is none of these.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | None, HTTP only: File bytes: MCP messages are JSON. backup_download_url says where to get them. |
-| Errors | 400, 401, 413, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repo` | query | string | no |  |  |
-| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
-| `path` | query | string | no |  | The real path in the snapshot. |
-
-**Reply 200**: The picture or PDF, or the first MiB of a text
-
-Raw bytes, as `application/octet-stream`.
-
-### POST /api/refresh
-
-Look for new snapshots
-
-Look for new and forgotten snapshots now. It runs in the background; list_repos shows how far it is.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, admins |
-| MCP tool | [`refresh_repos`](mcp.md#refresh_repos) |
-| Errors | 400, 401, 403, 409, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-
-**Reply 202**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
-
-### GET /api/repos
-
-The restic repos
-
-The restic repos, what is known of each, and how its scan is doing.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`list_repos`](mcp.md#list_repos) |
-| Errors | 401, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `repos` | array of object | yes |  |  |
-| `repos[].accepts_backups` | boolean | yes |  | Linked computers may add snapshots to it. |
-| `repos[].added` | boolean | yes |  | Added on the Repos screen, where it can be changed. The others are listed in config.yaml. |
-| `repos[].connected` | boolean | yes |  | The drive with the repo is there now. What was read before still shows when it is not, but nothing can be downloaded. |
-| `repos[].files` | integer | yes |  | Different file paths, in all snapshots together. |
-| `repos[].folders` | integer | yes |  |  |
-| `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
-| `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
-| `repos[].location` | object or null | yes |  | Where it is, or was last when it is not connected. Only admins are told. |
-| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
-| `repos[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
-| `repos[].location.filesystem` | string | yes |  |  |
-| `repos[].location.free_bytes` | integer or null | yes |  |  |
-| `repos[].location.label` | string | yes |  | The name the drive was given. |
-| `repos[].location.model` | string | yes |  |  |
-| `repos[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
-| `repos[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
-| `repos[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
-| `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
-| `repos[].location.total_bytes` | integer or null | yes |  |  |
-| `repos[].map` | object or null | yes |  | The newest reconstruction map. |
-| `repos[].map.bytes` | integer | yes |  |  |
-| `repos[].map.files` | integer | yes |  |  |
-| `repos[].map.id` | string | yes |  |  |
-| `repos[].map.made_at` | string (date-time) | yes |  |  |
-| `repos[].map.repo` | string | yes |  |  |
-| `repos[].map.snapshots` | integer | yes |  |  |
-| `repos[].map_problem` | string or null | yes |  | Why the last map was not made. |
-| `repos[].mapping` | boolean | yes |  | A reconstruction map of it is being made. |
-| `repos[].missing_files` | string | yes |  | grey or hidden, until someone picks the other. |
-| `repos[].name` | string | yes |  |  |
-| `repos[].problem` | string or null | yes |  | Why the last scan did not work. |
-| `repos[].scan_seconds` | integer | yes |  |  |
-| `repos[].scanned_at` | string (date-time) or null | yes |  | When the last scan that found something ended. |
-| `repos[].scanning` | boolean | yes |  |  |
-| `repos[].snapshots` | integer | yes |  |  |
-| `repos[].view` | string | yes |  | The view shown until someone picks another. |
-| `repos[].writable` | boolean | yes |  | Its drive is mounted so that this app could write to it. |
-
-### GET /api/search
-
-Find files by name
-
-Find files and folders by name, in all snapshots at once.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`search_backups`](mcp.md#search_backups) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
-| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
-| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
-| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
-| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
-| `q` | query | string | no | at most 300 characters | Every word has to be in the name. A word with a / in it is looked for in the whole path. |
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `more` | boolean | yes |  | There are more matches than the search looks for: use a longer word. |
-| `next` | integer or null | yes |  |  |
-| `rows` | array of object | yes |  |  |
-| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
-| `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
-| `rows[].first_seen` | string (date-time) | yes |  |  |
-| `rows[].kind` | string | yes |  | folder, file, link or other. |
-| `rows[].last_seen` | string (date-time) | yes |  |  |
-| `rows[].missing` | boolean | yes |  | It is not in the latest snapshot of its files. |
-| `rows[].modified` | string (date-time) or null | yes |  | The newest version's own date. |
-| `rows[].moved_from` | integer | yes |  | How many other places it was at before, in the moved view. |
-| `rows[].name` | string | yes |  |  |
-| `rows[].newest` | object | yes |  | Where its newest version is, to download it. |
-| `rows[].newest.path` | string | yes |  | The real path in the snapshot. |
-| `rows[].newest.repo` | string | yes |  |  |
-| `rows[].newest.snapshot` | string | yes |  | The snapshot's id. |
-| `rows[].path` | string | yes |  | Where it is in the tree that was asked for. |
-| `rows[].repos` | array of string | yes |  | The repos that hold it. |
-| `rows[].size` | integer | yes |  | The newest version's size in bytes. A folder's is the total of its files. |
-| `rows[].snapshots` | integer | yes |  | How many snapshots hold it. |
-| `rows[].versions` | integer | yes |  | How many different contents it had. |
-| `total` | integer | yes |  |  |
-
-### GET /api/snapshots
-
-The snapshots
-
-Every snapshot of the repos, newest first.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`list_snapshots`](mcp.md#list_snapshots) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repos` | query | string | no |  | Repo names with commas between them. Default all. |
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `next` | integer or null | yes |  |  |
-| `snapshots` | array of object | yes |  |  |
-| `snapshots[].host` | string | yes |  |  |
-| `snapshots[].id` | string | yes |  |  |
-| `snapshots[].latest` | boolean | yes |  | No later snapshot has the same host and folders. |
-| `snapshots[].paths` | array of string | yes |  | The folders that were backed up, as restic recorded them. |
-| `snapshots[].repo` | string | yes |  |  |
-| `snapshots[].tags` | array of string | yes |  |  |
-| `snapshots[].time` | string (date-time) | yes |  |  |
-| `snapshots[].tops` | array of string | yes |  | Where those folders are in the snapshot. Not the same as paths when restic was run on a relative path. |
-| `snapshots[].user` | string | yes |  |  |
-| `total` | integer | yes |  |  |
-
-### GET /api/tree
-
-Open a folder
-
-What a folder holds, looked at through all snapshots at once. Folders come first.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`list_backup_folder`](mcp.md#list_backup_folder) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
-| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
-| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
-| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
-| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
-| `path` | query | string | no |  | The folder to open. Default the top. |
-| `sort` | query | string | no | one of `name`, `size`, `created`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
-| `dir` | query | string | no | one of `asc`, `desc`; default `asc` |  |
-| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
-| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `next` | integer or null | yes |  |  |
-| `rows` | array of object | yes |  |  |
-| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
-| `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
-| `rows[].first_seen` | string (date-time) | yes |  |  |
-| `rows[].kind` | string | yes |  | folder, file, link or other. |
-| `rows[].last_seen` | string (date-time) | yes |  |  |
-| `rows[].missing` | boolean | yes |  | It is not in the latest snapshot of its files. |
-| `rows[].modified` | string (date-time) or null | yes |  | The newest version's own date. |
-| `rows[].moved_from` | integer | yes |  | How many other places it was at before, in the moved view. |
-| `rows[].name` | string | yes |  |  |
-| `rows[].newest` | object | yes |  | Where its newest version is, to download it. |
-| `rows[].newest.path` | string | yes |  | The real path in the snapshot. |
-| `rows[].newest.repo` | string | yes |  |  |
-| `rows[].newest.snapshot` | string | yes |  | The snapshot's id. |
-| `rows[].path` | string | yes |  | Where it is in the tree that was asked for. |
-| `rows[].repos` | array of string | yes |  | The repos that hold it. |
-| `rows[].size` | integer | yes |  | The newest version's size in bytes. A folder's is the total of its files. |
-| `rows[].snapshots` | integer | yes |  | How many snapshots hold it. |
-| `rows[].versions` | integer | yes |  | How many different contents it had. |
-| `total` | integer | yes |  |  |
-
-### GET /api/versions
-
-The versions of a file
-
-Every version of one file or folder, with the snapshots that hold each.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`list_file_versions`](mcp.md#list_file_versions) |
-| Errors | 400, 401, 429, 503 |
-
-**Parameters**
-
-| Name | In | Type | Required | Limits | Description |
-|---|---|---|---|---|---|
-| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
-| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
-| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
-| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
-| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
-| `path` | query | string | no |  | The file or folder, as list_backup_folder or search_backups gave it. |
-| `folder` | query | boolean | no |  | Set for a folder. |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `moved_from` | array of string | yes |  | Where the file was before. |
-| `moved_to` | string or null | yes |  | Where the file is now. |
-| `versions` | array of object | yes |  | Newest first. |
-| `versions[].content` | integer | yes |  | Versions with the same number have the same content. |
-| `versions[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
-| `versions[].files` | integer or null | yes |  |  |
-| `versions[].kind` | string | yes |  |  |
-| `versions[].last_seen` | string (date-time) | yes |  |  |
-| `versions[].likely` | boolean | yes |  | The content could not be compared, because each repo cuts big files its own way: the size and the date are the same, so it is likely the same. |
-| `versions[].modified` | string (date-time) or null | yes |  |  |
-| `versions[].path` | string | yes |  | The real path it had. |
-| `versions[].repo` | string | yes |  |  |
-| `versions[].size` | integer | yes |  |  |
-| `versions[].snapshots` | array of string | yes |  | The ids of the snapshots that hold this version, oldest first. |
-| `versions[].target` | string or null | yes |  | Where a link points. |
-
-### GET /api/view-settings
-
-Your view settings
-
-How your account looks at the repos. An empty value was never chosen.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`get_view_settings`](mcp.md#get_view_settings) |
-| Errors | 401, 429, 503 |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
-| `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
-| `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
-| `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
-| `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
-| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
-| `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
-
-### POST /api/view-settings
-
-Change your view settings
-
-Keep how your account looks at the repos. Replaces the whole set.
-
-|  |  |
-|---|---|
-| Who may call | browser session or API key, anyone signed in |
-| MCP tool | [`set_view_settings`](mcp.md#set_view_settings) |
-| Errors | 400, 401, 403, 429, 503 |
-
-**Request body**
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
-| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
-| `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
-| `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
-| `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
-| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
-| `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
-
-**Reply 200**: Success
-
-| Field | Type | Required | Limits | Description |
-|---|---|---|---|---|
-| `ok` | boolean | yes |  |  |
 
 ## Account
 
@@ -7549,6 +4334,3220 @@ Prometheus metrics
 
 Text, as `text/plain`.
 
+## Backups
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/compare`](#get-apicompare) | Compare two snapshots | browser session or API key, anyone signed in |
+| GET | [`/api/copies`](#get-apicopies) | Other copies of a file | browser session or API key, anyone signed in |
+| GET | [`/api/download`](#get-apidownload) | Download a file or a folder | browser session or API key, anyone signed in |
+| GET | [`/api/duplicates`](#get-apiduplicates) | Files kept twice | browser session or API key, anyone signed in |
+| GET | [`/api/maps`](#get-apimaps) | The reconstruction maps | browser session or API key, admins |
+| POST | [`/api/maps`](#post-apimaps) | Make a reconstruction map | browser session or API key, admins |
+| GET | [`/api/maps/download`](#get-apimapsdownload) | Download a reconstruction map | browser session or API key, admins |
+| GET | [`/api/owner/cleanup`](#get-apiownercleanup) | Snapshots to clean up | browser session only, the owner |
+| GET | [`/api/owner/cleanup/only`](#get-apiownercleanuponly) | What only one snapshot has | browser session only, the owner |
+| POST | [`/api/owner/cleanup/remove`](#post-apiownercleanupremove) | Remove a snapshot | browser session only, the owner |
+| POST | [`/api/owner/cleanup/removed/{id}/put-back`](#post-apiownercleanupremovedidput-back) | Put a snapshot back | browser session only, the owner |
+| GET | [`/api/owner/clients`](#get-apiownerclients) | The linked computers | browser session only, the owner |
+| POST | [`/api/owner/clients/install`](#post-apiownerclientsinstall) | Link a new computer | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}`](#post-apiownerclientsid) | Change a linked computer | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/delete`](#post-apiownerclientsiddelete) | Unlink a computer | browser session only, the owner |
+| GET | [`/api/owner/clients/{id}/folders`](#get-apiownerclientsidfolders) | Look in a computer's folder | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks`](#post-apiownerclientsidtasks) | Add a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}`](#post-apiownerclientsidtaskstask) | Change a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/cancel`](#post-apiownerclientsidtaskstaskcancel) | Stop a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/delete`](#post-apiownerclientsidtaskstaskdelete) | Remove a backup | browser session only, the owner |
+| POST | [`/api/owner/clients/{id}/tasks/{task}/run`](#post-apiownerclientsidtaskstaskrun) | Run a backup now | browser session only, the owner |
+| GET | [`/api/owner/clients/{id}/tasks/{task}/runs`](#get-apiownerclientsidtaskstaskruns) | The runs of a backup | browser session only, the owner |
+| GET | [`/api/owner/clones`](#get-apiownerclones) | The clones of repos | browser session only, the owner |
+| POST | [`/api/owner/clones`](#post-apiownerclones) | Clone a repo | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}`](#post-apiownerclonesid) | Change a clone | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/delete`](#post-apiownerclonesiddelete) | Remove a clone | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/run`](#post-apiownerclonesidrun) | Bring a clone up to date | browser session only, the owner |
+| POST | [`/api/owner/clones/{id}/stop`](#post-apiownerclonesidstop) | Stop a clone | browser session only, the owner |
+| GET | [`/api/owner/copies`](#get-apiownercopies) | The copies of repos into others | browser session only, the owner |
+| POST | [`/api/owner/copies`](#post-apiownercopies) | Copy a repo into another | browser session only, the owner |
+| POST | [`/api/owner/copies/preview`](#post-apiownercopiespreview) | Preview a copy of a repo into another | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/continue`](#post-apiownercopiesidcontinue) | Continue a copy | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/delete`](#post-apiownercopiesiddelete) | Remove a copy from the list | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/new`](#post-apiownercopiesidnew) | Copy what is new | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/schedule`](#post-apiownercopiesidschedule) | Schedule a copy | browser session only, the owner |
+| POST | [`/api/owner/copies/{id}/stop`](#post-apiownercopiesidstop) | Stop a copy | browser session only, the owner |
+| GET | [`/api/owner/drives`](#get-apiownerdrives) | Drives and the repos on them | browser session only, the owner |
+| GET | [`/api/owner/folder-moves`](#get-apiownerfolder-moves) | The moves of folders | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/continue`](#post-apiownerfolder-movesidcontinue) | Continue a move of a folder | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/delete`](#post-apiownerfolder-movesiddelete) | Remove a move of a folder from the list | browser session only, the owner |
+| POST | [`/api/owner/folder-moves/{id}/stop`](#post-apiownerfolder-movesidstop) | Stop a move of a folder | browser session only, the owner |
+| GET | [`/api/owner/import-folders`](#get-apiownerimport-folders) | Folders that can be imported | browser session only, the owner |
+| GET | [`/api/owner/imports`](#get-apiownerimports) | The imports | browser session only, the owner |
+| POST | [`/api/owner/imports`](#post-apiownerimports) | Import a folder into a repo | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}`](#post-apiownerimportsid) | Change an import | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/delete`](#post-apiownerimportsiddelete) | Remove an import | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/run`](#post-apiownerimportsidrun) | Run an import now | browser session only, the owner |
+| POST | [`/api/owner/imports/{id}/stop`](#post-apiownerimportsidstop) | Stop an import | browser session only, the owner |
+| GET | [`/api/owner/junk`](#get-apiownerjunk) | The usual junk to leave out | browser session only, the owner |
+| GET | [`/api/owner/merges`](#get-apiownermerges) | The merges of repos | browser session only, the owner |
+| POST | [`/api/owner/merges`](#post-apiownermerges) | Merge repos into a new one | browser session only, the owner |
+| POST | [`/api/owner/merges/preview`](#post-apiownermergespreview) | Preview a merge of repos | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/add`](#post-apiownermergesidadd) | Add repos to a merge | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/continue`](#post-apiownermergesidcontinue) | Continue a merge | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/delete`](#post-apiownermergesiddelete) | Remove a merge from the list | browser session only, the owner |
+| POST | [`/api/owner/merges/{id}/stop`](#post-apiownermergesidstop) | Stop a merge | browser session only, the owner |
+| GET | [`/api/owner/moves`](#get-apiownermoves) | The moves of repos | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/continue`](#post-apiownermovesidcontinue) | Continue a move | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/delete`](#post-apiownermovesiddelete) | Remove a move from the list | browser session only, the owner |
+| POST | [`/api/owner/moves/{id}/stop`](#post-apiownermovesidstop) | Stop a move | browser session only, the owner |
+| GET | [`/api/owner/remotes`](#get-apiownerremotes) | The remotes | browser session only, the owner |
+| POST | [`/api/owner/remotes/paste`](#post-apiownerremotespaste) | Add remotes from an rclone config | browser session only, the owner |
+| POST | [`/api/owner/remotes/samba`](#post-apiownerremotessamba) | Add a Samba share | browser session only, the owner |
+| POST | [`/api/owner/remotes/{name}/check`](#post-apiownerremotesnamecheck) | Test a remote | browser session only, the owner |
+| POST | [`/api/owner/remotes/{name}/delete`](#post-apiownerremotesnamedelete) | Remove a remote | browser session only, the owner |
+| POST | [`/api/owner/repos`](#post-apiownerrepos) | Add a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/create`](#post-apiownerreposcreate) | Make a new repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/accepts-backups`](#post-apiownerreposnameaccepts-backups) | Let computers back up to a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/delete`](#post-apiownerreposnamedelete) | Remove a repo from this app | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/folders/move`](#post-apiownerreposnamefoldersmove) | Move a folder inside a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/folders/preview`](#post-apiownerreposnamefolderspreview) | Preview a move of a folder | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/move`](#post-apiownerreposnamemove) | Move a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/old-copy/delete`](#post-apiownerreposnameold-copydelete) | Delete an old copy of a repo | browser session only, the owner |
+| POST | [`/api/owner/repos/{name}/password`](#post-apiownerreposnamepassword) | Change a repo's saved password | browser session only, the owner |
+| GET | [`/api/owner/restic-jobs`](#get-apiownerrestic-jobs) | Restic jobs on the server | browser session only, the owner |
+| GET | [`/api/owner/servers`](#get-apiownerservers) | The linked servers | browser session only, the owner |
+| POST | [`/api/owner/servers/code`](#post-apiownerserverscode) | Make a code to link a server | browser session only, the owner |
+| POST | [`/api/owner/servers/find`](#post-apiownerserversfind) | Find servers on the local network | browser session only, the owner |
+| POST | [`/api/owner/servers/link`](#post-apiownerserverslink) | Link a server | browser session only, the owner |
+| POST | [`/api/owner/servers/name`](#post-apiownerserversname) | Name this server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/check`](#post-apiownerserversidcheck) | Try a linked server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/delete`](#post-apiownerserversiddelete) | Unlink a server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/repos`](#post-apiownerserversidrepos) | Add a repo of a linked server | browser session only, the owner |
+| POST | [`/api/owner/servers/{id}/shares`](#post-apiownerserversidshares) | Share repos with a server | browser session only, the owner |
+| GET | [`/api/preview`](#get-apipreview) | Look at a file | browser session or API key, anyone signed in |
+| POST | [`/api/refresh`](#post-apirefresh) | Look for new snapshots | browser session or API key, admins |
+| GET | [`/api/repos`](#get-apirepos) | The restic repos | browser session or API key, anyone signed in |
+| GET | [`/api/search`](#get-apisearch) | Find files by name | browser session or API key, anyone signed in |
+| GET | [`/api/snapshots`](#get-apisnapshots) | The snapshots | browser session or API key, anyone signed in |
+| GET | [`/api/tree`](#get-apitree) | Open a folder | browser session or API key, anyone signed in |
+| GET | [`/api/versions`](#get-apiversions) | The versions of a file | browser session or API key, anyone signed in |
+| GET | [`/api/view-settings`](#get-apiview-settings) | Your view settings | browser session or API key, anyone signed in |
+| POST | [`/api/view-settings`](#post-apiview-settings) | Change your view settings | browser session or API key, anyone signed in |
+
+### GET /api/compare
+
+Compare two snapshots
+
+What differs between two snapshots in one folder. A folder is listed as changed when anything below it differs: open it to see what.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`compare_snapshots`](mcp.md#compare_snapshots) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  | The repo of the first snapshot. |
+| `snapshot` | query | string | no |  |  |
+| `with_repo` | query | string or null | no |  | The repo of the second snapshot. Default the same. |
+| `with_snapshot` | query | string | no |  |  |
+| `path` | query | string or null | no |  | The folder to compare. Default the top. |
+| `paths` | query | string | no | one of `backup`, `full`; default `backup` | As in list_backup_folder. With backup, folders backed up from different places line up by name. |
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `rows` | array of object | yes |  |  |
+| `rows[].after` | object or null | yes |  | Where it is in the second snapshot, to download it. |
+| `rows[].after.path` | string | yes |  | The real path in the snapshot. |
+| `rows[].after.repo` | string | yes |  |  |
+| `rows[].after.snapshot` | string | yes |  | The snapshot's id. |
+| `rows[].before` | object or null | yes |  | Where it is in the first snapshot, to download it. |
+| `rows[].before.path` | string | yes |  | The real path in the snapshot. |
+| `rows[].before.repo` | string | yes |  |  |
+| `rows[].before.snapshot` | string | yes |  | The snapshot's id. |
+| `rows[].kind` | string | yes |  |  |
+| `rows[].modified_after` | string (date-time) or null | yes |  |  |
+| `rows[].modified_before` | string (date-time) or null | yes |  |  |
+| `rows[].name` | string | yes |  |  |
+| `rows[].path` | string | yes |  |  |
+| `rows[].size_after` | integer or null | yes |  |  |
+| `rows[].size_before` | integer or null | yes |  |  |
+| `rows[].status` | string | yes |  | added, removed, changed, or likely_same when the repos cut the file differently and only its size and date could be compared. |
+| `total` | integer | yes |  |  |
+
+### GET /api/copies
+
+Other copies of a file
+
+Where else a file's content is, in any repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`find_copies`](mcp.md#find_copies) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  |  |
+| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
+| `path` | query | string | no |  | The real path in the snapshot. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `copies` | array of object | yes |  |  |
+| `copies[].current` | boolean | yes |  | It is in the latest snapshot there. |
+| `copies[].likely` | boolean | yes |  | Only the name, the size and the date are the same. |
+| `copies[].path` | string | yes |  |  |
+| `copies[].repo` | string | yes |  |  |
+| `copies[].size` | integer | yes |  |  |
+
+### GET /api/download
+
+Download a file or a folder
+
+The file's bytes as they were in that snapshot, or a folder as an archive.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`backup_download_url`](mcp.md#backup_download_url) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  |  |
+| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
+| `path` | query | string | no |  | The real path in the snapshot. |
+| `archive` | query | string | no | one of `zip`, `tar`; default `zip` | How to pack a folder. |
+
+**Reply 200**: The file, always as an attachment
+
+Raw bytes, as `application/octet-stream`.
+
+### GET /api/duplicates
+
+Files kept twice
+
+Files of 1 KiB and more that are in the latest snapshots of a repo more than once, largest waste first. restic itself stores such copies once: the waste is on the computer that was backed up.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_backup_duplicates`](mcp.md#list_backup_duplicates) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repos` | query | string | no |  | Repo names with commas between them. Default all. |
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `rows` | array of object | yes |  |  |
+| `rows[].count` | integer | yes |  |  |
+| `rows[].paths` | array of string | yes |  | Where they are; at most 50 of them. |
+| `rows[].repo` | string | yes |  |  |
+| `rows[].size` | integer | yes |  | The size of one copy. |
+| `rows[].snapshot` | string or null | yes |  | A snapshot that holds the first of them. |
+| `rows[].waste` | integer | yes |  | What the copies after the first take. |
+| `total` | integer | yes |  |  |
+
+### GET /api/maps
+
+The reconstruction maps
+
+The reconstruction maps, newest first, those of removed repos included. A map is everything in a repo but the contents of the files, still encrypted with the repo's password.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`list_repo_maps`](mcp.md#list_repo_maps) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `maps` | array of object | yes |  |  |
+| `maps[].bytes` | integer | yes |  |  |
+| `maps[].files` | integer | yes |  |  |
+| `maps[].id` | string | yes |  |  |
+| `maps[].made_at` | string (date-time) | yes |  |  |
+| `maps[].repo` | string | yes |  |  |
+| `maps[].snapshots` | integer | yes |  |  |
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `total` | integer | yes |  |  |
+
+### POST /api/maps
+
+Make a reconstruction map
+
+Make a reconstruction map of a repo now. It runs in the background; list_repos shows when it is done. No new one is made when the repo has not changed since the last.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`make_repo_map`](mcp.md#make_repo_map) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `repo` | string | yes |  |  |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/maps/download
+
+Download a reconstruction map
+
+A reconstruction map as a tar. Unpacked, it is a folder restic can list the files of.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`repo_map_download_url`](mcp.md#repo_map_download_url) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | query | string | no |  | As GET /api/maps gave it. |
+
+**Reply 200**: The map, always as an attachment
+
+Text, as `application/x-tar`.
+
+### GET /api/owner/cleanup
+
+Snapshots to clean up
+
+The snapshots that another one makes needless, as when a backup was run again for the files it could not read, and those that were removed and can be put back.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `leftovers` | array of object | yes |  |  |
+| `leftovers[].host` | string | yes |  |  |
+| `leftovers[].keep` | string | yes |  | The snapshot of the same computer, date and folders that has everything this one has. |
+| `leftovers[].missing_files` | integer | yes |  | How many files that one has and this one does not. |
+| `leftovers[].paths` | array of string | yes |  |  |
+| `leftovers[].repo` | string | yes |  |  |
+| `leftovers[].snapshot` | string | yes |  |  |
+| `leftovers[].tags` | array of string | yes |  |  |
+| `leftovers[].time` | string (date-time) | yes |  |  |
+| `removed` | array of object | yes |  |  |
+| `removed[].host` | string | yes |  |  |
+| `removed[].id` | string | yes |  |  |
+| `removed[].paths` | array of string | yes |  |  |
+| `removed[].removed_at` | string (date-time) or null | yes |  |  |
+| `removed[].repo` | string | yes |  |  |
+| `removed[].snapshot` | string | yes |  |  |
+| `removed[].tags` | array of string | yes |  |  |
+| `removed[].time` | string (date-time) | yes |  |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].name` | string | yes |  |  |
+| `repos[].problem` | string or null | yes |  | Why nothing can be removed from it now: in_config, remote, not_connected, read_only or in_use. Null when it can. |
+
+### GET /api/owner/cleanup/only
+
+What only one snapshot has
+
+What would be in no snapshot of its repo any more if this one was removed.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  |  |
+| `snapshot` | query | string | no |  | The whole id of a snapshot. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bytes` | integer | yes |  |  |
+| `files` | integer | yes |  | How many files no other snapshot of the repo has, at any path. |
+| `some` | array of string | yes |  | The paths of some of them. |
+
+### POST /api/owner/cleanup/remove
+
+Remove a snapshot
+
+Take a snapshot off a repo's list. No file contents are deleted, so this frees no space, and the snapshot can be put back until somebody prunes the repo with restic.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `keep` | string | no | default `` | The snapshot that has everything it has. restic compares the two first, and nothing is removed if that is not so. Empty to remove it whatever others have. |
+| `lost_files` | integer | no | default `0` | Without keep: how many files that no other snapshot has may go, as GET /api/owner/cleanup/only gave it. With more than that, nothing is removed. |
+| `repo` | string | yes |  |  |
+| `snapshot` | string | yes |  | The whole id of the snapshot to remove. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | What puts it back. |
+
+### POST /api/owner/cleanup/removed/{id}/put-back
+
+Put a snapshot back
+
+Put a removed snapshot back, with its old id. It is refused when the repo no longer has all of its files.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/clients
+
+The linked computers
+
+The linked computers, and what each backs up.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clients` | array of object | yes |  |  |
+| `clients[].drives` | array of object | yes |  |  |
+| `clients[].drives[].free_bytes` | integer | yes |  |  |
+| `clients[].drives[].name` | string | yes |  |  |
+| `clients[].drives[].path` | string | yes |  |  |
+| `clients[].drives[].total_bytes` | integer | yes |  |  |
+| `clients[].home` | string | yes |  |  |
+| `clients[].hostname` | string | yes |  |  |
+| `clients[].id` | string | yes |  |  |
+| `clients[].last_seen` | string (date-time) or null | yes |  |  |
+| `clients[].name` | string | yes |  |  |
+| `clients[].online` | boolean | yes |  |  |
+| `clients[].ssh_host` | string | yes |  | The chosen host of its ssh config. Empty for HTTPS. |
+| `clients[].ssh_hosts` | array of string | yes |  |  |
+| `clients[].ssh_problem` | string | yes |  | Why the chosen host does not work. |
+| `clients[].system` | string | yes |  |  |
+| `clients[].tasks` | array of object | yes |  |  |
+| `clients[].tasks[].at` | string or null | yes |  | HH:MM by the computer's own clock. Null runs only when asked. |
+| `clients[].tasks[].drive_name` | string | yes |  |  |
+| `clients[].tasks[].excludes` | array of string | yes |  |  |
+| `clients[].tasks[].id` | string | yes |  |  |
+| `clients[].tasks[].last_run` | object or null | yes |  |  |
+| `clients[].tasks[].last_run.bytes_added` | integer | yes |  | What the repo grew by. |
+| `clients[].tasks[].last_run.bytes_done` | integer | yes |  |  |
+| `clients[].tasks[].last_run.bytes_total` | integer | yes |  |  |
+| `clients[].tasks[].last_run.ended_at` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].last_run.files_changed` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_done` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_new` | integer | yes |  |  |
+| `clients[].tasks[].last_run.files_total` | integer | yes |  |  |
+| `clients[].tasks[].last_run.id` | string | yes |  |  |
+| `clients[].tasks[].last_run.problem` | string | yes |  |  |
+| `clients[].tasks[].last_run.snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
+| `clients[].tasks[].last_run.started_at` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].last_run.state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
+| `clients[].tasks[].last_success` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].missing` | boolean | yes |  | It is due, and its drive or folder is not there. |
+| `clients[].tasks[].name` | string | yes |  |  |
+| `clients[].tasks[].next` | string (date-time) or null | yes |  |  |
+| `clients[].tasks[].path` | string | yes |  |  |
+| `clients[].tasks[].paused` | boolean | yes |  |  |
+| `clients[].tasks[].repo` | string | yes |  |  |
+| `clients[].tasks[].skip` | array of string | yes |  | The groups of junk it leaves out. |
+| `clients[].tasks[].wanted` | boolean | yes |  | A run was asked for and has not started yet. |
+| `clients[].via` | string | yes |  | ssh or https. |
+| `systems` | array of string | yes |  | The systems this server has a client for. |
+
+### POST /api/owner/clients/install
+
+Link a new computer
+
+Make the token of an install command. It links one computer, within 15 minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | no | at most 60 characters; default `` | What to call the computer. Empty takes the name it has itself. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `expires_at` | string (date-time) | yes |  |  |
+| `token` | string | yes |  | For the install command. It works once. |
+
+### POST /api/owner/clients/{id}
+
+Change a linked computer
+
+Rename a computer, or choose how it reaches this server.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string or null | no | 1 to 60 characters | Left out stays as it is. |
+| `ssh_host` | string or null | no | at most 255 characters | A host of its ssh config to reach this server through, or empty for HTTPS. Left out stays as it is. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/delete
+
+Unlink a computer
+
+Unlink a computer. It can no longer reach this server. What it backed up stays.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/clients/{id}/folders
+
+Look in a computer's folder
+
+The folders in a folder of a linked computer, asked of it now.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `path` | query | string | no | at most 4000 characters |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  | There are more than these. |
+| `folders` | array of string | yes |  |  |
+| `problem` | string | yes |  | Why the computer could not open the folder. |
+
+### POST /api/owner/clients/{id}/tasks
+
+Add a backup
+
+Back up a folder of a linked computer. The files on the computer are only read.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM by the computer's own clock, for a daily backup. Left out runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
+| `name` | string | yes | 1 to 60 characters |  |
+| `path` | string | yes | 1 to 4000 characters | The whole path of the folder on that computer. |
+| `repo` | string | yes |  | A repo that accepts backups. By default a computer has one of its own; computers that share one store what they have in common once, and each can read all of it. |
+| `skip` | array of string or null | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `task` | string | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}
+
+Change a backup
+
+Change a backup. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM, or empty for one that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string or null | no |  |  |
+| `name` | string or null | no | 1 to 60 characters |  |
+| `paused` | boolean or null | no |  |  |
+| `repo` | string or null | no |  |  |
+| `skip` | array of string or null | no |  | Groups of the usual junk to leave out from its next run on. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/cancel
+
+Stop a backup
+
+Stop a backup that is running, or that waits for its computer. What was sent stays, so the next run goes on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/delete
+
+Remove a backup
+
+Remove a backup and its history. Its snapshots stay in the repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clients/{id}/tasks/{task}/run
+
+Run a backup now
+
+Run a backup now, or as soon as its computer is connected.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/clients/{id}/tasks/{task}/runs
+
+The runs of a backup
+
+How a backup went, the newest run first. The last 50 are kept.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+| `task` | path | string | yes |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `runs` | array of object | yes |  |  |
+| `runs[].bytes_added` | integer | yes |  | What the repo grew by. |
+| `runs[].bytes_done` | integer | yes |  |  |
+| `runs[].bytes_total` | integer | yes |  |  |
+| `runs[].ended_at` | string (date-time) or null | yes |  |  |
+| `runs[].files_changed` | integer | yes |  |  |
+| `runs[].files_done` | integer | yes |  |  |
+| `runs[].files_new` | integer | yes |  |  |
+| `runs[].files_total` | integer | yes |  |  |
+| `runs[].id` | string | yes |  |  |
+| `runs[].problem` | string | yes |  |  |
+| `runs[].snapshot` | string | yes |  | Empty when nothing had changed since the last one. |
+| `runs[].started_at` | string (date-time) or null | yes |  |  |
+| `runs[].state` | string | yes |  | running, done, partial, failed or cancelled. A partial one has a snapshot, but some files could not be read. |
+
+### GET /api/owner/clones
+
+The clones of repos
+
+The clones of repos, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clones` | array of object | yes |  |  |
+| `clones[].at` | string or null | yes |  |  |
+| `clones[].bytes` | integer | yes |  | How large the repo was at the last look. |
+| `clones[].bytes_per_second` | integer or null | yes |  |  |
+| `clones[].done_bytes` | integer | yes |  |  |
+| `clones[].ended_at` | string (date-time) or null | yes |  |  |
+| `clones[].id` | string | yes |  |  |
+| `clones[].last_success` | string (date-time) or null | yes |  | The clone has all the repo had then. |
+| `clones[].next_at` | string (date-time) or null | yes |  |  |
+| `clones[].paused` | boolean | yes |  |  |
+| `clones[].phase` | string or null | yes |  | What it does while it runs: copying or checking. Null while another clone goes first. |
+| `clones[].problem` | string | yes |  | Why it waits or failed. |
+| `clones[].repo` | string | yes |  |  |
+| `clones[].retry_at` | string (date-time) or null | yes |  |  |
+| `clones[].seconds_left` | integer or null | yes |  |  |
+| `clones[].sent_bytes` | integer | yes |  |  |
+| `clones[].sent_files` | integer | yes |  | What this run, or the last one, sent. |
+| `clones[].started_at` | string (date-time) or null | yes |  |  |
+| `clones[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `clones[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `clones[].to` | object | yes |  |  |
+| `clones[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `clones[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `clones[].to.filesystem` | string | yes |  |  |
+| `clones[].to.free_bytes` | integer or null | yes |  |  |
+| `clones[].to.label` | string | yes |  | The name the drive was given. |
+| `clones[].to.model` | string | yes |  |  |
+| `clones[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `clones[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `clones[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `clones[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `clones[].to.total_bytes` | integer or null | yes |  |  |
+| `clones[].total_bytes` | integer | yes |  | Of this phase. |
+| `clones[].whole` | boolean | yes |  | All of the repo was there once, and was read back. |
+| `clones[].zone` | string | yes |  |  |
+| `old_on_remotes` | array of object | yes |  |  |
+| `old_on_remotes[].folder` | string | yes |  |  |
+| `old_on_remotes[].remote` | string | yes |  |  |
+| `old_on_remotes[].repo` | string | yes |  |  |
+
+### POST /api/owner/clones
+
+Clone a repo
+
+Keep a clone of a repo on another drive or on a remote, made now and, if wanted, brought up to date every day. The first run reads every file back. Later ones send only what is new. Nothing is ever removed from the clone.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM to bring the clone up to date every day. Left out, it is cloned once. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
+| `remote` | string | no | default `` | The remote to clone it to. Empty for a drive in a slot. |
+| `repo` | string | yes |  | An added repo. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to clone it to, if not to a remote. The drive has to be mounted writable. |
+| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/clones/{id}
+
+Change a clone
+
+Change when a clone is brought up to date. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM, or empty for one that is brought up to date only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `paused` | boolean or null | no |  |  |
+| `zone` | string or null | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clones/{id}/delete
+
+Remove a clone
+
+No longer keep a clone. Its files stay as an old copy of the repo, unless they are to be deleted.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `delete_files` | boolean | no | default `false` | Delete its files too: only restic's own, and only when the repo has every one of them. A clone that never was whole is always deleted. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clones/{id}/run
+
+Bring a clone up to date
+
+Bring a clone up to date now. A stopped or failed one goes on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/clones/{id}/stop
+
+Stop a clone
+
+Stop cloning. What was sent stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/copies
+
+The copies of repos into others
+
+The copies of repos into others, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `copies` | array of object | yes |  |  |
+| `copies[].at` | string or null | yes |  | When it runs each day, HH:MM. Not set when it does not. |
+| `copies[].from` | string | yes |  | The repo that is copied. |
+| `copies[].last_start` | string (date-time) or null | yes |  | When it last ran by itself, also when nothing was new. |
+| `copies[].last_success` | string (date-time) or null | yes |  | When everything was last copied. |
+| `copies[].new_snapshots` | integer | yes |  | How many snapshots it got since, as far as it was read. |
+| `copies[].next_at` | string (date-time) or null | yes |  | When it runs next by itself. One copy or merge runs at a time, so it can be later. |
+| `copies[].paused` | boolean | yes |  |  |
+| `copies[].work` | object | yes |  | How far it is. It has one part, and no combined snapshot. |
+| `copies[].work.bytes_per_second` | integer or null | yes |  |  |
+| `copies[].work.check` | boolean | yes |  |  |
+| `copies[].work.combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
+| `copies[].work.done_bytes` | integer | yes |  |  |
+| `copies[].work.ended_at` | string (date-time) or null | yes |  |  |
+| `copies[].work.file` | string | yes |  | The file it reads now. |
+| `copies[].work.folders` | integer | yes |  | Folder lists read so far, while it counts. |
+| `copies[].work.id` | string | yes |  |  |
+| `copies[].work.into` | string | yes |  | The name of the new repo. |
+| `copies[].work.layout` | string | yes |  |  |
+| `copies[].work.parts` | array of object | yes |  |  |
+| `copies[].work.parts[].checked` | integer | yes |  | How many were compared with the old ones. |
+| `copies[].work.parts[].copied` | integer | yes |  | How many of them are in the new repo. |
+| `copies[].work.parts[].damaged` | array of object | yes |  | Files that could not be read. |
+| `copies[].work.parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
+| `copies[].work.parts[].damaged[].problem` | string | yes |  |  |
+| `copies[].work.parts[].done_bytes` | integer | yes |  |  |
+| `copies[].work.parts[].files` | integer | yes |  |  |
+| `copies[].work.parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
+| `copies[].work.parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
+| `copies[].work.parts[].left_out[].problem` | string | yes |  |  |
+| `copies[].work.parts[].repo` | string | yes |  |  |
+| `copies[].work.parts[].snapshots` | integer | yes |  |  |
+| `copies[].work.parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
+| `copies[].work.parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
+| `copies[].work.parts[].volume` | string | yes |  |  |
+| `copies[].work.phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
+| `copies[].work.problem` | string | yes |  | Why it waits or failed. |
+| `copies[].work.saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
+| `copies[].work.seconds_left` | integer or null | yes |  |  |
+| `copies[].work.started_at` | string (date-time) or null | yes |  |  |
+| `copies[].work.state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `copies[].work.stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `copies[].work.total_bytes` | integer | yes |  |  |
+| `copies[].work.written_bytes` | integer | yes |  | How much was written to the new repo. |
+| `copies[].zone` | string | yes |  |  |
+| `other_runs` | boolean | yes |  | A merge runs or waits, so no copy can start. |
+| `targets` | array of object | yes |  | Every repo, and whether it can be copied into. |
+| `targets[].problem` | string or null | yes |  | Why nothing can be copied into it now: in_config, not_connected or read_only. Not set when it can. |
+| `targets[].repo` | string | yes |  |  |
+
+### POST /api/owner/copies
+
+Copy a repo into another
+
+Copy the snapshots of a repo into another repo. Files are cut again for the other repo, so what it has already is not stored twice, and a snapshot that it has is not made twice. One copy or merge runs at a time, and it goes on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | Every day at this time too, HH:MM: what is new by then. |
+| `both_ways` | boolean | no | default `false` | Copy what the other repo has into this one too, each day. It makes a second copy, which begins when this one is done. |
+| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes |  | The repo whose snapshots are copied. It is only read. |
+| `into` | string | yes |  | The repo they are added to. It keeps its password and all that is in it. |
+| `snapshots` | array of string | no | default `[]` | The whole IDs of the snapshots to copy. Empty for all. |
+| `zone` | string | no | default `UTC` | The time zone of that clock, such as Europe/Berlin. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/copies/preview
+
+Preview a copy of a repo into another
+
+Whether one repo can be copied into another, and the room it can take. Nothing is written.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes |  | The repo whose snapshots are copied. |
+| `into` | string | yes |  | The repo they are added to. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `free_bytes` | integer or null | yes |  | Not set when the place does not say. |
+| `needed_bytes` | integer | yes |  | The most room it can take, with what has to stay free on the drive. |
+| `snapshots` | integer | yes |  | How many snapshots there are to copy. |
+
+### POST /api/owner/copies/{id}/continue
+
+Continue a copy
+
+Have a stopped or failed copy go on from where it was. Files that could not be read are tried again, unless they are to be left out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/delete
+
+Remove a copy from the list
+
+Remove a copy from the list. The snapshots it made stay. One that is not done cannot go on afterwards.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/new
+
+Copy what is new
+
+Copy the snapshots that were made since a copy was last started. Those that were not picked then stay out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/schedule
+
+Schedule a copy
+
+Have a copy send what is new every day, or change when. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM, or empty for a copy that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `paused` | boolean or null | no |  |  |
+| `zone` | string or null | no |  | The time zone of that clock, such as Europe/Berlin. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/copies/{id}/stop
+
+Stop a copy
+
+Stop a copy. What it copied stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/drives
+
+Drives and the repos on them
+
+The drives in the slots, and the restic repos found on them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bays` | array of object | yes |  | The bays of the drive enclosure, when restic.bays lists them. |
+| `bays[].device` | string | yes |  | Its name on the server now, such as sdb. |
+| `bays[].drive` | object or null | yes |  |  |
+| `bays[].drive.bytes` | integer | yes |  |  |
+| `bays[].drive.model` | string | yes |  |  |
+| `bays[].drive.serial` | string | yes |  |  |
+| `bays[].fixed_device` | string | yes |  | The name the bay always has, such as /dev/bay/1. Empty without a udev rule for it. |
+| `bays[].kind` | string | yes |  | server or desktop. Empty is not known. |
+| `bays[].last_drive` | object or null | yes |  | The last drive that was in it. |
+| `bays[].last_drive.bytes` | integer | yes |  |  |
+| `bays[].last_drive.model` | string | yes |  |  |
+| `bays[].last_drive.serial` | string | yes |  |  |
+| `bays[].last_seen` | string (date-time) or null | yes |  |  |
+| `bays[].number` | integer | yes |  |  |
+| `bays[].own_sector_bytes` | integer or null | yes |  | Bytes in a sector, as the drive has it. |
+| `bays[].parts` | array of object | yes |  |  |
+| `bays[].parts[].bytes` | integer | yes |  |  |
+| `bays[].parts[].device` | string | yes |  |  |
+| `bays[].parts[].filesystem` | string | yes |  |  |
+| `bays[].parts[].label` | string | yes |  |  |
+| `bays[].parts[].slots` | array of integer | yes |  | The slots it is in. |
+| `bays[].recording` | string | yes |  | CMR or SMR. Empty is not known. |
+| `bays[].rpm` | integer or null | yes |  | Turns a minute. |
+| `bays[].sector_bytes` | integer or null | yes |  | Bytes in a sector, as computers see it. |
+| `bays[].slots` | array of integer | yes |  | The slots its drive is in. |
+| `bays[].status` | string | yes |  | offline, empty, not_mounted, not_answering or ok. |
+| `bays[].table` | string | yes |  | gpt or dos. Empty is no partition table. |
+| `bays[].usb_speed` | integer or null | yes |  | Megabits a second. |
+| `count` | integer | yes |  | How many slots there are, the empty ones included. |
+| `cut` | boolean | yes |  | There were too many folders to look in all of them. |
+| `enabled` | boolean | yes |  | docker.slots_dir is set. |
+| `repos` | array of object | yes |  |  |
+| `repos[].added_as` | string or null | yes |  | The name it was added under, if it was. |
+| `repos[].full_path` | string | yes |  | The whole path on the server. |
+| `repos[].is_clone` | boolean | yes |  | It is a clone that is kept up to date (GET /api/owner/clones). |
+| `repos[].old_copy` | boolean | yes |  | It is not that repo, but the copy a move left at its old place. |
+| `repos[].path` | string | yes |  | Below the slots folder, such as 1/backups/photos. |
+| `repos[].slot` | integer | yes |  |  |
+| `repos[].stored_bytes` | integer or null | yes |  | What it takes on the drive. Null while it was not counted yet. |
+| `slots` | array of object | yes |  | The slots with something in them. |
+| `slots[].free_bytes` | integer or null | yes |  |  |
+| `slots[].location` | object | yes |  |  |
+| `slots[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `slots[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `slots[].location.filesystem` | string | yes |  |  |
+| `slots[].location.free_bytes` | integer or null | yes |  |  |
+| `slots[].location.label` | string | yes |  | The name the drive was given. |
+| `slots[].location.model` | string | yes |  |  |
+| `slots[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `slots[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `slots[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `slots[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `slots[].location.total_bytes` | integer or null | yes |  |  |
+| `slots[].number` | integer | yes |  |  |
+| `slots[].takes_repos` | boolean | yes |  | A new repo can be made on it. |
+| `slots[].writable` | boolean | yes |  | The drive is mounted so that this app could write to it. It only does for repos that accept backups, but read-only is safer. |
+
+### GET /api/owner/folder-moves
+
+The moves of folders
+
+The moves of folders inside repos, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moves` | array of object | yes |  |  |
+| `moves[].clashes` | array of string | yes |  | Paths that two different files would have. |
+| `moves[].done` | integer | yes |  |  |
+| `moves[].ended_at` | string (date-time) or null | yes |  |  |
+| `moves[].from` | string | yes |  |  |
+| `moves[].id` | string | yes |  |  |
+| `moves[].phase` | string or null | yes |  | What it does while it runs: reading, writing, checking or replacing. Null while another goes first. |
+| `moves[].problem` | string | yes |  | Why it waits or failed. |
+| `moves[].repo` | string | yes |  |  |
+| `moves[].snapshots` | integer | yes |  | How many snapshots have the folder. |
+| `moves[].started_at` | string (date-time) or null | yes |  |  |
+| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `moves[].to` | string | yes |  |  |
+| `moves[].total` | integer | yes |  | Snapshots, of this phase. |
+| `moves[].unfinished` | boolean | yes |  | Some new snapshots were made, and it is not done. |
+
+### POST /api/owner/folder-moves/{id}/continue
+
+Continue a move of a folder
+
+Have a stopped or failed move of a folder go on. Snapshots that came since are moved too.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/folder-moves/{id}/delete
+
+Remove a move of a folder from the list
+
+Take a move of a folder off the list. The snapshots stay as they are.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/folder-moves/{id}/stop
+
+Stop a move of a folder
+
+Stop a move of a folder. New snapshots that it made stay beside the old ones until it goes on.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/import-folders
+
+Folders that can be imported
+
+What is in a folder that can be imported: on a remote, or on a drive in a slot.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `remote` | query | string | no | default `` | The remote to look on. Empty for the drives in the slots. |
+| `path` | query | string | no | at most 4000 characters; default `` | The folder to look in. On a drive it begins with the slot: 1/Photos. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  | There are more folders than these. |
+| `files` | integer | yes |  | How many files are in it, not counting those in its folders. |
+| `folders` | array of string | yes |  |  |
+| `problem` | string | yes |  | Why it does not open. |
+
+### GET /api/owner/imports
+
+The imports
+
+The imports, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `imports` | array of object | yes |  |  |
+| `imports[].at` | string or null | yes |  |  |
+| `imports[].bytes` | integer | yes |  |  |
+| `imports[].bytes_per_second` | integer or null | yes |  |  |
+| `imports[].can_rename` | boolean | yes |  | Some were left out for their name, and would not be with rename. |
+| `imports[].done_bytes` | integer | yes |  |  |
+| `imports[].done_files` | integer | yes |  | How far it is through all there is, with the files that did not change. |
+| `imports[].ended_at` | string (date-time) or null | yes |  |  |
+| `imports[].excludes` | array of string | yes |  |  |
+| `imports[].file` | string | yes |  | The file it reads now. |
+| `imports[].files` | integer | yes |  |  |
+| `imports[].folder` | string | yes |  | The folder on the remote. |
+| `imports[].folders` | integer | yes |  | What this run looked at and read. A file that did not change is not read. |
+| `imports[].from` | object or null | yes |  | The folder on a drive. Null for a remote. |
+| `imports[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `imports[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `imports[].from.filesystem` | string | yes |  |  |
+| `imports[].from.free_bytes` | integer or null | yes |  |  |
+| `imports[].from.label` | string | yes |  | The name the drive was given. |
+| `imports[].from.model` | string | yes |  |  |
+| `imports[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `imports[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `imports[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `imports[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `imports[].from.total_bytes` | integer or null | yes |  |  |
+| `imports[].id` | string | yes |  |  |
+| `imports[].last_success` | string (date-time) or null | yes |  |  |
+| `imports[].live` | boolean | yes |  | It works now. One that runs and is not live waits for another import. |
+| `imports[].name` | string | yes |  |  |
+| `imports[].next_at` | string (date-time) or null | yes |  |  |
+| `imports[].paused` | boolean | yes |  |  |
+| `imports[].problem` | string | yes |  | Why it waits or failed. |
+| `imports[].put` | string | yes |  |  |
+| `imports[].remote` | string | yes |  | Empty for a drive. |
+| `imports[].rename` | boolean | yes |  | Files with the same name in one folder get new names in the repo. |
+| `imports[].renamed` | integer | yes |  | How many files or folders got a new name in the last run. |
+| `imports[].repo` | string | yes |  |  |
+| `imports[].retry_at` | string (date-time) or null | yes |  |  |
+| `imports[].skip` | array of string | yes |  | The groups of junk it leaves out. |
+| `imports[].skipped` | array of object | yes |  | Files that did not read: the first 200, and how many there were. |
+| `imports[].skipped[].path` | string | yes |  |  |
+| `imports[].skipped[].problem` | string | yes |  |  |
+| `imports[].skipped_count` | integer | yes |  |  |
+| `imports[].snapshot` | string | yes |  | The newest snapshot it made. |
+| `imports[].started_at` | string (date-time) or null | yes |  |  |
+| `imports[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `imports[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `imports[].total_bytes` | integer or null | yes |  |  |
+| `imports[].total_files` | integer or null | yes |  | All there is. Null until it is counted, and when it does not run. |
+| `imports[].unchanged` | boolean | yes |  | The last run found nothing new, so it made no snapshot. |
+| `imports[].written` | integer | yes |  | What of it the repo did not have yet, compressed. |
+| `imports[].zone` | string | yes |  |  |
+
+### POST /api/owner/imports
+
+Import a folder into a repo
+
+Import a folder into a repo as a snapshot, now and, if wanted, every day. Files go straight from there into the repo. Those that did not change since the last time are not read again.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM to import every day. Left out, it runs once. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string | no | default `[]` | Patterns of files to leave out, as restic's --exclude takes them. |
+| `folder` | string | no | at most 4000 characters; default `` | The folder to import, with everything below it. On a drive it begins with the slot: 1/Photos. |
+| `name` | string | yes | 1 to 60 characters |  |
+| `put` | string | yes | at most 1000 characters | The folder the files get in the repo, such as /gdrive/Photos. |
+| `remote` | string | no | default `` | The remote to import from. Empty for a drive in a slot. |
+| `rename` | boolean | no | default `true` | Google Drive can have files with the same name in one folder. All but one get a new name in the repo, such as Essay (2).docx. Without this they are left out. |
+| `repo` | string | yes |  | An added repo on a drive that is mounted writable. |
+| `skip` | array of string or null | no |  | Groups of the usual junk to leave out, from GET /api/owner/junk. Left out, it is the usual ones. |
+| `zone` | string | no | default `UTC` | The time zone of that time, such as Europe/Berlin. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/imports/{id}
+
+Change an import
+
+Change an import. What is left out stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `at` | string or null | no |  | HH:MM, or empty for one that runs only when asked. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `excludes` | array of string or null | no |  | For its next run. |
+| `name` | string or null | no | 1 to 60 characters |  |
+| `paused` | boolean or null | no |  |  |
+| `rename` | boolean or null | no |  | Give files with the same name in one folder new names from its next run on. |
+| `skip` | array of string or null | no |  | Groups of the usual junk to leave out from its next run on. |
+| `zone` | string or null | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/delete
+
+Remove an import
+
+Take an import off the list. The snapshots it made stay in the repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/run
+
+Run an import now
+
+Run an import now. A stopped or failed one goes on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/imports/{id}/stop
+
+Stop an import
+
+Stop an import. What it wrote to the repo stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/junk
+
+The usual junk to leave out
+
+The groups of files that systems, apps and tools leave behind, which a backup or an import can leave out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `groups` | array of object | yes |  |  |
+| `groups[].id` | string | yes |  |  |
+| `groups[].patterns` | array of string | yes |  | What it leaves out, as restic's --exclude takes it. |
+| `groups[].usual` | boolean | yes |  | Picked for a new backup or import. |
+
+### GET /api/owner/merges
+
+The merges of repos
+
+The merges, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `merges` | array of object | yes |  |  |
+| `merges[].bytes_per_second` | integer or null | yes |  |  |
+| `merges[].check` | boolean | yes |  |  |
+| `merges[].combined` | string or null | yes |  | The snapshot that holds the newest state of everything, once it is made. |
+| `merges[].done_bytes` | integer | yes |  |  |
+| `merges[].ended_at` | string (date-time) or null | yes |  |  |
+| `merges[].file` | string | yes |  | The file it reads now. |
+| `merges[].folders` | integer | yes |  | Folder lists read so far, while it counts. |
+| `merges[].id` | string | yes |  |  |
+| `merges[].into` | string | yes |  | The name of the new repo. |
+| `merges[].layout` | string | yes |  |  |
+| `merges[].parts` | array of object | yes |  |  |
+| `merges[].parts[].checked` | integer | yes |  | How many were compared with the old ones. |
+| `merges[].parts[].copied` | integer | yes |  | How many of them are in the new repo. |
+| `merges[].parts[].damaged` | array of object | yes |  | Files that could not be read. |
+| `merges[].parts[].damaged[].path` | string | yes |  | Where it would be in the new repo. |
+| `merges[].parts[].damaged[].problem` | string | yes |  |  |
+| `merges[].parts[].done_bytes` | integer | yes |  |  |
+| `merges[].parts[].files` | integer | yes |  |  |
+| `merges[].parts[].left_out` | array of object | yes |  | Such files that the merge goes on without. |
+| `merges[].parts[].left_out[].path` | string | yes |  | Where it would be in the new repo. |
+| `merges[].parts[].left_out[].problem` | string | yes |  |  |
+| `merges[].parts[].repo` | string | yes |  |  |
+| `merges[].parts[].snapshots` | integer | yes |  |  |
+| `merges[].parts[].state` | string | yes |  | queued, reading, copying, checking or done. |
+| `merges[].parts[].total_bytes` | integer | yes |  | How much there is to read, and to read back where that was asked for. 0 until it was counted. |
+| `merges[].parts[].volume` | string | yes |  |  |
+| `merges[].phase` | string or null | yes |  | What it does while it runs: reading, copying, checking, combining or closing. |
+| `merges[].problem` | string | yes |  | Why it waits or failed. |
+| `merges[].saved_bytes` | integer | yes |  | How much did not have to be written, as it was there already. |
+| `merges[].seconds_left` | integer or null | yes |  |  |
+| `merges[].started_at` | string (date-time) or null | yes |  |  |
+| `merges[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `merges[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `merges[].total_bytes` | integer | yes |  |  |
+| `merges[].written_bytes` | integer | yes |  | How much was written to the new repo. |
+| `other_runs` | boolean | yes |  | A copy of a repo into another runs or waits, so no merge can start. |
+
+### POST /api/owner/merges
+
+Merge repos into a new one
+
+Make a new repo and merge others into it. Every snapshot is copied, and one more holds the newest state of all. The old repos are only read. One merge runs at a time, and it goes on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `check` | boolean | no | default `true` | Read every file back at the end and compare it. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | no | at most 400 characters; default `` | The folder on the drive to put it in, such as backups. Empty for the top of the drive. |
+| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` | clean: a folder for each repo, without the old path above its files. full: a folder for each repo, with the whole old path in it. blended: the old paths of all repos in one tree. |
+| `name` | string | yes | at most 40 characters | The new repo's name: 1 to 40 letters, digits, - or _. Its folder gets this name too. |
+| `password` | string | no | at most 1000 characters; default `` | The new repo's password. Empty makes one. |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+| `slot` | integer | yes | 1 to 10 | The slot of the drive to make it on. The drive has to be mounted writable. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+| `password` | string | yes |  | Of the new repo. Without it nobody can ever read that repo. This is the only time it is shown. |
+
+### POST /api/owner/merges/preview
+
+Preview a merge of repos
+
+What a merge would look like. Nothing is written.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `layout` | string | no | one of `clean`, `full`, `blended`; default `clean` |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clashes` | integer | yes |  | Files of a blended tree that differ between repos. The newer one is in the combined snapshot. |
+| `clashes_cut` | boolean | yes |  | There were too many files to compare all of them. |
+| `needed_bytes` | integer | yes |  | The most room the new repo can take, with what has to stay free on its drive. |
+| `volumes` | array of object | yes |  |  |
+| `volumes[].bytes` | integer | yes |  | How large the repo is on its drive. |
+| `volumes[].inside` | array of object | yes |  | What is right in the volume, some of it. |
+| `volumes[].inside[].bytes` | integer | yes |  |  |
+| `volumes[].inside[].files` | integer | yes |  |  |
+| `volumes[].inside[].folder` | boolean | yes |  |  |
+| `volumes[].inside[].name` | string | yes |  |  |
+| `volumes[].more` | integer | yes |  | How much there is that inside leaves out. |
+| `volumes[].problem` | string or null | yes |  | Why it cannot be merged now: unknown, not_connected, no_snapshots or not_read. Not set when it can. |
+| `volumes[].repo` | string | yes |  |  |
+| `volumes[].snapshots` | integer | yes |  |  |
+| `volumes[].taken_from` | array of string | yes |  | The old folders whose contents are taken. |
+| `volumes[].volume` | string | yes |  | Its folder in the new repo; empty in a blended tree. |
+
+### POST /api/owner/merges/{id}/add
+
+Add repos to a merge
+
+Merge more repos into the new repo of a merge that is done. It gets one more combined snapshot; the one before stays.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `repos` | array of object | yes |  |  |
+| `repos[].repo` | string | yes |  |  |
+| `repos[].volume` | string | no | at most 450 characters; default `` | The folder it gets in the new repo: a name, or up to 4 with / between. Not used in a blended tree. The repo's name when empty. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/continue
+
+Continue a merge
+
+Have a stopped or failed merge go on from where it was. Files that could not be read are tried again, unless they are to be left out.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `leave_out_damaged` | boolean | no | default `false` | Go on without the files that could not be read. The merge keeps a list of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/delete
+
+Remove a merge from the list
+
+Remove a merge from the list. The new repo stays with all that is in it, and so do the old ones. One that is not done cannot go on afterwards.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/merges/{id}/stop
+
+Stop a merge
+
+Stop a merge. What it copied stays, and it can go on from there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/moves
+
+The moves of repos
+
+The moves of repos, newest first, and how far each is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moves` | array of object | yes |  |  |
+| `moves[].bytes` | integer | yes |  | How large the repo is. |
+| `moves[].bytes_per_second` | integer or null | yes |  |  |
+| `moves[].done_bytes` | integer | yes |  | Of this phase. |
+| `moves[].ended_at` | string (date-time) or null | yes |  |  |
+| `moves[].files_left` | integer | yes |  | Files in the old folder that are not restic's, and stayed. |
+| `moves[].from` | object or null | yes |  | Null when the folder was renamed, which leaves nothing at the old place. |
+| `moves[].from.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `moves[].from.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `moves[].from.filesystem` | string | yes |  |  |
+| `moves[].from.free_bytes` | integer or null | yes |  |  |
+| `moves[].from.label` | string | yes |  | The name the drive was given. |
+| `moves[].from.model` | string | yes |  |  |
+| `moves[].from.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `moves[].from.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `moves[].from.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `moves[].from.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `moves[].from.total_bytes` | integer or null | yes |  |  |
+| `moves[].id` | string | yes |  |  |
+| `moves[].keep_old` | boolean | yes |  |  |
+| `moves[].kind` | string | yes |  | move; delete, when only an old copy goes; or undo, when an unfinished new copy goes. |
+| `moves[].moved` | boolean | yes |  | The repo is at its new place. |
+| `moves[].phase` | string or null | yes |  | What it does while it runs: copying, checking, waiting (for a backup to the repo to end), switching or deleting. Null while another move goes first. |
+| `moves[].problem` | string | yes |  | Why it waits or failed. |
+| `moves[].repo` | string | yes |  |  |
+| `moves[].seconds_left` | integer or null | yes |  |  |
+| `moves[].started_at` | string (date-time) or null | yes |  |  |
+| `moves[].state` | string | yes |  | running, waiting, stopped, failed or done. |
+| `moves[].stopping` | boolean | yes |  | It was asked to stop and is about to. |
+| `moves[].to` | object or null | yes |  |  |
+| `moves[].to.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `moves[].to.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `moves[].to.filesystem` | string | yes |  |  |
+| `moves[].to.free_bytes` | integer or null | yes |  |  |
+| `moves[].to.label` | string | yes |  | The name the drive was given. |
+| `moves[].to.model` | string | yes |  |  |
+| `moves[].to.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `moves[].to.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `moves[].to.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `moves[].to.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `moves[].to.total_bytes` | integer or null | yes |  |  |
+| `moves[].total_bytes` | integer | yes |  | Of this phase. |
+
+### POST /api/owner/moves/{id}/continue
+
+Continue a move
+
+Have a stopped or failed move go on from where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/moves/{id}/delete
+
+Remove a move from the list
+
+Take a move off the list. An unfinished new copy is deleted; the repo stays where it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/moves/{id}/stop
+
+Stop a move
+
+Stop a move. What it copied stays, and it can go on from there. The repo is used where it was.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/remotes
+
+The remotes
+
+The remotes: those in the server's rclone config, and those added here.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `problem` | string | yes |  | What is wrong with that config as a whole. |
+| `remotes` | array of object | yes |  |  |
+| `remotes[].added` | boolean | yes |  | Added in this app. The others are in the server's own rclone config. |
+| `remotes[].address` | string | yes |  | Its server or bucket, when its settings name one. |
+| `remotes[].domain` | string | yes |  |  |
+| `remotes[].folder` | string | yes |  | The folder on it that everything is below. |
+| `remotes[].kind` | string | yes |  | Such as Samba or Google Drive. |
+| `remotes[].name` | string | yes |  |  |
+| `remotes[].problem` | string | yes |  | Why it cannot be used. Empty when it can. |
+| `remotes[].samba` | boolean | yes |  | Its settings can be changed in the form for Samba shares. |
+| `remotes[].user` | string | yes |  | Of a Samba share that was added here. |
+| `server_config` | string | yes |  | Where the server's own rclone config is looked for: docker.rclone_dir. Empty when it is not. |
+
+### POST /api/owner/remotes/paste
+
+Add remotes from an rclone config
+
+Add remotes from the text of an rclone config. Settings that run programs or read files on the server are refused.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `config` | string | yes | 1 to 100000 characters | One or more sections of an rclone.conf, each beginning with a name such as [photos]. It is kept encrypted, and never shown again. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `replace` | boolean | no | default `false` | Change the ones of these names, which were added here before. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/remotes/samba
+
+Add a Samba share
+
+Add a Samba share, also called an SMB or Windows share, or change one.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `domain` | string | no | at most 200 characters; default `` |  |
+| `folder` | string | no | at most 1000 characters; default `` | The share, and a folder on it if wanted: photos/2024. Empty shows every share. |
+| `name` | string | yes | 1 to 60 characters | What the remote is called here. |
+| `password` | string or null | no | at most 1000 characters | Kept encrypted, and never shown again. Left out of a change, it stays as it is. |
+| `replace` | boolean | no | default `false` | Change the one of this name, which was added here before. |
+| `server` | string | yes | 1 to 250 characters | The name or address of the computer with the share. |
+| `user` | string | no | at most 200 characters; default `` | Empty for a guest. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/remotes/{name}/check
+
+Test a remote
+
+Connect to a remote, and ask how much room it has.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `free_bytes` | integer or null | yes |  |  |
+| `ok` | boolean | yes |  | Its folder opened. |
+| `problem` | string | yes |  | Why not. |
+| `total_bytes` | integer or null | yes |  | Not every remote says how large it is. |
+
+### POST /api/owner/remotes/{name}/delete
+
+Remove a remote
+
+Forget a remote that was added here. Nothing on it is touched.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos
+
+Add a repo
+
+Add a restic repo that is on a drive in a slot, and start reading it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `missing_files` | string | no | one of `grey`, `hidden`; default `grey` |  |
+| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. |
+| `password` | string | yes | at most 1000 characters | The repo's password. It is tried first, and kept encrypted. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it. On a remote, the repo's folder there. |
+| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
+| `view` | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | The view shown until someone picks another. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/create
+
+Make a new repo
+
+Make a new, empty restic repo on a drive in a slot, for linked computers to back up to.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | no | at most 400 characters; default `` | The folder on the drive or remote to put it in, such as backups. Empty for the top of the drive. |
+| `name` | string | yes | at most 40 characters | 1 to 40 letters, digits, - or _. No other repo may have it. Its folder gets this name too. |
+| `password` | string | no | at most 1000 characters; default `` | The repo's password. Empty makes one. |
+| `remote` | string | no | default `` | The remote to make it on. Empty for a drive in a slot. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to make it on, if it is not on a remote. The drive has to be mounted writable. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `password` | string | yes |  | Without it nobody can ever read the repo again. This is the only time it is shown. |
+
+### POST /api/owner/repos/{name}/accepts-backups
+
+Let computers back up to a repo
+
+Let linked computers add snapshots to an added repo, or no longer. They can never change or remove what is in it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `accepts` | boolean | yes |  |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/delete
+
+Remove a repo from this app
+
+Remove an added repo from this app, with its saved password and its index. Its maps stay, and the repo itself is not touched.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/repos/{name}/folders/move
+
+Move a folder inside a repo
+
+Move a folder to another place inside its repo, in every snapshot that has it. Each of those is replaced by one with the same date, computer and tags, after all new ones were compared with the old. No file contents are read or written. The old snapshots can be put back on the Clean up screen until the repo is pruned.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
+| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/repos/{name}/folders/preview
+
+Preview a move of a folder
+
+What moving a folder inside its repo would do. Nothing is changed.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `from` | string | yes | 1 to 4000 characters | The folder's whole path in the repo, such as /Misc/Notes. GET /api/tree with paths=full gives it. |
+| `to` | string | yes | 1 to 4000 characters | The whole path it gets, with its name: /School/Notes. Folders on the way are made. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bytes` | integer | yes |  |  |
+| `clashes` | array of string | yes |  | Paths that two different files would have. With any, the move cannot be done. At most 100. |
+| `clones` | integer | yes |  | Clones of the repo. They keep the old snapshots beside the new ones. |
+| `comes_back` | array of object | yes |  | What saves to the old place, so the folder is there again after its next run. |
+| `comes_back[].kind` | string | yes |  | backup (of a linked computer), import or copy. |
+| `comes_back[].name` | string | yes |  |  |
+| `files` | integer | yes |  | What the newest state of the folder holds. |
+| `follows` | array of string | yes |  | Imports that go to the new place from then on. |
+| `joined` | integer | yes |  | How many of them have something at the new place already, which it is joined with. |
+| `snapshots` | integer | yes |  | How many snapshots have the folder. Each gets one that takes its place. |
+
+### POST /api/owner/repos/{name}/move
+
+Move a repo
+
+Move an added repo to another drive or folder. Every file is copied and read back from the new place before the app uses that, and before anything is deleted. Moves run one after the other, and go on after a restart.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `folder` | string | yes | 1 to 500 characters | The whole folder on that drive or remote, such as backups/photos. It must not be there yet. |
+| `keep_old` | boolean | no | default `false` | Leave the old copy where it is. By default it is deleted once every file of the new one was read back. |
+| `remote` | string | no | default `` | The remote to move it to. Empty for a drive in a slot. |
+| `slot` | integer | no | 1 to 10; default `1` | The slot of the drive to move it to, if not to a remote. The drive has to be mounted writable. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/repos/{name}/old-copy/delete
+
+Delete an old copy of a repo
+
+Delete the copy a move left at the old place. Only restic's own files go, and only when the repo has every one of them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `path` | string | yes | at most 4000 characters | As GET /api/owner/drives gave it, or the folder on the remote. |
+| `remote` | string | no | default `` | The remote it is on. Empty for a drive in a slot. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+
+### POST /api/owner/repos/{name}/password
+
+Change a repo's saved password
+
+Change the password this app opens an added repo with. The repo's own password stays as it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `name` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `password` | string | yes | at most 1000 characters | It is tried first, so the drive has to be connected. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/restic-jobs
+
+Restic jobs on the server
+
+The restic jobs that run on the server beside this app, and what each repo holds.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `enabled` | boolean | yes |  | docker.restic_jobs_dir is set. |
+| `jobs` | array of object | yes |  |  |
+| `jobs[].message` | string or null | yes |  |  |
+| `jobs[].name` | string | yes |  |  |
+| `jobs[].status` | string | yes |  | running, waiting, stopped, failed, silent or done. A silent one should be running, but no longer tells how it goes. |
+| `jobs[].steps` | array of object | yes |  |  |
+| `jobs[].steps[].bytes_added` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_done` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_read` | integer or null | yes |  |  |
+| `jobs[].steps[].bytes_saved` | integer or null | yes |  | What did not have to be stored, as the repo had it already or it was compressed. |
+| `jobs[].steps[].bytes_total` | integer or null | yes |  |  |
+| `jobs[].steps[].count_done` | integer or null | yes |  |  |
+| `jobs[].steps[].count_of` | string | yes |  | What is counted, such as files. |
+| `jobs[].steps[].count_total` | integer or null | yes |  |  |
+| `jobs[].steps[].ended` | string (date-time) or null | yes |  |  |
+| `jobs[].steps[].errors` | integer | yes |  | How many files could not be read so far. |
+| `jobs[].steps[].files` | integer or null | yes |  | How many files a backup went through. |
+| `jobs[].steps[].finish` | string (date-time) or null | yes |  | When it is likely to be done. |
+| `jobs[].steps[].id` | string | yes |  |  |
+| `jobs[].steps[].part` | integer or null | yes |  | Which snapshot it is at, when it goes through several. |
+| `jobs[].steps[].parts` | integer or null | yes |  |  |
+| `jobs[].steps[].percent` | number or null | yes |  | Null while restic is still working it out. |
+| `jobs[].steps[].started` | string (date-time) or null | yes |  |  |
+| `jobs[].steps[].status` | string | yes |  | pending, running, interrupted, failed or done. |
+| `jobs[].steps[].title` | string | yes |  |  |
+| `jobs[].steps[].warning` | string or null | yes |  | What went wrong in a step that is done all the same. |
+| `jobs[].title` | string | yes |  |  |
+| `jobs[].updated` | string (date-time) | yes |  |  |
+| `repos` | array of object | yes |  |  |
+| `repos[].backups` | integer | yes |  |  |
+| `repos[].held_bytes` | integer | yes |  | The size of the files in all backups together. |
+| `repos[].name` | string | yes |  |  |
+| `repos[].stored_bytes` | integer or null | yes |  | What the repo takes on its drive. Null while it was not counted, and for a remote. |
+
+### GET /api/owner/servers
+
+The linked servers
+
+The servers this one is linked with, how each is reached, and what they share.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `addresses` | array of string | yes |  | Where the others reach that port. |
+| `link_port` | boolean | yes |  | The link port is open: docker.link_address is set. |
+| `name` | string | yes |  | This server, as the others see it. |
+| `repos` | array of object | yes |  | The repos that can be shared. |
+| `repos[].can_add` | boolean | yes |  | A linked server can be let add to it. Those listed in config.yaml are only read. |
+| `repos[].repo` | string | yes |  |  |
+| `servers` | array of object | yes |  |  |
+| `servers[].address` | string | yes |  |  |
+| `servers[].id` | string | yes |  |  |
+| `servers[].last_seen` | string (date-time) or null | yes |  | When either of the two last heard from the other. |
+| `servers[].name` | string | yes |  |  |
+| `servers[].offers` | array of object | yes |  |  |
+| `servers[].offers[].added_as` | string or null | yes |  | The name it was added under here, if it was. |
+| `servers[].offers[].can_add` | boolean | yes |  |  |
+| `servers[].offers[].connected` | boolean | yes |  | Its drive is connected there. |
+| `servers[].offers[].free_bytes` | integer or null | yes |  |  |
+| `servers[].offers[].repo` | string | yes |  | Its name there. |
+| `servers[].offers[].total_bytes` | integer or null | yes |  |  |
+| `servers[].problem` | string | yes |  | Why it is not reached. Empty when it is, or was not tried yet. |
+| `servers[].shares` | array of object | yes |  |  |
+| `servers[].shares[].can_add` | boolean | yes |  | It can add snapshots too. It can never change or delete any. |
+| `servers[].shares[].repo` | string | yes |  |  |
+| `servers[].through` | string or null | yes |  | How it is reached now: lan, tailscale or public. Not set when it is not. |
+| `url` | string | yes |  | The public address they reach this one at. Empty when it has none with HTTPS. |
+
+### POST /api/owner/servers/code
+
+Make a code to link a server
+
+Make a code that links one other server with this one, within 15 minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `code` | string | yes |  | To paste on the other server. It works once. |
+| `expires_at` | string (date-time) | yes |  |  |
+
+### POST /api/owner/servers/find
+
+Find servers on the local network
+
+Look for other servers of this app on the local network. It takes a few seconds. Only those with an open link port are found.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `servers` | array of object | yes |  |  |
+| `servers[].address` | string | yes |  |  |
+| `servers[].linked` | boolean | yes |  |  |
+| `servers[].name` | string | yes |  | What it says it is called. Only its code proves which server it is. |
+
+### POST /api/owner/servers/link
+
+Link a server
+
+Link this server with the one that made a code. Nothing is shared yet.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `address` | string | no | at most 100 characters; default `` | An IP address of the other server that is tried first, with or without a port. It has to be the server of the code. |
+| `code` | string | yes | 1 to 8000 characters | The code the other server made. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/name
+
+Name this server
+
+Change what other servers see this one as.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | at most 60 characters | Empty for the name of the computer. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/check
+
+Try a linked server
+
+Look for the best way to a linked server now, and ask what it shares.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/delete
+
+Unlink a server
+
+End the link with a server. Neither can use the repos of the other through this app any more. A password it got, and what it copied, stay with it.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/repos
+
+Add a repo of a linked server
+
+Add a repo that a linked server shares to the repos of this one, to browse it and to copy, merge and clone it. Its files stay there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | no | at most 40 characters; default `` | What it is called here: 1 to 40 letters, digits, - or _. Empty for the same name. |
+| `repo` | string | yes |  | Its name on the other server. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/servers/{id}/shares
+
+Share repos with a server
+
+Say which repos a linked server may use. It gets the password of each, which ending the share does not take back. It can never change or delete what is in a repo.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `add` | array of string | no | default `[]` | The repos it may read and add snapshots to. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `read` | array of string | no | default `[]` | The repos it may read. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/preview
+
+Look at a file
+
+A picture, a PDF, or the start of a text file. Answers 415 for a file that is none of these.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: File bytes: MCP messages are JSON. backup_download_url says where to get them. |
+| Errors | 400, 401, 413, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repo` | query | string | no |  |  |
+| `snapshot` | query | string | no |  | The snapshot's id, or at least the first 8 characters of it. |
+| `path` | query | string | no |  | The real path in the snapshot. |
+
+**Reply 200**: The picture or PDF, or the first MiB of a text
+
+Raw bytes, as `application/octet-stream`.
+
+### POST /api/refresh
+
+Look for new snapshots
+
+Look for new and forgotten snapshots now. It runs in the background; list_repos shows how far it is.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`refresh_repos`](mcp.md#refresh_repos) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 202**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/repos
+
+The restic repos
+
+The restic repos, what is known of each, and how its scan is doing.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_repos`](mcp.md#list_repos) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `repos` | array of object | yes |  |  |
+| `repos[].accepts_backups` | boolean | yes |  | Linked computers may add snapshots to it. |
+| `repos[].added` | boolean | yes |  | Added on the Repos screen, where it can be changed. The others are listed in config.yaml. |
+| `repos[].connected` | boolean | yes |  | The drive with the repo is there now. What was read before still shows when it is not, but nothing can be downloaded. |
+| `repos[].files` | integer | yes |  | Different file paths, in all snapshots together. |
+| `repos[].folders` | integer | yes |  |  |
+| `repos[].folders_read` | integer | yes |  | Folders the running scan has read so far. |
+| `repos[].latest_snapshot` | string (date-time) or null | yes |  |  |
+| `repos[].location` | object or null | yes |  | Where it is, or was last when it is not connected. Only admins are told. |
+| `repos[].location.connection` | string | yes |  | usb, nvme, sata, sd, virtual, remote or server. |
+| `repos[].location.device` | string | yes |  | The partition, such as /dev/sdb2. |
+| `repos[].location.filesystem` | string | yes |  |  |
+| `repos[].location.free_bytes` | integer or null | yes |  |  |
+| `repos[].location.label` | string | yes |  | The name the drive was given. |
+| `repos[].location.model` | string | yes |  |  |
+| `repos[].location.path` | string | yes |  | The whole path on the server. On a remote, its name and the folder there: nas:backups/photos. |
+| `repos[].location.remote` | string | yes |  | The remote it is on, or the name of the linked server. Empty for a drive. |
+| `repos[].location.server` | string | yes |  | The ID of the linked server it is on. Empty when it is not on one. |
+| `repos[].location.slot` | integer or null | yes |  | Null for a repo listed in config.yaml, and for a remote. |
+| `repos[].location.total_bytes` | integer or null | yes |  |  |
+| `repos[].map` | object or null | yes |  | The newest reconstruction map. |
+| `repos[].map.bytes` | integer | yes |  |  |
+| `repos[].map.files` | integer | yes |  |  |
+| `repos[].map.id` | string | yes |  |  |
+| `repos[].map.made_at` | string (date-time) | yes |  |  |
+| `repos[].map.repo` | string | yes |  |  |
+| `repos[].map.snapshots` | integer | yes |  |  |
+| `repos[].map_problem` | string or null | yes |  | Why the last map was not made. |
+| `repos[].mapping` | boolean | yes |  | A reconstruction map of it is being made. |
+| `repos[].missing_files` | string | yes |  | grey or hidden, until someone picks the other. |
+| `repos[].name` | string | yes |  |  |
+| `repos[].problem` | string or null | yes |  | Why the last scan did not work. |
+| `repos[].scan_seconds` | integer | yes |  |  |
+| `repos[].scanned_at` | string (date-time) or null | yes |  | When the last scan that found something ended. |
+| `repos[].scanning` | boolean | yes |  |  |
+| `repos[].snapshots` | integer | yes |  |  |
+| `repos[].view` | string | yes |  | The view shown until someone picks another. |
+| `repos[].writable` | boolean | yes |  | Its drive is mounted so that this app could write to it. |
+
+### GET /api/search
+
+Find files by name
+
+Find files and folders by name, in all snapshots at once.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`search_backups`](mcp.md#search_backups) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
+| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
+| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
+| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
+| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
+| `q` | query | string | no | at most 300 characters | Every word has to be in the name. A word with a / in it is looked for in the whole path. |
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `more` | boolean | yes |  | There are more matches than the search looks for: use a longer word. |
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `rows` | array of object | yes |  |  |
+| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
+| `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
+| `rows[].first_seen` | string (date-time) | yes |  |  |
+| `rows[].kind` | string | yes |  | folder, file, link or other. |
+| `rows[].last_seen` | string (date-time) | yes |  |  |
+| `rows[].missing` | boolean | yes |  | It is not in the latest snapshot of its files. |
+| `rows[].modified` | string (date-time) or null | yes |  | The newest version's own date. |
+| `rows[].moved_from` | integer | yes |  | How many other places it was at before, in the moved view. |
+| `rows[].name` | string | yes |  |  |
+| `rows[].newest` | object | yes |  | Where its newest version is, to download it. |
+| `rows[].newest.path` | string | yes |  | The real path in the snapshot. |
+| `rows[].newest.repo` | string | yes |  |  |
+| `rows[].newest.snapshot` | string | yes |  | The snapshot's id. |
+| `rows[].path` | string | yes |  | Where it is in the tree that was asked for. |
+| `rows[].repos` | array of string | yes |  | The repos that hold it. |
+| `rows[].size` | integer | yes |  | The newest version's size in bytes. A folder's is the total of its files. |
+| `rows[].snapshots` | integer | yes |  | How many snapshots hold it. |
+| `rows[].versions` | integer | yes |  | How many different contents it had. |
+| `total` | integer | yes |  |  |
+
+### GET /api/snapshots
+
+The snapshots
+
+Every snapshot of the repos, newest first.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_snapshots`](mcp.md#list_snapshots) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repos` | query | string | no |  | Repo names with commas between them. Default all. |
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `snapshots` | array of object | yes |  |  |
+| `snapshots[].host` | string | yes |  |  |
+| `snapshots[].id` | string | yes |  |  |
+| `snapshots[].latest` | boolean | yes |  | No later snapshot has the same host and folders. |
+| `snapshots[].paths` | array of string | yes |  | The folders that were backed up, as restic recorded them. |
+| `snapshots[].repo` | string | yes |  |  |
+| `snapshots[].tags` | array of string | yes |  |  |
+| `snapshots[].time` | string (date-time) | yes |  |  |
+| `snapshots[].tops` | array of string | yes |  | Where those folders are in the snapshot. Not the same as paths when restic was run on a relative path. |
+| `snapshots[].user` | string | yes |  |  |
+| `total` | integer | yes |  |  |
+
+### GET /api/tree
+
+Open a folder
+
+What a folder holds, looked at through all snapshots at once. Folders come first.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_backup_folder`](mcp.md#list_backup_folder) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
+| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
+| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
+| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
+| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
+| `path` | query | string or null | no |  | The folder to open. Default the top. |
+| `sort` | query | string | no | one of `name`, `size`, `created`, `modified`, `snapshots`, `versions`, `last_seen`; default `name` |  |
+| `dir` | query | string | no | one of `asc`, `desc`; default `asc` |  |
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `rows` | array of object | yes |  |  |
+| `rows[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
+| `rows[].files` | integer or null | yes |  | How many files a folder holds, in its newest version. |
+| `rows[].first_seen` | string (date-time) | yes |  |  |
+| `rows[].kind` | string | yes |  | folder, file, link or other. |
+| `rows[].last_seen` | string (date-time) | yes |  |  |
+| `rows[].missing` | boolean | yes |  | It is not in the latest snapshot of its files. |
+| `rows[].modified` | string (date-time) or null | yes |  | The newest version's own date. |
+| `rows[].moved_from` | integer | yes |  | How many other places it was at before, in the moved view. |
+| `rows[].name` | string | yes |  |  |
+| `rows[].newest` | object | yes |  | Where its newest version is, to download it. |
+| `rows[].newest.path` | string | yes |  | The real path in the snapshot. |
+| `rows[].newest.repo` | string | yes |  |  |
+| `rows[].newest.snapshot` | string | yes |  | The snapshot's id. |
+| `rows[].path` | string | yes |  | Where it is in the tree that was asked for. |
+| `rows[].repos` | array of string | yes |  | The repos that hold it. |
+| `rows[].size` | integer | yes |  | The newest version's size in bytes. A folder's is the total of its files. |
+| `rows[].snapshots` | integer | yes |  | How many snapshots hold it. |
+| `rows[].versions` | integer | yes |  | How many different contents it had. |
+| `total` | integer | yes |  |  |
+
+### GET /api/versions
+
+The versions of a file
+
+Every version of one file or folder, with the snapshots that hold each.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_file_versions`](mcp.md#list_file_versions) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `repos` | query | string | no |  | Repo names with commas between them; more than one are shown as one tree. Default all. |
+| `view` | query | string | no | one of `merged`, `moved`, `newest`, `point`; default `merged` | merged is every file that was in any snapshot, moved the same with moved files joined to where they are now, newest the newest version of everything, and point how it was at a time. |
+| `paths` | query | string | no | one of `backup`, `full`; default `backup` | backup starts at the folder that was backed up, full at the top of the disk. |
+| `at` | query | string | no |  | For the view point: the moment to show, such as 2025-01-31T12:00:00Z. |
+| `missing` | query | string | no | one of `grey`, `hidden`; default `grey` | Whether files that are not in the latest snapshot are left out (hidden) or marked (grey). |
+| `path` | query | string | no |  | The file or folder, as list_backup_folder or search_backups gave it. |
+| `folder` | query | boolean or null | no |  | Set for a folder. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moved_from` | array of string | yes |  | Where the file was before. |
+| `moved_to` | string or null | yes |  | Where the file is now. |
+| `versions` | array of object | yes |  | Newest first. |
+| `versions[].content` | integer | yes |  | Versions with the same number have the same content. |
+| `versions[].created` | string (date-time) or null | yes |  | When the file was created. Only backups made on Windows have it. |
+| `versions[].files` | integer or null | yes |  |  |
+| `versions[].kind` | string | yes |  |  |
+| `versions[].last_seen` | string (date-time) | yes |  |  |
+| `versions[].likely` | boolean | yes |  | The content could not be compared, because each repo cuts big files its own way: the size and the date are the same, so it is likely the same. |
+| `versions[].modified` | string (date-time) or null | yes |  |  |
+| `versions[].path` | string | yes |  | The real path it had. |
+| `versions[].repo` | string | yes |  |  |
+| `versions[].size` | integer | yes |  |  |
+| `versions[].snapshots` | array of string | yes |  | The ids of the snapshots that hold this version, oldest first. |
+| `versions[].target` | string or null | yes |  | Where a link points. |
+
+### GET /api/view-settings
+
+Your view settings
+
+How your account looks at the repos. An empty value was never chosen.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_view_settings`](mcp.md#get_view_settings) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
+| `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
+| `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
+| `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
+| `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
+| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
+| `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
+
+### POST /api/view-settings
+
+Change your view settings
+
+Keep how your account looks at the repos. Replaces the whole set.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_view_settings`](mcp.md#set_view_settings) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `columns` | array of string | no | default `[]` | The columns shown beside the name: snapshots, versions, size, created, modified, first_seen, last_seen and repos, or only none. Empty means the usual ones. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `layout` | string | yes | one of ``, `separate`, `merged` | separate shows one top folder for each repo, merged one tree of them all. |
+| `missing` | string | yes | one of ``, `grey`, `hidden` | What to do with files that are not in the latest snapshot. |
+| `paths` | string | yes | one of ``, `backup`, `full` | backup starts at the folder that was backed up, full at the top of the disk. |
+| `repos` | array of string | yes |  | The repos shown, by name. Empty means all of them. |
+| `style` | string | no | one of ``, `tree`, `list`, `icons`; default `` | How the files are laid out: tree opens folders in place, list and icons show one folder at a time. |
+| `view` | string | yes | one of ``, `merged`, `moved`, `newest`, `point` |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ## Instances
 
 | Method | Path | Summary | Who may call |
@@ -7990,19 +7989,19 @@ The disk, and each instance's share
 |---|---|---|---|
 | GET | [`/api/client/install.ps1`](#get-apiclientinstallps1) | The install script for Windows | anyone |
 | GET | [`/api/client/install.sh`](#get-apiclientinstallsh) | The install script for macOS and Linux | anyone |
-| POST | [`/api/client/leave`](#post-apiclientleave) | Unlink this computer | a linked computer |
-| POST | [`/api/client/looks/{look}`](#post-apiclientlookslook) | Answer what is in a folder | a linked computer |
-| POST | [`/api/client/poll`](#post-apiclientpoll) | Ask for work | a linked computer |
+| POST | [`/api/client/leave`](#post-apiclientleave) | Unlink this computer | API key only, anyone signed in |
+| POST | [`/api/client/looks/{look}`](#post-apiclientlookslook) | Answer what is in a folder | API key only, anyone signed in |
+| POST | [`/api/client/poll`](#post-apiclientpoll) | Ask for work | API key only, anyone signed in |
 | GET | [`/api/client/programs/{system}`](#get-apiclientprogramssystem) | Download the client | anyone |
 | POST | [`/api/client/register`](#post-apiclientregister) | Link a computer | anyone |
-| POST | [`/api/client/runs`](#post-apiclientruns) | Start a backup | a linked computer |
-| GET | [`/api/client/runs/{run}/files/{kind}`](#get-apiclientrunsrunfileskind) | List files of a repo | a linked computer |
-| GET | [`/api/client/runs/{run}/files/{kind}/{name}`](#get-apiclientrunsrunfileskindname) | Read a file of a repo | a linked computer |
-| POST | [`/api/client/runs/{run}/files/{kind}/{name}`](#post-apiclientrunsrunfileskindname) | Add a file to a repo | a linked computer |
-| POST | [`/api/client/runs/{run}/locks/{name}/delete`](#post-apiclientrunsrunlocksnamedelete) | Remove a run's own lock | a linked computer |
-| POST | [`/api/client/runs/{run}/progress`](#post-apiclientrunsrunprogress) | Say how a backup is going | a linked computer |
-| POST | [`/api/client/ssh`](#post-apiclientssh) | Choose how to reach the server | a linked computer |
-| POST | [`/api/client/tasks/{task}/run`](#post-apiclienttaskstaskrun) | Ask for a backup now | a linked computer |
+| POST | [`/api/client/runs`](#post-apiclientruns) | Start a backup | API key only, anyone signed in |
+| GET | [`/api/client/runs/{run}/files/{kind}`](#get-apiclientrunsrunfileskind) | List files of a repo | API key only, anyone signed in |
+| GET | [`/api/client/runs/{run}/files/{kind}/{name}`](#get-apiclientrunsrunfileskindname) | Read a file of a repo | API key only, anyone signed in |
+| POST | [`/api/client/runs/{run}/files/{kind}/{name}`](#post-apiclientrunsrunfileskindname) | Add a file to a repo | API key only, anyone signed in |
+| POST | [`/api/client/runs/{run}/locks/{name}/delete`](#post-apiclientrunsrunlocksnamedelete) | Remove a run's own lock | API key only, anyone signed in |
+| POST | [`/api/client/runs/{run}/progress`](#post-apiclientrunsrunprogress) | Say how a backup is going | API key only, anyone signed in |
+| POST | [`/api/client/ssh`](#post-apiclientssh) | Choose how to reach the server | API key only, anyone signed in |
+| POST | [`/api/client/tasks/{task}/run`](#post-apiclienttaskstaskrun) | Ask for a backup now | API key only, anyone signed in |
 
 ### GET /api/client/install.ps1
 
@@ -8042,12 +8041,8 @@ Unlink this computer, as its uninstall does. Its backups stay.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
-| Errors | 400, 401, 429, 503 |
-
-**Request body**
-
-An empty object.
+| Who may call | API key only, anyone signed in |
+| Errors | 401, 429, 503 |
 
 **Reply 200**: Success
 
@@ -8059,7 +8054,7 @@ Answer what is in a folder someone is looking at to pick one.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -8070,7 +8065,11 @@ Answer what is in a folder someone is looking at to pick one.
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `cut` | boolean | yes |  |  |
+| `folders` | array of string | yes |  |  |
+| `problem` | string | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8082,12 +8081,31 @@ Say how this computer is, and get what it should do. The reply waits up to 25 se
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 429, 503 |
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `about` | object | yes |  |  |
+| `about.drives` | array of object | yes |  |  |
+| `about.drives[].free_bytes` | integer | yes |  |  |
+| `about.drives[].id` | string | yes |  |  |
+| `about.drives[].name` | string | yes |  |  |
+| `about.drives[].path` | string | yes |  |  |
+| `about.drives[].total_bytes` | integer | yes |  |  |
+| `about.home` | string | yes |  |  |
+| `about.hostname` | string | yes |  |  |
+| `about.ssh_hosts` | array of string | yes |  |  |
+| `about.ssh_problem` | string | yes |  |  |
+| `about.system` | string | yes |  |  |
+| `about.tasks` | array of object | yes |  |  |
+| `about.tasks[].missing` | boolean | yes |  |  |
+| `about.tasks[].next` | integer or null | yes |  |  |
+| `about.tasks[].task` | string | yes |  |  |
+| `about.via` | integer | yes |  |  |
+| `seen` | integer | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8124,11 +8142,15 @@ Use up the token of an install command, sent in X-Restic-Client, and get this co
 |  |  |
 |---|---|
 | Who may call | anyone |
-| Errors | 400, 401, 403, 429, 503 |
+| Errors | 400, 401, 429, 503 |
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `hostname` | string | yes |  |  |
+| `replaces` | string | yes |  |  |
+| `system` | string | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8142,12 +8164,14 @@ Start a backup, and get what restic needs for it: the repo's password among it, 
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 404, 409, 429, 503 |
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `task` | string | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8161,7 +8185,7 @@ The names and sizes of the files of one kind in the repo of a run.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 404, 409, 410, 429, 503 |
 
 **Parameters**
@@ -8183,7 +8207,7 @@ A file of the repo of a run, or a part of one. HEAD answers its size in X-File-S
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 404, 409, 410, 429, 503 |
 
 **Parameters**
@@ -8193,8 +8217,8 @@ A file of the repo of a run, or a part of one. HEAD answers its size in X-File-S
 | `run` | path | string | yes |  |  |
 | `kind` | path | string | yes |  |  |
 | `name` | path | string | yes |  | The file's hash, or config. |
-| `offset` | query | integer | no | default `0` |  |
-| `length` | query | integer | no |  | Default the rest of the file. |
+| `offset` | query | integer | no |  |  |
+| `length` | query | integer or null | no |  | Default the rest of the file. |
 
 **Reply 200**: Success
 
@@ -8208,7 +8232,7 @@ Add a file to the repo of a run. The body is the raw bytes. A file that is there
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 404, 409, 410, 413, 429, 503 |
 
 **Parameters**
@@ -8233,7 +8257,7 @@ Remove a lock this run made. Nothing else in a repo can be removed.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 403, 404, 409, 410, 429, 503 |
 
 **Parameters**
@@ -8242,10 +8266,6 @@ Remove a lock this run made. Nothing else in a repo can be removed.
 |---|---|---|---|---|---|
 | `run` | path | string | yes |  |  |
 | `name` | path | string | yes |  |  |
-
-**Request body**
-
-An empty object.
 
 **Reply 200**: Success
 
@@ -8257,7 +8277,7 @@ Say how a backup is going, or how it ended.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 410, 429, 503 |
 
 **Parameters**
@@ -8268,7 +8288,18 @@ Say how a backup is going, or how it ended.
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `bytes_added` | integer | yes |  |  |
+| `bytes_done` | integer | yes |  |  |
+| `bytes_total` | integer | yes |  |  |
+| `files_changed` | integer | yes |  |  |
+| `files_done` | integer | yes |  |  |
+| `files_new` | integer | yes |  |  |
+| `files_total` | integer | yes |  |  |
+| `problem` | string | yes |  |  |
+| `snapshot` | string | yes |  |  |
+| `state` | integer | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8280,12 +8311,14 @@ Reach this server through a host of the computer's own ssh config, or over HTTPS
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 429, 503 |
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `host` | string | yes |  | A host of the computer's ssh config. Empty for HTTPS. |
 
 **Reply 200**: Success
 
@@ -8297,7 +8330,7 @@ Run one of this computer's own backups now.
 
 |  |  |
 |---|---|
-| Who may call | a linked computer |
+| Who may call | API key only, anyone signed in |
 | Errors | 400, 401, 404, 429, 503 |
 
 **Parameters**
@@ -8305,10 +8338,6 @@ Run one of this computer's own backups now.
 | Name | In | Type | Required | Limits | Description |
 |---|---|---|---|---|---|
 | `task` | path | string | yes |  |  |
-
-**Request body**
-
-An empty object.
 
 **Reply 200**: Success
 
@@ -8338,7 +8367,20 @@ Say how this server is reached now, and get the same back, with the repos it may
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `reach` | object | yes |  |  |
+| `reach.addresses` | array of string | yes |  |  |
+| `reach.certificate` | string | yes |  |  |
+| `reach.id` | string | yes |  |  |
+| `reach.name` | string | yes |  |  |
+| `reach.url` | string | yes |  |  |
+| `shared` | array of object or null | yes |  |  |
+| `shared[].can_add` | boolean | yes |  |  |
+| `shared[].free_bytes` | integer or null | yes |  |  |
+| `shared[].is_there` | boolean | yes |  |  |
+| `shared[].repo` | string | yes |  |  |
+| `shared[].total_bytes` | integer or null | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8353,11 +8395,7 @@ End the link, as the other server does when its owner unlinks this one.
 |  |  |
 |---|---|
 | Who may call | API key only, anyone signed in |
-| Errors | 400, 401, 429, 503 |
-
-**Request body**
-
-An empty object.
+| Errors | 401, 429, 503 |
 
 **Reply 200**: Success
 
@@ -8370,11 +8408,19 @@ Use up the token of a code, sent in X-Restic-Server, and link the server that ha
 |  |  |
 |---|---|
 | Who may call | anyone |
-| Errors | 400, 401, 403, 409, 429, 503 |
+| Errors | 400, 401, 409, 429, 503 |
 
 **Request body**
 
-An empty object.
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `reach` | object | yes |  |  |
+| `reach.addresses` | array of string | yes |  |  |
+| `reach.certificate` | string | yes |  |  |
+| `reach.id` | string | yes |  |  |
+| `reach.name` | string | yes |  |  |
+| `reach.url` | string | yes |  |  |
+| `token` | string | yes |  |  |
 
 **Reply 200**: Success
 
@@ -8441,8 +8487,8 @@ A file of a shared repo, or a part of one. HEAD answers its size in X-File-Size.
 | `repo` | path | string | yes |  |  |
 | `kind` | path | string | yes |  |  |
 | `name` | path | string | yes |  | The file's hash, or config. |
-| `offset` | query | integer | no | default `0` |  |
-| `length` | query | integer | no |  | Default the rest of the file. |
+| `offset` | query | integer | no |  |  |
+| `length` | query | integer or null | no |  | Default the rest of the file. |
 
 **Reply 200**: Success
 
@@ -8489,10 +8535,6 @@ The password of a shared repo, which the other server keeps sealed.
 | Name | In | Type | Required | Limits | Description |
 |---|---|---|---|---|---|
 | `repo` | path | string | yes |  |  |
-
-**Request body**
-
-An empty object.
 
 **Reply 200**: Success
 

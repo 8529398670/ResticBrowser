@@ -5,7 +5,7 @@
 #
 # The container cannot do this alone: secret.key is mounted read-only, and
 # config/ belongs to the host. So the work is split, around the same marker
-# file everything else uses (see the rotate module):
+# file everything else uses (see server/rotate/rotate.go):
 #
 #   here           writes the new key to config/secret.key.next
 #   a container    moves the data onto it, with the app stopped
@@ -69,7 +69,7 @@ if [ -f "$NEXT_FILE" ]; then
 	       --entrypoint sh "$IMAGE_ID" -c '
            umask 077
            cat > /tmp/next.key
-           exec /app/server manage rotate-key --yes --new-key-file /tmp/next.key
+           exec /app/server manage rotate-key -yes -new-key-file /tmp/next.key
          '; then
 		PENDING="$( in_data 'test -e /data/.rotate/pending && echo yes || echo no' )"
 		echo "" >&2

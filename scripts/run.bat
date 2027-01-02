@@ -27,9 +27,9 @@ rem over its control socket rather than opening the database itself.
 rem
 rem   scripts\login.bat                                  owner's login link
 rem   scripts\run.bat manage list-users
-rem   scripts\run.bat manage create-login --name "Grace" --role user
-rem   scripts\run.bat manage create-invite --user-id 1 --label "Book club"
-rem   scripts\run.bat manage create-key --user-id 1 --name "CI"
+rem   scripts\run.bat manage create-login -name "Grace" -role user
+rem   scripts\run.bat manage create-invite -user-id 1 -label "Book club"
+rem   scripts\run.bat manage create-key -user-id 1 -name "CI"
 rem   scripts\run.bat manage paths                       where the state lives
 rem   scripts\run.bat config check
 rem   scripts\run.bat config shell server                every resolved value
@@ -44,7 +44,7 @@ rem   - There is no pid file. The old server is whatever process is running
 rem     this checkout's restic-browser.exe, which a full path pins down
 rem     exactly, so a stale pid can never point at something else.
 rem   - Windows cannot send SIGTERM to another console's process, so the old
-rem     server is killed rather than drained. redb is crash-safe, and the
+rem     server is killed rather than drained. bolt is crash-safe, and the
 rem     control socket a kill leaves behind is cleared on the next start.
 rem
 rem This is for development and internal boxes. It is a plain process with your
@@ -60,7 +60,7 @@ cd /d "%~dp0.."
 
 set "BINARY=%CD%\restic-browser.exe"
 set "RUN_DIR=%CD%\.run"
-set "BUILT=%RUN_DIR%\target\debug\server.exe"
+set "BUILT=%RUN_DIR%\restic-browser.exe"
 
 if not exist "%RUN_DIR%" mkdir "%RUN_DIR%"
 
@@ -71,23 +71,21 @@ powershell -NoProfile -Command "$old = @(Get-CimInstance Win32_Process | Where-O
 exit /b 0
 :not_stop
 
-rem Build every time and let cargo decide what that means: it rebuilds only
-rem what changed. This is the dev profile, not --release, as in scripts/lib.sh:
-rem Cargo.toml compiles the dependencies optimized even in dev, they are cached
-rem after the first build, and an edit recompiles only this crate,
-rem incrementally. The build goes into .run\target so the running server's .exe
-rem is never touched; it is copied over restic-browser.exe once the old server
-rem has exited.
+rem Rebuild every time and let Go decide whether that means anything: its build
+rem cache makes an unchanged tree a near-instant no-op, and catches every input
+rem that matters -- .go files, go.mod, and the embedded static\ and config\ --
+rem with no timestamp bookkeeping here to get wrong.
 rem
 rem This happens before anything is stopped, so a build error leaves the server
 rem that was already running untouched.
 rem
-rem Version metadata reaches the compiler as BUILD_* variables, read there by
-rem option_env!; the running server reads no environment. The version is the UTC
-rem build time (2026.10.23-1412), like run.sh.
-where cargo >nul 2>&1
+rem Version metadata is stamped the way scripts\build.sh does it, so
+rem `scripts\run.bat version` says what is running. No -s -w: this build is for
+rem debugging, not shipping. The version is the UTC build time
+rem (2026.10.23-1412), like run.sh.
+where go >nul 2>&1
 if errorlevel 1 (
-  echo ERROR: cargo is not on PATH. Install Rust from https://rustup.rs/ and re-run.
+  echo ERROR: go is not on PATH. Install Go from https://go.dev/dl/ and re-run.
   exit /b 1
 )
 set "VERSION=dev"
@@ -100,11 +98,7 @@ set "SKILL="
 set "SKILL_COMMIT="
 for /f "usebackq tokens=1,* delims=: " %%a in (`findstr /b /c:"skill:" .skill-origin.yaml 2^>nul`) do set "SKILL=%%~b"
 for /f "usebackq tokens=1,* delims=: " %%a in (`findstr /b /c:"commit:" .skill-origin.yaml 2^>nul`) do set "SKILL_COMMIT=%%~b"
-set "BUILD_VERSION=%VERSION%"
-set "BUILD_COMMIT=%COMMIT%"
-set "BUILD_SKILL=%SKILL%"
-set "BUILD_SKILL_COMMIT=%SKILL_COMMIT%"
-cargo build --target-dir "%RUN_DIR%\target"
+go build -buildvcs=false -trimpath -ldflags "-X main.version=%VERSION% -X main.commit=%COMMIT% -X main.skill=%SKILL% -X main.skillCommit=%SKILL_COMMIT%" -o "%BUILT%" .
 if not errorlevel 1 goto built
 echo.
 echo ERROR: the build failed (above). Nothing was stopped or started.
@@ -125,7 +119,7 @@ rem %USERPROFILE%\.config\restic-browser\config.yaml instead, which is the
 rem right thing for a portable binary and the wrong one for a checkout. Write it
 rem here and stop, like docker\run.sh, so it gets looked at before the first start.
 if "%config_exists%"=="true" goto migrate
-"%BUILT%" config init --file .\config\config.yaml >nul
+"%BUILT%" config init -file .\config\config.yaml >nul
 if errorlevel 1 exit /b 1
 call :read_config
 echo First run: wrote %config_file%
@@ -159,7 +153,7 @@ exit /b 0
 :migrate
 rem A config.yaml from before secret.key existed has the key inside it. Move it
 rem out now, before anything starts, so the window says so. Silent otherwise.
-"%BUILT%" config migrate --file .\config\config.yaml
+"%BUILT%" config migrate -file .\config\config.yaml
 if errorlevel 1 exit /b 1
 call :read_config
 if "%secret_exists%"=="true" goto stop_old
@@ -248,7 +242,7 @@ rem app_dir, database, url, port, ...), resolved by the binary exactly the way
 rem the server resolves them -- nothing here parses YAML.
 :read_config
 set "config_file="
-for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell --format bat server`) do set "%%a=%%b"
+for /f "usebackq tokens=1,* delims==" %%a in (`"%BUILT%" config shell -format bat server`) do set "%%a=%%b"
 if defined config_file exit /b 0
 echo.
 echo ERROR: the config above does not validate. Fix it and re-run.
