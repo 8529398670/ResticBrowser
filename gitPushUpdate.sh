@@ -9,20 +9,6 @@ git config user.email "banjo.kazooie.2955@gmail.com"
 git remote add origin "$Remote" 2>/dev/null || git remote set-url origin "$Remote"
 git add .
 
-# The branch "go" holds the Go port until it replaces master. There this only
-# commits and pushes that branch: no image, no version tag, nothing live.
-if [ "$(git branch --show-current)" = "go" ]; then
-	if git diff --cached --quiet; then
-		echo "Nothing new to commit, pushing what is already here"
-	else
-		Last=$( { git log --pretty=%s | grep -E '^go [0-9]+$' || true; } | sed 's/^go //' | sort -n | tail -1 )
-		git commit -m "${1:-go $((10#${Last:-0} + 1))}"
-	fi
-	git push --no-follow-tags origin refs/heads/go:refs/heads/go
-	echo "Pushed the branch go. master and the live app are unchanged."
-	exit 0
-fi
-
 if git diff --cached --quiet; then
 	echo "Nothing new to commit, pushing what is already here"
 else
